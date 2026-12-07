@@ -1,0 +1,321 @@
+<?php
+
+namespace App\Services\Sitemap;
+
+use App\Enums\ArticleSource;
+use App\Models\Article;
+use App\Models\User;
+use App\Services\ActivityLogger;
+use App\Services\Articles\DomainAllowlistService;
+use App\Services\Articles\UrlNormalizer;
+use App\Services\Settings\ApplicationSettingsService;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+class SitemapImporter
+{
+    public const MAX_DEPTH = 2;
+
+    public const MAX_CHILD_SITEMAPS = 20;
+
+    public const MAX_URLS = 500;
+
+    /**
+     * Default WordPress non-article path patterns excluded from candidate articles.
+     *
+     * @var list<string>
+     */
+    private const EXCLUDED_PATH_PATTERNS = [
+        '#/tag(/|$)#i',
+        '#/category(/|$)#i',
+        '#/author(/|$)#i',
+        '#/feed(/|$)#i',
+        '#/page/\d+(/|$)#i',
+        '#/wp-content(/|$)#i',
+        '#/wp-admin(/|$)#i',
+        '#/wp-includes(/|$)#i',
+        '#/attachment(/|$)#i',
+        '#\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|xml|css|js)$#i',
+    ];
+
+    public function __construct(
+        private readonly SitemapParser $parser,
+        private readonly UrlNormalizer $normalizer,
+        private readonly DomainAllowlistService $allowlistService,
+        private readonly ApplicationSettingsService $settingsService,
+        private readonly ActivityLogger $activityLogger,
+    ) {}
+
+    /**
+     * Fetch and import candidate article URLs from an allowlisted WordPress sitemap URL.
+     *
+     * @return array{
+     *     imported: int,
+     *     skipped_duplicate: int,
+     *     invalid: int,
+     *     unsupported: int,
+     *     failed: int,
+     *     sitemaps_processed: int,
+     *     errors: list<string>
+     * }
+     */
+    public function import(string $sitemapUrl, User $actor, ?string $ipAddress = null): array
+    {
+        $summary = [
+            'imported' => 0,
+            'skipped_duplicate' => 0,
+            'invalid' => 0,
+            'unsupported' => 0,
+            'failed' => 0,
+            'sitemaps_processed' => 0,
+            'errors' => [],
+        ];
+
+        $settings = $this->settingsService->all();
+        $visitedSitemaps = [];
+        $seenHashes = [];
+
+        $this->processSitemap(
+            url: $sitemapUrl,
+            depth: 0,
+            actor: $actor,
+            settings: $settings,
+            visitedSitemaps: $visitedSitemaps,
+            seenHashes: $seenHashes,
+            summary: $summary
+        );
+
+        $this->activityLogger->log(
+            action: 'articles.imported.sitemap',
+            actor: $actor,
+            metadata: [
+                'sitemap_url' => $sitemapUrl,
+                'imported' => $summary['imported'],
+                'skipped_duplicate' => $summary['skipped_duplicate'],
+                'invalid' => $summary['invalid'],
+                'unsupported' => $summary['unsupported'],
+                'failed' => $summary['failed'],
+                'sitemaps_processed' => $summary['sitemaps_processed'],
+            ],
+            ipAddress: $ipAddress
+        );
+
+        return $summary;
+    }
+
+    public function isArticleCandidate(string $normalizedUrl): bool
+    {
+        $parts = parse_url($normalizedUrl);
+        $path = $parts['path'] ?? '/';
+        $query = $parts['query'] ?? '';
+
+        if ($path === '/' || $path === '') {
+            return false;
+        }
+
+        if ($query !== '' && preg_match('/(^|&)s=/i', $query) === 1) {
+            return false;
+        }
+
+        foreach (self::EXCLUDED_PATH_PATTERNS as $pattern) {
+            if (preg_match($pattern, $path) === 1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     * @param  array<string, bool>  $visitedSitemaps
+     * @param  array<string, bool>  $seenHashes
+     * @param  array<string, mixed>  $summary
+     */
+    private function processSitemap(
+        string $url,
+        int $depth,
+        User $actor,
+        array $settings,
+        array &$visitedSitemaps,
+        array &$seenHashes,
+        array &$summary
+    ): void {
+        if ($depth > self::MAX_DEPTH) {
+            $summary['failed']++;
+            $summary['errors'][] = 'Kedalaman sitemap index melebihi batas maksimal ('.self::MAX_DEPTH.').';
+
+            return;
+        }
+
+        if ($summary['sitemaps_processed'] >= self::MAX_CHILD_SITEMAPS) {
+            $summary['errors'][] = 'Batas maksimal '.self::MAX_CHILD_SITEMAPS.' file sitemap tercapai.';
+
+            return;
+        }
+
+        try {
+            $normalizedSitemapUrl = $this->normalizer->normalize($url);
+        } catch (\InvalidArgumentException $exception) {
+            $summary['failed']++;
+            $summary['errors'][] = "URL sitemap tidak valid: {$exception->getMessage()}";
+
+            return;
+        }
+
+        if (! $this->allowlistService->isHostAllowed($this->normalizer->extractHost($normalizedSitemapUrl))) {
+            $summary['failed']++;
+            $summary['errors'][] = "Host sitemap berada di luar domain allowlist: {$normalizedSitemapUrl}";
+
+            return;
+        }
+
+        if (isset($visitedSitemaps[$normalizedSitemapUrl])) {
+            return;
+        }
+
+        $visitedSitemaps[$normalizedSitemapUrl] = true;
+        $summary['sitemaps_processed']++;
+
+        try {
+            $xmlBody = $this->fetchSitemapXml($normalizedSitemapUrl, $settings);
+            $parsed = $this->parser->parse($xmlBody, (int) $settings['crawl_max_bytes']);
+        } catch (RuntimeException $exception) {
+            $summary['failed']++;
+            $summary['errors'][] = $exception->getMessage();
+
+            return;
+        }
+
+        if ($parsed['type'] === 'sitemapindex') {
+            foreach ($parsed['items'] as $childItem) {
+                if ($summary['sitemaps_processed'] >= self::MAX_CHILD_SITEMAPS) {
+                    break;
+                }
+
+                $this->processSitemap(
+                    url: $childItem['loc'],
+                    depth: $depth + 1,
+                    actor: $actor,
+                    settings: $settings,
+                    visitedSitemaps: $visitedSitemaps,
+                    seenHashes: $seenHashes,
+                    summary: $summary
+                );
+            }
+
+            return;
+        }
+
+        foreach ($parsed['items'] as $entry) {
+            if (($summary['imported'] + $summary['skipped_duplicate']) >= self::MAX_URLS) {
+                $summary['errors'][] = 'Batas maksimal '.self::MAX_URLS.' URL per proses import sitemap tercapai.';
+
+                break;
+            }
+
+            try {
+                $normalizedUrl = $this->normalizer->normalize($entry['loc']);
+            } catch (\InvalidArgumentException) {
+                $summary['invalid']++;
+
+                continue;
+            }
+
+            if (! $this->allowlistService->isHostAllowed($this->normalizer->extractHost($normalizedUrl))) {
+                $summary['invalid']++;
+
+                continue;
+            }
+
+            if (! $this->isArticleCandidate($normalizedUrl)) {
+                $summary['unsupported']++;
+
+                continue;
+            }
+
+            $hash = Article::hashNormalizedUrl($normalizedUrl);
+
+            if (isset($seenHashes[$hash]) || Article::withTrashed()->where('normalized_url_hash', $hash)->exists()) {
+                $summary['skipped_duplicate']++;
+
+                continue;
+            }
+
+            Article::query()->create([
+                'created_by' => $actor->id,
+                'title' => null,
+                'url' => $entry['loc'],
+                'normalized_url' => $normalizedUrl,
+                'normalized_url_hash' => $hash,
+                'focus_keyword' => null,
+                'source' => ArticleSource::Sitemap,
+                'is_active' => true,
+            ]);
+
+            $seenHashes[$hash] = true;
+            $summary['imported']++;
+        }
+    }
+
+    /**
+     * Fetch sitemap XML without allowing unvalidated redirects outside allowlist.
+     *
+     * @param  array<string, mixed>  $settings
+     *
+     * @throws RuntimeException
+     */
+    private function fetchSitemapXml(string $url, array $settings): string
+    {
+        $maxRedirects = (int) $settings['crawl_max_redirects'];
+        $timeout = (int) $settings['crawl_timeout'];
+        $maxBytes = (int) $settings['crawl_max_bytes'];
+        $currentUrl = $url;
+
+        for ($hop = 0; $hop <= $maxRedirects; $hop++) {
+            $response = Http::withHeaders([
+                'User-Agent' => (string) config('seo.crawler.user_agent', 'SEOTrackerBot/1.0'),
+                'Accept' => 'application/xml, text/xml;q=0.9, */*;q=0.1',
+            ])
+                ->timeout($timeout)
+                ->connectTimeout((int) config('seo.crawler.connect_timeout', 5))
+                ->withoutRedirecting()
+                ->get($currentUrl);
+
+            if (in_array($response->status(), [301, 302, 303, 307, 308], true)) {
+                $location = (string) $response->header('Location');
+                if ($location === '' || $hop === $maxRedirects) {
+                    throw new RuntimeException('Redirect sitemap tidak valid atau melebihi batas maksimum.');
+                }
+
+                try {
+                    $nextUrl = $this->normalizer->normalize($location);
+                } catch (\InvalidArgumentException $exception) {
+                    throw new RuntimeException("URL tujuan redirect sitemap tidak valid: {$exception->getMessage()}");
+                }
+
+                if (! $this->allowlistService->isHostAllowed($this->normalizer->extractHost($nextUrl))) {
+                    throw new RuntimeException('Redirect sitemap menuju host di luar domain allowlist diblokir.');
+                }
+
+                $currentUrl = $nextUrl;
+
+                continue;
+            }
+
+            if (! $response->successful()) {
+                throw new RuntimeException("Gagal mengambil sitemap (HTTP {$response->status()}).");
+            }
+
+            $body = $response->body();
+
+            if (strlen($body) > $maxBytes) {
+                throw new RuntimeException('Ukuran body sitemap melebihi batas keamanan maksimal.');
+            }
+
+            return $body;
+        }
+
+        throw new RuntimeException('Batas redirect sitemap terlampaui.');
+    }
+}

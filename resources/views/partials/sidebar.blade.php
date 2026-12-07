@@ -38,13 +38,16 @@
                 </a>
             </li>
             <li>
-                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 4">
+                <a
+                    href="{{ route('articles.index') }}"
+                    class="nb-nav-link {{ request()->routeIs('articles.*') ? 'is-active' : '' }}"
+                    @if(request()->routeIs('articles.*')) aria-current="page" @endif
+                >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
                         <span>Articles</span>
                     </span>
-                    <span class="nb-nav-tag">Phase 4</span>
-                </span>
+                </a>
             </li>
             <li>
                 <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 6">
@@ -108,22 +111,28 @@
                     </span>
                 </li>
                 <li>
-                    <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 2/4">
+                    <a
+                        href="{{ route('users.index') }}"
+                        class="nb-nav-link {{ request()->routeIs('users.*') ? 'is-active' : '' }}"
+                        @if(request()->routeIs('users.*')) aria-current="page" @endif
+                    >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-people" aria-hidden="true"></i>
                             <span>User Management</span>
                         </span>
-                        <span class="nb-nav-tag">Phase 2</span>
-                    </span>
+                    </a>
                 </li>
                 <li>
-                    <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 4">
+                    <a
+                        href="{{ route('settings.edit') }}"
+                        class="nb-nav-link {{ request()->routeIs('settings.*') ? 'is-active' : '' }}"
+                        @if(request()->routeIs('settings.*')) aria-current="page" @endif
+                    >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-sliders" aria-hidden="true"></i>
                             <span>Settings</span>
                         </span>
-                        <span class="nb-nav-tag">Phase 4</span>
-                    </span>
+                    </a>
                 </li>
             @endif
             <li>

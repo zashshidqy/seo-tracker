@@ -1,0 +1,277 @@
+@extends('layouts.app')
+
+@section('title', 'Articles')
+@section('breadcrumb', 'SEO TRACKER / Monitoring / Articles')
+@section('page_title', 'Article Management')
+
+@section('content')
+    @if (count($allowedHosts) === 0)
+        <x-nb.alert variant="warning" title="Domain allowlist belum dikonfigurasi" class="mb-4">
+            Penambahan dan import URL artikel dibatasi pada domain allowlist perusahaan.
+            @can('viewAny', App\Models\ApplicationSetting::class)
+                <a href="{{ route('settings.edit') }}" class="fw-bold text-decoration-underline ms-1">Atur di Settings</a>.
+            @else
+                Hubungi Administrator untuk mengatur domain allowlist di Settings.
+            @endcan
+        </x-nb.alert>
+    @endif
+
+    @if (session('import_summary'))
+        @php($summary = session('import_summary'))
+        <x-nb.card title="Ringkasan Import ({{ strtoupper($summary['type'] ?? 'IMPORT') }})" :accent="true" class="mb-4">
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <x-nb.badge variant="pass">Diimpor: {{ $summary['imported'] ?? 0 }}</x-nb.badge>
+                <x-nb.badge variant="neutral">Duplikat dilewati: {{ $summary['skipped_duplicate'] ?? 0 }}</x-nb.badge>
+                @if (isset($summary['unsupported']))
+                    <x-nb.badge variant="info">Non-artikel dilewati: {{ $summary['unsupported'] }}</x-nb.badge>
+                @endif
+                <x-nb.badge variant="warning">Invalid: {{ $summary['invalid'] ?? 0 }}</x-nb.badge>
+                @if (isset($summary['failed']))
+                    <x-nb.badge variant="fail">Gagal: {{ $summary['failed'] }}</x-nb.badge>
+                @endif
+            </div>
+
+            @if (! empty($summary['errors']))
+                <div class="small mt-3">
+                    <div class="fw-bold mb-1">Detail baris/pesan error (maks. 10 ditampilkan):</div>
+                    <ul class="mb-0 ps-3">
+                        @foreach (array_slice($summary['errors'], 0, 10) as $err)
+                            <li>
+                                @if (is_array($err))
+                                    Baris {{ $err['line'] }}: {{ $err['reason'] }}
+                                    @if (! empty($err['url']))
+                                        <span class="text-muted">({{ $err['url'] }})</span>
+                                    @endif
+                                @else
+                                    {{ $err }}
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+        </x-nb.card>
+    @endif
+
+    @can('create', App\Models\Article::class)
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="small text-muted">
+                Domain allowlist aktif:
+                @if (count($allowedHosts) > 0)
+                    <span class="fw-bold text-dark">{{ implode(', ', $allowedHosts) }}</span>
+                @else
+                    <span class="fw-semibold">Belum diatur</span>
+                @endif
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <x-nb.button :href="route('articles.create')" variant="primary" icon="bi-plus-lg">
+                    Tambah Artikel
+                </x-nb.button>
+                <x-nb.button
+                    variant="secondary"
+                    icon="bi-filetype-csv"
+                    data-bs-toggle="modal"
+                    data-bs-target="#importCsvModal"
+                >
+                    Import CSV
+                </x-nb.button>
+                <x-nb.button
+                    variant="support"
+                    icon="bi-diagram-3-fill"
+                    data-bs-toggle="modal"
+                    data-bs-target="#importSitemapModal"
+                >
+                    Import Sitemap
+                </x-nb.button>
+            </div>
+        </div>
+    @endcan
+
+    <x-nb.table caption="Daftar artikel WordPress yang dimonitor">
+        <x-slot:toolbar>
+            <form method="GET" action="{{ route('articles.index') }}" class="row g-2 align-items-end">
+                <div class="col-12 col-md-5">
+                    <label for="q" class="nb-label mb-1">Cari Judul / URL / Keyword</label>
+                    <input
+                        id="q"
+                        type="search"
+                        name="q"
+                        value="{{ $filters['q'] }}"
+                        class="form-control nb-input"
+                        placeholder="Cari artikel..."
+                    >
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="source" class="nb-label mb-1">Sumber</label>
+                    <select id="source" name="source" class="form-select nb-input">
+                        <option value="">Semua Sumber</option>
+                        @foreach ($sources as $sourceOption)
+                            <option value="{{ $sourceOption->value }}" @selected($filters['source'] === $sourceOption->value)>
+                                {{ $sourceOption->label() }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label for="status" class="nb-label mb-1">Status</label>
+                    <select id="status" name="status" class="form-select nb-input">
+                        <option value="">Semua</option>
+                        <option value="active" @selected($filters['status'] === 'active')>Aktif</option>
+                        <option value="inactive" @selected($filters['status'] === 'inactive')>Nonaktif</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-2 d-flex gap-2">
+                    <x-nb.button type="submit" variant="primary" class="flex-grow-1" icon="bi-funnel-fill">
+                        Filter
+                    </x-nb.button>
+                    @if ($filters['q'] !== '' || $filters['source'] !== '' || $filters['status'] !== '')
+                        <x-nb.button :href="route('articles.index')" size="sm" title="Reset filter">
+                            Reset
+                        </x-nb.button>
+                    @endif
+                </div>
+            </form>
+        </x-slot:toolbar>
+
+        <x-slot:head>
+            <tr>
+                <th>Artikel &amp; URL</th>
+                <th>Focus Keyword</th>
+                <th>Sumber</th>
+                <th>Audit Terakhir</th>
+                <th>Status</th>
+                <th class="text-end">Aksi</th>
+            </tr>
+        </x-slot:head>
+
+        @forelse ($articles as $article)
+            <tr>
+                <td>
+                    <div class="fw-bold">{{ $article->title ?: 'Tanpa Judul' }}</div>
+                    <div class="small text-muted text-break">{{ $article->normalized_url }}</div>
+                </td>
+                <td>
+                    @if ($article->focus_keyword)
+                        <span class="fw-semibold">{{ $article->focus_keyword }}</span>
+                    @else
+                        <span class="text-muted small">Belum diisi</span>
+                    @endif
+                </td>
+                <td>
+                    <x-nb.badge variant="neutral" icon="bi-tag">
+                        {{ $article->source?->label() }}
+                    </x-nb.badge>
+                </td>
+                <td>
+                    @if ($article->latestAudit)
+                        <div class="fw-bold">
+                            {{ $article->latestAudit->seo_score !== null ? number_format($article->latestAudit->seo_score, 1) : '—' }}
+                            <span class="small fw-normal text-muted">({{ number_format((float) $article->latestAudit->coverage_pct, 0) }}%)</span>
+                        </div>
+                        <div class="small text-muted">{{ $article->latestAudit->status?->label() }}</div>
+                    @else
+                        <span class="text-muted small">Belum diaudit</span>
+                    @endif
+                </td>
+                <td>
+                    @if ($article->is_active)
+                        <x-nb.badge variant="pass">Aktif</x-nb.badge>
+                    @else
+                        <x-nb.badge variant="neutral">Nonaktif</x-nb.badge>
+                    @endif
+                </td>
+                <td class="text-end">
+                    <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                        @can('update', $article)
+                            <x-nb.button :href="route('articles.edit', $article)" size="sm" icon="bi-pencil-square">
+                                Edit
+                            </x-nb.button>
+                        @endcan
+                        @can('delete', $article)
+                            <form method="POST" action="{{ route('articles.destroy', $article) }}" onsubmit="return confirm('Arsipkan artikel ini? Riwayat audit tetap dipertahankan.');">
+                                @csrf
+                                @method('DELETE')
+                                <x-nb.button type="submit" variant="danger" size="sm" icon="bi-archive">
+                                    Arsipkan
+                                </x-nb.button>
+                            </form>
+                        @endcan
+                    </div>
+                </td>
+            </tr>
+        @empty
+            <tr>
+                <td colspan="6" class="p-4">
+                    <x-nb.state
+                        variant="empty"
+                        icon="bi-file-earmark-text"
+                        title="Belum ada artikel terdaftar"
+                        description="Tambahkan URL artikel secara manual, unggah file CSV, atau impor dari sitemap WordPress perusahaan yang diizinkan."
+                    />
+                </td>
+            </tr>
+        @endforelse
+
+        @if ($articles->hasPages())
+            <x-slot:pagination>
+                {{ $articles->links('pagination::bootstrap-5') }}
+            </x-slot:pagination>
+        @endif
+    </x-nb.table>
+
+    @can('import', App\Models\Article::class)
+        <x-nb.modal id="importCsvModal" title="Import Artikel dari CSV">
+            <form method="POST" action="{{ route('articles.import.csv') }}" enctype="multipart/form-data" data-submit-lock>
+                @csrf
+                <p class="small text-muted">
+                    Format header yang didukung: <code>url</code> (wajib), <code>title</code> (opsional), <code>focus_keyword</code> (opsional). Maksimal 500 baris per unggahan.
+                </p>
+
+                <div class="mb-3">
+                    <label for="csv_file" class="nb-label">File CSV <span class="text-danger">*</span></label>
+                    <input id="csv_file" type="file" name="csv_file" accept=".csv,.txt" class="form-control nb-input" required>
+                    <div class="nb-help-text">Hanya URL pada domain allowlist yang akan diimpor.</div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <x-nb.button data-bs-dismiss="modal">Batal</x-nb.button>
+                    <x-nb.button type="submit" variant="primary" icon="bi-upload" loading-text="Mengimpor...">
+                        Mulai Import CSV
+                    </x-nb.button>
+                </div>
+            </form>
+        </x-nb.modal>
+
+        <x-nb.modal id="importSitemapModal" title="Import Artikel dari WordPress Sitemap">
+            <form method="POST" action="{{ route('articles.import.sitemap') }}" data-submit-lock>
+                @csrf
+                <p class="small text-muted">
+                    Mendukung <code>sitemapindex</code> dan <code>urlset</code> dengan proteksi XXE, batas kedalaman, dan filter otomatis non-artikel (tag/kategori/author/feed/media).
+                </p>
+
+                <x-nb.input
+                    name="sitemap_url"
+                    type="url"
+                    label="URL Sitemap WordPress"
+                    :value="$configuredSitemapUrl"
+                    placeholder="https://domain-perusahaan.com/wp-sitemap.xml"
+                    helper="Kosongkan untuk menggunakan Sitemap URL default dari Settings."
+                />
+
+                <x-nb.select
+                    name="run_mode"
+                    label="Mode Eksekusi"
+                    :options="['sync' => 'Jalankan Langsung (Situs Kecil)', 'queue' => 'Masuk Antrean Queue (Disarankan untuk Sitemap Besar)']"
+                    selected="sync"
+                />
+
+                <div class="d-flex justify-content-end gap-2">
+                    <x-nb.button data-bs-dismiss="modal">Batal</x-nb.button>
+                    <x-nb.button type="submit" variant="primary" icon="bi-cloud-download" loading-text="Memproses...">
+                        Proses Sitemap
+                    </x-nb.button>
+                </div>
+            </form>
+        </x-nb.modal>
+    @endcan
+@endsection
