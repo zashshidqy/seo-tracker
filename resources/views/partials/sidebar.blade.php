@@ -50,13 +50,16 @@
                 </a>
             </li>
             <li>
-                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 6">
+                <a
+                    href="{{ route('audits.index') }}"
+                    class="nb-nav-link {{ request()->routeIs('audits.*') ? 'is-active' : '' }}"
+                    @if(request()->routeIs('audits.*')) aria-current="page" @endif
+                >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-search" aria-hidden="true"></i>
                         <span>SEO Checker</span>
                     </span>
-                    <span class="nb-nav-tag">Phase 6</span>
-                </span>
+                </a>
             </li>
             <li>
                 <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 9">

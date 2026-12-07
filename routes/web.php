@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ArticleController;
+use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
@@ -38,6 +39,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::delete('/articles/{article}', [ArticleController::class, 'destroy'])->name('articles.destroy');
     Route::post('/articles/import/csv', [ArticleController::class, 'importCsv'])->name('articles.import.csv');
     Route::post('/articles/import/sitemap', [ArticleController::class, 'importSitemap'])->name('articles.import.sitemap');
+
+    // SEO Audits & Snapshots
+    Route::post('/articles/{article}/audits', [AuditController::class, 'store'])->name('articles.audits.store');
+    Route::get('/audits', [AuditController::class, 'index'])->name('audits.index');
+    Route::get('/audits/{audit}', [AuditController::class, 'show'])->name('audits.show');
 
     // Admin-only Settings & User Management
     Route::middleware('role:admin')->group(function () {
