@@ -2,6 +2,21 @@
 
 namespace App\Providers;
 
+use App\Models\ActivityLog;
+use App\Models\ApplicationSetting;
+use App\Models\Article;
+use App\Models\Audit;
+use App\Models\GscConnection;
+use App\Models\SeoIssue;
+use App\Models\User;
+use App\Policies\ActivityLogPolicy;
+use App\Policies\ApplicationSettingPolicy;
+use App\Policies\ArticlePolicy;
+use App\Policies\AuditPolicy;
+use App\Policies\GscConnectionPolicy;
+use App\Policies\SeoIssuePolicy;
+use App\Policies\UserPolicy;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +34,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Gate::policy(Article::class, ArticlePolicy::class);
+        Gate::policy(Audit::class, AuditPolicy::class);
+        Gate::policy(SeoIssue::class, SeoIssuePolicy::class);
+        Gate::policy(GscConnection::class, GscConnectionPolicy::class);
+        Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(ApplicationSetting::class, ApplicationSettingPolicy::class);
+        Gate::policy(ActivityLog::class, ActivityLogPolicy::class);
+
+        Gate::define('view-performance', static fn (User $user): bool => $user->isActive());
+        Gate::define('view-reports', static fn (User $user): bool => $user->isActive());
+        Gate::define('export-reports', static fn (User $user): bool => $user->isActive());
+        Gate::define('manage-settings', static fn (User $user): bool => $user->isActive() && $user->isAdmin());
+        Gate::define('manage-users', static fn (User $user): bool => $user->isActive() && $user->isAdmin());
     }
 }

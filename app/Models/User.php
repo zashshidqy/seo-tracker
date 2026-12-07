@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -66,5 +67,45 @@ class User extends Authenticatable
         }
 
         return false;
+    }
+
+    /**
+     * @return HasMany<Article, $this>
+     */
+    public function articles(): HasMany
+    {
+        return $this->hasMany(Article::class, 'created_by');
+    }
+
+    /**
+     * @return HasMany<Audit, $this>
+     */
+    public function audits(): HasMany
+    {
+        return $this->hasMany(Audit::class);
+    }
+
+    /**
+     * @return HasMany<GscConnection, $this>
+     */
+    public function gscConnections(): HasMany
+    {
+        return $this->hasMany(GscConnection::class);
+    }
+
+    /**
+     * @return HasMany<ActivityLog, $this>
+     */
+    public function activityLogs(): HasMany
+    {
+        return $this->hasMany(ActivityLog::class);
+    }
+
+    /**
+     * @return HasMany<ApplicationSetting, $this>
+     */
+    public function updatedSettings(): HasMany
+    {
+        return $this->hasMany(ApplicationSetting::class, 'updated_by');
     }
 }

@@ -10,6 +10,13 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 2 — Database Schema & Authorization (`feat/database-authorization`):**
+  - 10 migrasi inti pada MySQL 8.4 (`articles` dengan `normalized_url_hash CHAR(64) UNIQUE`, `audits`, `audit_checks` dengan unique `(audit_id, check_key)`, `seo_issues`, `seo_issue_histories`, `gsc_connections`, `gsc_sync_runs`, `gsc_performance_rows` dengan `property_hash CHAR(64)` dan logical unique key tanpa `sync_run_id`, `activity_logs`, `application_settings`).
+  - 9 domain Enums (`ArticleSource`, `AuditStatus` termasuk `blocked`, `CheckCategory`, `CheckStatus`, `IssueSeverity`, `IssueStatus`, `SyncStatus`, `GscReportType`, `GscDataState`).
+  - 10 Eloquent Models beserta relasi penuh, casting tanggal `YYYY-MM-DD` pada model GSC, enkripsi & `$hidden` pada `GscConnection.encrypted_token`, serta service `ActivityLogger` dengan redaksi metadata sensitif dan hashing IP.
+  - 7 Authorization Policies (`ArticlePolicy`, `AuditPolicy`, `SeoIssuePolicy`, `GscConnectionPolicy`, `UserPolicy`, `ApplicationSettingPolicy`, `ActivityLogPolicy`) dan 5 Gates terdaftar di `AppServiceProvider`.
+  - 7 Model Factories sintetis (`.example.test`) dan `ApplicationSettingSeeder` (idempotent, tanpa data perusahaan palsu).
+  - 16 pengujian baru (`DomainEnumsTest`, `DatabaseSchemaTest`, `AuthorizationPolicyTest`), sehingga total menjadi **40 tests (204 assertions)**.
 - Fondasi aplikasi **Laravel 13.45.0** pada workspace proyek (`PHP 8.3+`, `MySQL 8.4+`).
 - Konfigurasi terstruktur aplikasi: `config/seo.php`, konfigurasi placeholder Google OAuth (`webmasters.readonly`) di `config/services.php`, dan `.env.example` dengan placeholder aman.
 - Enum `App\Enums\UserRole` (`admin`, `seo_staff`, `management`), kolom `role` dan `is_active` pada tabel `users`, factory states, local-only demo seeder, dan command CLI `php artisan app:create-user`.

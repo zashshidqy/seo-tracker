@@ -105,7 +105,7 @@ class FoundationTest extends TestCase
     {
         config(['seo.local_demo_password' => '']);
 
-        (new DatabaseSeeder)->run();
+        $this->seed(DatabaseSeeder::class);
 
         $this->assertDatabaseCount('users', 0);
     }
@@ -114,7 +114,7 @@ class FoundationTest extends TestCase
     {
         config(['seo.local_demo_password' => 'LocalTestSecret#99']);
 
-        (new DatabaseSeeder)->run();
+        $this->seed(DatabaseSeeder::class);
 
         $this->assertDatabaseCount('users', 3);
         $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
@@ -130,7 +130,10 @@ class FoundationTest extends TestCase
         $this->app['env'] = 'production';
 
         try {
-            (new DatabaseSeeder)->run();
+            $this->artisan('db:seed', [
+                '--class' => DatabaseSeeder::class,
+                '--force' => true,
+            ])->assertSuccessful();
         } finally {
             $this->app['env'] = $originalEnv;
         }
