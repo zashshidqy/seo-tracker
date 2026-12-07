@@ -1,0 +1,105 @@
+@extends('layouts.guest')
+
+@section('title', 'Masuk')
+
+@section('content')
+    <div class="nb-auth-card">
+        <div class="nb-card">
+            <div class="nb-card-header nb-card-header-accent">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="nb-brand-mark bg-white" aria-hidden="true">ST</span>
+                    <div>
+                        <h1 class="nb-card-title fs-5">{{ config('app.name', 'SEO TRACKER') }}</h1>
+                        <div class="small fw-semibold">Google Search Performance &amp; Article SEO Audit</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="nb-card-body">
+                <p class="small text-muted mb-4">
+                    Sistem internal perusahaan. Masuk menggunakan akun yang didaftarkan oleh Administrator.
+                </p>
+
+                @if (session('status'))
+                    <div class="nb-alert nb-alert-pass mb-3" role="status">
+                        <i class="bi bi-check-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                        <span>{{ session('status') }}</span>
+                    </div>
+                @endif
+
+                @if (session('error'))
+                    <div class="nb-alert nb-alert-fail mb-3" role="alert">
+                        <i class="bi bi-exclamation-octagon-fill flex-shrink-0" aria-hidden="true"></i>
+                        <span>{{ session('error') }}</span>
+                    </div>
+                @endif
+
+                <form method="POST" action="{{ route('login.store') }}" data-submit-lock novalidate>
+                    @csrf
+
+                    <div class="mb-3">
+                        <label for="email" class="nb-label">Email</label>
+                        <input
+                            id="email"
+                            type="email"
+                            name="email"
+                            value="{{ old('email') }}"
+                            class="form-control nb-input @error('email') is-invalid @enderror"
+                            required
+                            autofocus
+                            autocomplete="username"
+                            placeholder="nama@perusahaan.com"
+                        >
+                        @error('email')
+                            <div class="nb-error-text" role="alert">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="password" class="nb-label">Password</label>
+                        <input
+                            id="password"
+                            type="password"
+                            name="password"
+                            class="form-control nb-input @error('password') is-invalid @enderror"
+                            required
+                            autocomplete="current-password"
+                            placeholder="Masukkan password akun"
+                        >
+                        @error('password')
+                            <div class="nb-error-text" role="alert">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="mb-4 form-check">
+                        <input
+                            id="remember"
+                            type="checkbox"
+                            name="remember"
+                            value="1"
+                            class="form-check-input nb-checkbox"
+                            @checked(old('remember'))
+                        >
+                        <label for="remember" class="form-check-label small fw-semibold">
+                            Ingat sesi saya di perangkat ini
+                        </label>
+                    </div>
+
+                    <button
+                        type="submit"
+                        class="btn-nb btn-nb-primary w-100 py-2"
+                        data-loading-text="Memverifikasi..."
+                    >
+                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                        <span>Masuk ke Dashboard</span>
+                    </button>
+                </form>
+
+                <div class="mt-4 pt-3 border-top border-dark small text-muted">
+                    <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+                    Aplikasi tidak pernah meminta password akun Google Anda. Koneksi Google Search Console hanya menggunakan OAuth 2.0 resmi.
+                </div>
+            </div>
+        </div>
+    </div>
+@endsection

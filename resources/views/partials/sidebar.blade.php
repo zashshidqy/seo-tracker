@@ -1,0 +1,158 @@
+@php
+    $currentUser = auth()->user();
+    $isAdmin = $currentUser?->isAdmin() ?? false;
+@endphp
+
+<aside id="nbSidebar" class="nb-sidebar" aria-label="Navigasi utama">
+    <div class="d-flex align-items-center justify-content-between pe-2">
+        <a href="{{ route('dashboard') }}" class="nb-sidebar-brand flex-grow-1">
+            <span class="nb-brand-mark" aria-hidden="true">ST</span>
+            <span>
+                <span class="d-block nb-brand-title">{{ config('app.name', 'SEO TRACKER') }}</span>
+                <span class="d-block nb-brand-subtitle">GSC &amp; Article SEO Audit</span>
+            </span>
+        </a>
+        <button
+            type="button"
+            id="nbSidebarClose"
+            class="btn-nb btn-nb-sm d-lg-none me-1"
+            aria-label="Tutup menu navigasi"
+        >
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <nav class="nb-nav-section" aria-label="Menu Monitoring">
+        <p class="nb-nav-heading">Monitoring</p>
+        <ul class="nb-nav-list">
+            <li>
+                <a
+                    href="{{ route('dashboard') }}"
+                    class="nb-nav-link {{ request()->routeIs('dashboard') ? 'is-active' : '' }}"
+                    @if(request()->routeIs('dashboard')) aria-current="page" @endif
+                >
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
+                        <span>Dashboard</span>
+                    </span>
+                </a>
+            </li>
+            <li>
+                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 4">
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                        <span>Articles</span>
+                    </span>
+                    <span class="nb-nav-tag">Phase 4</span>
+                </span>
+            </li>
+            <li>
+                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 6">
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <span>SEO Checker</span>
+                    </span>
+                    <span class="nb-nav-tag">Phase 6</span>
+                </span>
+            </li>
+            <li>
+                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 9">
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
+                        <span>GSC Performance</span>
+                    </span>
+                    <span class="nb-nav-tag">Phase 9</span>
+                </span>
+            </li>
+            <li>
+                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 7">
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                        <span>SEO Issues</span>
+                    </span>
+                    <span class="nb-nav-tag">Phase 7</span>
+                </span>
+            </li>
+            <li>
+                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 7">
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-clock-history" aria-hidden="true"></i>
+                        <span>Audit History</span>
+                    </span>
+                    <span class="nb-nav-tag">Phase 7</span>
+                </span>
+            </li>
+            <li>
+                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 10">
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
+                        <span>Reports</span>
+                    </span>
+                    <span class="nb-nav-tag">Phase 10</span>
+                </span>
+            </li>
+        </ul>
+    </nav>
+
+    <nav class="nb-nav-section" aria-label="Menu Management">
+        <p class="nb-nav-heading">Management</p>
+        <ul class="nb-nav-list">
+            @if($isAdmin)
+                <li>
+                    <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 8">
+                        <span class="nb-nav-link-left">
+                            <i class="bi bi-google" aria-hidden="true"></i>
+                            <span>Google Connection</span>
+                        </span>
+                        <span class="nb-nav-tag">Phase 8</span>
+                    </span>
+                </li>
+                <li>
+                    <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 2/4">
+                        <span class="nb-nav-link-left">
+                            <i class="bi bi-people" aria-hidden="true"></i>
+                            <span>User Management</span>
+                        </span>
+                        <span class="nb-nav-tag">Phase 2</span>
+                    </span>
+                </li>
+                <li>
+                    <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 4">
+                        <span class="nb-nav-link-left">
+                            <i class="bi bi-sliders" aria-hidden="true"></i>
+                            <span>Settings</span>
+                        </span>
+                        <span class="nb-nav-tag">Phase 4</span>
+                    </span>
+                </li>
+            @endif
+            <li>
+                <a
+                    href="{{ route('profile.show') }}"
+                    class="nb-nav-link {{ request()->routeIs('profile.*') ? 'is-active' : '' }}"
+                    @if(request()->routeIs('profile.*')) aria-current="page" @endif
+                >
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-person-badge" aria-hidden="true"></i>
+                        <span>Profil Saya</span>
+                    </span>
+                </a>
+            </li>
+        </ul>
+    </nav>
+
+    <div class="nb-sidebar-footer">
+        <div class="fw-bold mb-1">Sistem Internal</div>
+        <div class="text-muted">
+            Zona waktu UI: <span class="fw-semibold text-dark">{{ config('app.timezone') }}</span>
+        </div>
+        @if(config('seo.demo_mode'))
+            <div class="mt-2">
+                <span class="nb-badge nb-badge-warning">
+                    <i class="bi bi-cone-striped" aria-hidden="true"></i>
+                    DEMO MODE
+                </span>
+            </div>
+        @endif
+    </div>
+</aside>
