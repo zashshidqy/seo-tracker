@@ -31,6 +31,23 @@ class GscSyncService
         bool $runSync = false,
         ?string $ipAddress = null,
     ): GscSyncRun {
+        if (! $runSync) {
+            $existingPending = GscSyncRun::query()
+                ->where('connection_id', $connection->id)
+                ->where('property_url', (string) $connection->property_url)
+                ->where('report_type', $reportType->value)
+                ->where('start_date', $startDate)
+                ->where('end_date', $endDate)
+                ->whereIn('status', [SyncStatus::Queued->value, SyncStatus::Running->value])
+                ->latest('id')
+                ->get()
+                ->first(static fn (GscSyncRun $run): bool => array_values((array) $run->dimension_schema) === $preset->dimensions());
+
+            if ($existingPending !== null) {
+                return $existingPending;
+            }
+        }
+
         $syncRun = GscSyncRun::query()->create([
             'connection_id' => $connection->id,
             'property_url' => (string) $connection->property_url,
@@ -61,7 +78,9 @@ class GscSyncService
             return $this->execute($syncRun);
         }
 
-        SyncGscPerformanceJob::dispatch($syncRun->id);
+        SyncGscPerformanceJob::dispatch($syncRun->id)
+            ->onQueue((string) config('queue.connections.database.queue', 'default'))
+            ->afterCommit();
 
         return $syncRun;
     }

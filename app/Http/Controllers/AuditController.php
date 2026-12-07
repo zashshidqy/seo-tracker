@@ -10,6 +10,7 @@ use App\Services\Articles\DomainAllowlistService;
 use App\Services\Seo\AuditComparisonService;
 use App\Services\Seo\Scoring\SeoScoringService;
 use App\Services\Seo\SeoAuditService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -110,6 +111,23 @@ class AuditController extends Controller
             'audit' => $audit,
             'categorySummary' => $categorySummary,
             'scoreBand' => $scoreBand,
+        ]);
+    }
+
+    public function status(Audit $audit): JsonResponse
+    {
+        Gate::authorize('view', $audit);
+
+        $isTerminal = ! in_array($audit->status, [AuditStatus::Queued, AuditStatus::Running], true);
+
+        return response()->json([
+            'id' => $audit->id,
+            'status' => $audit->status->value,
+            'label' => $audit->status->label(),
+            'is_terminal' => $isTerminal,
+            'seo_score' => $audit->seo_score,
+            'error_code' => $audit->error_code,
+            'completed_at' => $audit->completed_at?->toIso8601String(),
         ]);
     }
 

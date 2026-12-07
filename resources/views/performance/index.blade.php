@@ -185,7 +185,8 @@
         <x-nb.state
             variant="loading"
             title="Sinkronisasi GSC Sedang Berjalan"
-            description="Sync Run #{{ $latestRun?->id }} ({{ $latestRun?->status->label() }}) sedang diproses untuk periode {{ $latestRun?->start_date?->toDateString() }} s.d. {{ $latestRun?->end_date?->toDateString() }} (PT). Muat ulang halaman atau cek Riwayat Sync beberapa saat lagi."
+            description="Sync Run #{{ $latestRun?->id }} ({{ $latestRun?->status->label() }}) sedang diproses untuk periode {{ $latestRun?->start_date?->toDateString() }} s.d. {{ $latestRun?->end_date?->toDateString() }} (PT). Pastikan queue worker berjalan (php artisan queue:work). Halaman akan memperbarui otomatis saat selesai."
+            :data-job-poll-url="$latestRun ? route('google.sync-runs.status', $latestRun) : null"
         >
             <x-slot:actions>
                 <a href="{{ route('google.sync-runs.index') }}" class="btn-nb btn-nb-sm">

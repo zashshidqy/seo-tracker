@@ -43,6 +43,20 @@
         </div>
     </div>
 
+    <x-nb.card title="Panduan Menjalankan Queue Worker (Windows + Laragon)" class="mb-4">
+        <p class="small text-muted mb-2">
+            Aplikasi menggunakan driver <code>{{ $queueDriver }}</code> (<code>retry_after = {{ config('queue.connections.database.retry_after') }}s</code>).
+            Job pada tabel <code>jobs</code> tidak akan berjalan otomatis sebelum worker dijalankan melalui Laragon Terminal:
+        </p>
+        <div class="bg-light border border-2 border-dark rounded p-2 small mb-2">
+            <code>php artisan queue:work database --queue={{ config('queue.connections.database.queue', 'default') }} --tries=3 --timeout=180 --sleep=3</code>
+        </div>
+        <p class="small text-muted mb-0">
+            Untuk memproses seluruh antrean yang tertunda sekali jalan lalu berhenti:
+            <code>php artisan queue:work database --queue={{ config('queue.connections.database.queue', 'default') }} --stop-when-empty</code>.
+        </p>
+    </x-nb.card>
+
     {{-- Failed Jobs --}}
     <div class="mb-4">
         @if ($failedJobs->isEmpty())

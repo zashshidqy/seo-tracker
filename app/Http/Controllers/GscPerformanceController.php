@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\GscDataState;
 use App\Enums\GscDimensionPreset;
 use App\Enums\GscReportType;
+use App\Enums\SyncStatus;
 use App\Http\Requests\Google\TriggerGscSyncRequest;
 use App\Models\GscSyncRun;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Google\SearchConsole\GscPerformanceQueryService;
 use App\Services\Google\SearchConsole\GscSyncService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -122,6 +124,23 @@ class GscPerformanceController extends Controller
 
         return view('performance.sync-runs', [
             'runs' => $runs,
+        ]);
+    }
+
+    public function syncRunStatus(GscSyncRun $syncRun): JsonResponse
+    {
+        Gate::authorize('view-performance');
+
+        $isTerminal = ! in_array($syncRun->status, [SyncStatus::Queued, SyncStatus::Running], true);
+
+        return response()->json([
+            'id' => $syncRun->id,
+            'status' => $syncRun->status->value,
+            'label' => $syncRun->status->label(),
+            'rows_received' => (int) $syncRun->rows_received,
+            'is_terminal' => $isTerminal,
+            'error_code' => $syncRun->error_code,
+            'completed_at' => $syncRun->completed_at?->toIso8601String(),
         ]);
     }
 }

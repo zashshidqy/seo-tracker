@@ -54,6 +54,42 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Bounded frontend status polling for queued/running async jobs (max 30 checks, every 4s)
+    document.querySelectorAll('[data-job-poll-url]').forEach((container) => {
+        const pollUrl = container.getAttribute('data-job-poll-url');
+        if (!pollUrl) {
+            return;
+        }
+
+        let attempts = 0;
+        const maxAttempts = 30;
+        const timer = window.setInterval(async () => {
+            attempts += 1;
+            if (attempts > maxAttempts) {
+                window.clearInterval(timer);
+                return;
+            }
+
+            try {
+                const res = await fetch(pollUrl, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                });
+                if (!res.ok) {
+                    window.clearInterval(timer);
+                    return;
+                }
+                const payload = await res.json();
+                if (payload && payload.is_terminal === true) {
+                    window.clearInterval(timer);
+                    window.location.reload();
+                }
+            } catch {
+                // Keep quiet on transient network error and stop after maxAttempts
+            }
+        }, 4000);
+    });
+
     // Initialize GSC Performance Daily Trend Chart.js canvases
     document.querySelectorAll('canvas[data-gsc-trend-chart]').forEach((canvas) => {
         const rawPayload = canvas.getAttribute('data-gsc-trend-chart');

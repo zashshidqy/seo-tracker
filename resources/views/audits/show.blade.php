@@ -35,7 +35,22 @@
         </div>
     </div>
 
-    @if ($audit->status?->value === 'blocked' || $audit->status?->value === 'failed')
+    @if (in_array($audit->status?->value, ['queued', 'running'], true))
+        <x-nb.state
+            variant="loading"
+            :title="'Audit SEO #'.$audit->id.' — '.$audit->status->label()"
+            description="Pekerjaan berada di antrean queue. Pastikan queue worker berjalan (php artisan queue:work). Halaman akan memperbarui status secara otomatis."
+            class="mb-4"
+            data-job-poll-url="{{ route('audits.status', $audit) }}"
+        >
+            <x-slot:actions>
+                <a href="{{ route('audits.show', $audit) }}" class="btn-nb btn-nb-primary btn-nb-sm">
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                    Muat Ulang Status
+                </a>
+            </x-slot:actions>
+        </x-nb.state>
+    @elseif ($audit->status?->value === 'blocked' || $audit->status?->value === 'failed')
         <x-nb.state
             variant="error"
             :title="'Audit '.$audit->status->label().($audit->error_code ? ' ('.$audit->error_code.')' : '')"

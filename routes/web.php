@@ -57,6 +57,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('articles.audits.store');
     Route::get('/audits', [AuditController::class, 'index'])->name('audits.index');
     Route::get('/audits/compare', [AuditController::class, 'compare'])->name('audits.compare');
+    Route::get('/audits/{audit}/status', [AuditController::class, 'status'])->name('audits.status');
     Route::get('/audits/{audit}', [AuditController::class, 'show'])->name('audits.show');
 
     // SEO Issues Workflow
@@ -70,6 +71,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('throttle:sensitive-mutations')
         ->name('google.sync');
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
+    Route::get('/google/sync-runs/{syncRun}/status', [GscPerformanceController::class, 'syncRunStatus'])->name('google.sync-runs.status');
 
     // Reports & Export (PDF / Excel)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
