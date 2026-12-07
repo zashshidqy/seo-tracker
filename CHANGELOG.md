@@ -86,6 +86,11 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 - Memperkuat `.gitignore` root untuk mengecualikan `.env.*`, key/certificate (`*.pem`, `*.key`, `*.p12`), credential JSON, dan dump/backup database (`*.sql`, `*.dump`, `*.bak`).
 
 ### Security
+- **PHASE 11 — Security Hardening, Accessibility & Deployment Readiness (`feat/hardening`):**
+  - Menambahkan middleware `AddSecurityHeaders` pada stack `web` (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Content-Security-Policy` dengan `frame-ancestors 'none'`, `Strict-Transport-Security` saat HTTPS, serta `Cache-Control: no-store` untuk halaman internal terautentikasi).
+  - Menambahkan rate limiter `sensitive-mutations` (30/menit) dan `report-exports` (15/menit) pada endpoint ubah password, import CSV/sitemap, audit SEO, Google connect/sync/test, dan ekspor PDF/Excel, beserta halaman error Neobrutalism `429`.
+  - Menambahkan `tabindex="-1"` pada `<main id="main-content">` untuk dukungan fokus keyboard skip-link dan command `php artisan app:readiness-check` (`--strict`) guna memeriksa kesiapan deployment tanpa membocorkan secret.
+  - Memverifikasi 0 output Blade tak ter-escape (`{!!`), 0 kerentanan pada `composer audit`, dan menambahkan 4 security hardening tests (`SecurityHardeningTest`), sehingga total cakupan mencapai **103 tests (743 assertions)**.
 - Menutup registrasi publik (`/register` tidak tersedia) karena aplikasi bersifat internal perusahaan.
 - Menerapkan rate limiting login (5 percobaan per email+IP + throttle route) dan invalidasi sesi otomatis apabila akun pengguna dinonaktifkan (`is_active = false`).
 - Memastikan seluruh file sensitif (`.env`, log runtime, cache, session, private keys) dikecualikan dari Git, menghapus default password hardcoded dari `DatabaseSeeder` (wajib dari `SEO_LOCAL_DEMO_PASSWORD` dan dinonaktifkan bila kosong/production), serta memverifikasi 0 kredensial nyata pada file kandidat commit.
