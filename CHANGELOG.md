@@ -10,6 +10,12 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 6 — SEO Rule Engine, Scoring & Audit Snapshot (`feat/seo-audit`):**
+  - 21 modular SEO rule classes (`app/Services/Seo/Rules/`) terbagi dalam 6 kategori dengan total bobot baseline tepat 100 poin (Metadata 25, Content Structure 20, Keyword Optimization 15, Image Optimization 10, Link Optimization 10, Technical SEO 20).
+  - `RuleRegistry` (isolasi exception rule sebagai `CheckStatus::Error`, bukan `Fail`) dan `SeoScoringService` (`coverage_pct`, `seo_score`, label `Provisional / Parsial` bila coverage `< 80%`, mengecualikan `NotApplicable` dan `Error` dari denominator).
+  - `SeoAuditService` & `RunSeoAuditJob` untuk eksekusi audit via queue atau sync, menyimpan snapshot `audits`, `audit_checks`, dan `seo_issues` secara atomik dalam DB transaction tanpa menimpa snapshot historis.
+  - `AuditController`, route `/articles/{article}/audits`, `/audits`, `/audits/{audit}`, view Neobrutalism detail snapshot (breakdown kategori, 21 check details, issues, disclaimer skor internal), serta tombol Audit di daftar artikel dan aktivasi menu **SEO Checker** di sidebar.
+  - 8 unit & feature tests baru (`SeoRuleEngineTest`, `SeoAuditFlowTest`), meningkatkan cakupan menjadi **77 tests (468 assertions)**.
 - **PHASE 5 — Secure HTTP Crawler & HTML Parser (`feat/seo-crawler`):**
   - `IpSafetyClassifier` untuk klasifikasi ketat IPv4 dan IPv6 (menolak private, loopback, link-local, CGNAT `100.64.0.0/10`, cloud metadata `169.254.169.254` / `fd00:ec2::254`, multicast, reserved, serta IPv4-mapped IPv6 `::ffff:127.0.0.1`).
   - `DnsResolverInterface`, `NativeDnsResolver`, `ValidatedDestination`, dan `DestinationValidator` untuk validasi berlapis URL → allowlist → DNS → seluruh IP publik.

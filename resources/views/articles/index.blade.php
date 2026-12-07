@@ -182,6 +182,15 @@
                 </td>
                 <td class="text-end">
                     <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                        @can('audit', $article)
+                            <form method="POST" action="{{ route('articles.audits.store', $article) }}">
+                                @csrf
+                                <input type="hidden" name="run_mode" value="queue">
+                                <x-nb.button type="submit" variant="primary" size="sm" icon="bi-search">
+                                    Audit
+                                </x-nb.button>
+                            </form>
+                        @endcan
                         @can('update', $article)
                             <x-nb.button :href="route('articles.edit', $article)" size="sm" icon="bi-pencil-square">
                                 Edit
