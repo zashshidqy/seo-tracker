@@ -10,6 +10,13 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 4 — Article Management, CSV/Sitemap Import, Settings & Users (`feat/article-management`):**
+  - `UrlNormalizer` (normalisasi konservatif tanpa menghapus query parameter; menolak userinfo, skema non-HTTP(S), dan port selain 80/443) dan `DomainAllowlistService` (exact host & wildcard boundary; menolak spoofing domain, `localhost`, dan IP literal).
+  - CRUD Artikel (`ArticleController`, `ArticleService`, Form Requests, views Neobrutalism) dengan filter pencarian/sumber/status, paginasi, deduplikasi via `normalized_url_hash`, dan arsip artikel khusus `admin`.
+  - `CsvArticleImporter` (validasi allowlist, deduplikasi batch & DB, ringkasan `imported`/`skipped_duplicate`/`invalid` beserta detail nomor baris error).
+  - `SitemapParser`, `SitemapImporter`, dan `ImportSitemapJob` yang mendukung `sitemapindex` + `urlset`, proteksi XXE (`<!DOCTYPE`/`<!ENTITY`), batas ukuran/kedalaman/jumlah URL, filter non-artikel WordPress, serta validasi redirect per-hop.
+  - Pengaturan Aplikasi admin-only (`SettingController`, `ApplicationSettingsService`) untuk domain allowlist, sitemap URL, dan batas crawl; serta User Management admin-only (`UserController`, cegah nonaktif diri sendiri) dengan logging ke `ActivityLogger`.
+  - 12 unit, feature, dan security tests baru (`UrlAndSitemapTest`, `ArticleManagementTest`, `AdminManagementTest`), meningkatkan cakupan menjadi **58 tests (328 assertions)**.
 - **PHASE 3 — UI Shell & Reusable Components (`feat/ui-shell`):**
   - 11 komponen Blade Neobrutalism reusable di `resources/views/components/nb/`: `card`, `metric-card`, `button`, `badge`, `alert`, `table`, `input`, `select`, `textarea`, `modal`, dan `state` (`empty`, `loading`, `error`, `partial`, `unauthorized`).
   - Perluasan CSS Neobrutalism (`resources/css/neobrutalism.css`) untuk modal konfirmasi, pagination Bootstrap 5, skeleton loading, state panels, dan grid severity responsif.
