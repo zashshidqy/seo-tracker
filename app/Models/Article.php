@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ArticleSource;
+use Database\Factories\ArticleFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+#[Fillable([
+    'created_by',
+    'title',
+    'url',
+    'normalized_url',
+    'normalized_url_hash',
+    'focus_keyword',
+    'source',
+    'is_active',
+    'last_audited_at',
+])]
+class Article extends Model
+{
+    /** @use HasFactory<ArticleFactory> */
+    use HasFactory, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $article): void {
+            if (filled($article->normalized_url)) {
+                $article->normalized_url_hash = self::hashNormalizedUrl((string) $article->normalized_url);
+            }
+        });
+    }
+
+    public static function hashNormalizedUrl(string $normalizedUrl): string
+    {
+        return hash('sha256', $normalizedUrl);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'source' => ArticleSource::class,
+            'is_active' => 'boolean',
+            'last_audited_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return HasMany<Audit, $this>
+     */
+    public function audits(): HasMany
+    {
+        return $this->hasMany(Audit::class);
+    }
+
+    /**
+     * @return HasOne<Audit, $this>
+     */
+    public function latestAudit(): HasOne
+    {
+        return $this->hasOne(Audit::class)->latestOfMany();
+    }
+}

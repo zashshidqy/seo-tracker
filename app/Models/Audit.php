@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\AuditStatus;
+use Database\Factories\AuditFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'article_id',
+    'user_id',
+    'status',
+    'seo_score',
+    'coverage_pct',
+    'scoring_version',
+    'http_status',
+    'final_url',
+    'content_type',
+    'error_code',
+    'error_message',
+    'started_at',
+    'completed_at',
+])]
+class Audit extends Model
+{
+    /** @use HasFactory<AuditFactory> */
+    use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => AuditStatus::class,
+            'seo_score' => 'float',
+            'coverage_pct' => 'float',
+            'http_status' => 'integer',
+            'started_at' => 'datetime',
+            'completed_at' => 'datetime',
+        ];
+    }
+
+    public function isProvisional(): bool
+    {
+        return (float) $this->coverage_pct < (float) config('seo.scoring.provisional_coverage_threshold', 80.0);
+    }
+
+    /**
+     * @return BelongsTo<Article, $this>
+     */
+    public function article(): BelongsTo
+    {
+        return $this->belongsTo(Article::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<AuditCheck, $this>
+     */
+    public function checks(): HasMany
+    {
+        return $this->hasMany(AuditCheck::class);
+    }
+
+    /**
+     * @return HasMany<SeoIssue, $this>
+     */
+    public function issues(): HasMany
+    {
+        return $this->hasMany(SeoIssue::class);
+    }
+}
