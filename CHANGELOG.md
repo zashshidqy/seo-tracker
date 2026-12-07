@@ -10,6 +10,12 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard (`feat/gsc-dashboard`):**
+  - `GscDimensionPreset` (6 preset dimensi: `daily_overview`, `page_performance`, `query_performance`, `device_performance`, `country_performance`, `page_by_device`) dan `GscSearchAnalyticsClient` menggunakan field resmi `type` (bukan `searchType`), pagination `startRow`, bounded exponential backoff untuk transient `429`/`5xx`/network, serta fail-fast tanpa retry pada `401`/`403`/`4xx`.
+  - `GscSyncService` dan `SyncGscPerformanceJob` (`$tries = 3`, `$backoff = [15, 45, 90]`) untuk sinkronisasi idempoten berbasis `upsert` pada logical unique key tanpa duplikasi baris dan penanganan jujur untuk respons kosong (`rows_received = 0`).
+  - `GscPerformanceQueryService` dengan isolasi ketat per `connection_id` + `property_hash` + `report_type` + `dimension_schema`, perhitungan Aggregate CTR dari `total_clicks / total_impressions`, impression-weighted average position, 8 explicit dashboard states (`disconnected`, `no_property`, `never_synced`, `syncing`, `sync_failed`, `empty`, `partial`, `available`), dan seri tren harian untuk `Chart.js`.
+  - `GscPerformanceController`, `TriggerGscSyncRequest`, route `/performance`, `POST /google/sync`, `/google/sync-runs`, integrasi `chart.js` di `resources/js/app.js`, view Neobrutalism `performance/index` & `performance/sync-runs`, serta aktivasi menu **GSC Performance** di sidebar.
+  - 9 feature & security tests baru (`GscSyncAndPerformanceTest` mencakup `TC-019`–`TC-023`, pagination `startRow`, RBAC, dan chart/empty states), meningkatkan cakupan menjadi **93 tests (612 assertions)**.
 - **PHASE 8 — Google OAuth 2.0 & GSC Property Selection (`feat/gsc-integration`):**
   - `GoogleOAuthService` (`webmasters.readonly` scope, cryptographic single-use `state`, server-side code exchange, automatic token refresh, best-effort token revoke).
   - `GscSitesClient` (`GET /webmasters/v3/sites` menyimpan `siteUrl` verbatim, menyaring `siteUnverifiedUser`, serta `testPropertyAccess()` menggunakan parameter resmi `type: web` tanpa `searchType` deprecated).

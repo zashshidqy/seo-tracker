@@ -2,16 +2,16 @@
 
 **Proyek:** SEO TRACKER — Google Search Performance & Article SEO Audit System
 **Repository:** `https://github.com/zashshidqy/seo-tracker.git` (Private, branch utama `main`)
-**Branch Kerja Aktif:** `feat/gsc-integration` → siap di-merge ke `main` (berikutnya `feat/gsc-dashboard`)
-**Stack Aktif:** Laravel 13.45.0 | PHP 8.3.16 | MySQL 8.4.3 | Blade + Bootstrap 5.3 + Custom Neobrutalism CSS | Vite 7.3.8
+**Branch Kerja Aktif:** `feat/gsc-dashboard` → siap di-merge ke `main` (berikutnya `feat/reporting`)
+**Stack Aktif:** Laravel 13.45.0 | PHP 8.3.16 | MySQL 8.4.3 | Blade + Bootstrap 5.3 + Custom Neobrutalism CSS + Chart.js | Vite 7.3.8
 **Terakhir Diperbarui:** 7 Desember 2026
 
 ---
 
 ## 1. Current Development Phase
 
-- **Fase Saat Ini:** **PHASE 8 — Google OAuth 2.0 & GSC Property Selection (Selesai & Diverifikasi via Mock; Live OAuth = `PENDING COMPANY CONFIGURATION`)**.
-- **Fase Berikutnya:** **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard (Chart.js)** (`feat/gsc-dashboard`).
+- **Fase Saat Ini:** **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard (Selesai & Diverifikasi via Mock; Live GSC Sync = `PENDING COMPANY CONFIGURATION`)**.
+- **Fase Berikutnya:** **PHASE 10 — Reporting (PDF & Excel Formula-Safe), Scheduled Sync & Queue Monitoring** (`feat/reporting`).
 
 ---
 
@@ -27,13 +27,14 @@
 | **PHASE 5 — Secure Crawler & WordPress HTML Parser** | **MERGED TO MAIN** | `IpSafetyClassifier`, `DestinationValidator`, `RobotsPolicyService`, `SafeHttpFetcher` (`CURLOPT_RESOLVE` IP pinning), `HtmlDocumentParser` (`1c19063`) |
 | **PHASE 6 — SEO Rule Engine, Scoring & Snapshot** | **MERGED TO MAIN** | 21 rule modular (total bobot 100), `RuleRegistry`, `SeoScoringService`, `SeoAuditService`, `RunSeoAuditJob`, `AuditController` (`0e1b50f`) |
 | **PHASE 7 — SEO Issues Workflow & Audit Comparison** | **MERGED TO MAIN** | `SeoIssueService`, `AuditComparisonService`, `SeoIssueController`, views Neobrutalism, sidebar aktif (`817e485`) |
-| **PHASE 8 — Google OAuth 2.0 & GSC Property Selection** | **COMPLETED (`feat/gsc-integration`)** | `GoogleOAuthService` (`webmasters.readonly`, single-use `state`, server-side refresh, revoke), `GscSitesClient` (verbatim `siteUrl`, filter unverified, test pakai `type: web`), `GscConnectionService`, `GoogleConnectionController`, UI + panduan setup Google Cloud, 4 mock tests lulus |
+| **PHASE 8 — Google OAuth 2.0 & GSC Property Selection** | **MERGED TO MAIN** | `GoogleOAuthService` (`webmasters.readonly`, single-use `state`, server-side refresh, revoke), `GscSitesClient`, `GscConnectionService`, `GoogleConnectionController`, UI + panduan setup (`495b37e`) |
+| **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard** | **COMPLETED (`feat/gsc-dashboard`)** | `GscDimensionPreset`, `GscSearchAnalyticsClient` (`type`, `startRow` pagination, retry/backoff 429/5xx, fail-fast 401/403), `GscSyncService` (idempotent upsert), `SyncGscPerformanceJob`, `GscPerformanceQueryService` (aggregate CTR & weighted position, isolasi dimensi), `GscPerformanceController`, Chart.js daily trend, views Neobrutalism, 9 tests (`TC-019`–`TC-023`) lulus |
 
 ---
 
 ## 3. Modules In Progress
 
-- Persiapan **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard** pada branch `feat/gsc-dashboard`.
+- Persiapan **PHASE 10 — Reporting (PDF/Excel), Scheduled Sync & Queue Monitoring** pada branch `feat/reporting`.
 
 ---
 
@@ -41,8 +42,7 @@
 
 | Fase | Modul | Status |
 |---|---|---|
-| **PHASE 9** | GSC Search Analytics sync (report presets, pagination `startRow`, idempotent upsert, retry/backoff 429/5xx, `SyncGscPerformanceJob`) & Performance Dashboard (`Chart.js`) | NEXT |
-| **PHASE 10** | Reporting PDF/Excel (formula-injection safe), scheduled sync, queue monitoring | PENDING |
+| **PHASE 10** | Reporting PDF/Excel (formula-injection safe), scheduled sync (`routes/console.php`), queue & activity monitoring | NEXT |
 | **PHASE 11–12** | Security hardening, UAT, deployment checklist, dan dokumentasi final laporan magang | PENDING |
 
 ---
@@ -55,13 +55,13 @@
 
 ---
 
-## 6. Latest Verification Results (7 Desember 2026 — PHASE 8)
+## 6. Latest Verification Results (7 Desember 2026 — PHASE 9)
 
 | Pemeriksaan | Perintah | Hasil |
 |---|---|---|
-| PHP Syntax Lint | `php -l` pada 170 file PHP | **PASS** — `errors=0` |
-| Unit, Feature & Security Tests | `php artisan test` | **PASS** — **84 passed (550 assertions)** dalam `5.71s` |
+| PHP Syntax Lint | `php -l` pada 174 file PHP | **PASS** — `errors=0` |
+| Unit, Feature & Security Tests | `php artisan test` | **PASS** — **93 passed (612 assertions)** dalam `4.91s` |
 | Code Style Check | `php vendor/bin/pint --test` | **PASS** — `{"tool":"pint","result":"passed"}` |
-| Frontend Production Build | `npm run build` | **PASS** — Vite 7.3.8 (`1.05s`) |
+| Frontend Production Build | `npm run build` | **PASS** — Vite 7.3.8 + `chart.js` (`1.38s`) |
 | Git Diff Check | `git diff --check` | **PASS** — 0 error |
 | MySQL 8.4.3 Migrations | `php artisan migrate:status` (`seo_tracker`) | **PASS** — 13/13 migrasi `[Ran]` (`Batch 1` + `Batch 2`) |
