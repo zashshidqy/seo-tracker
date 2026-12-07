@@ -111,13 +111,16 @@
         <ul class="nb-nav-list">
             @if($isAdmin)
                 <li>
-                    <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 8">
+                    <a
+                        href="{{ route('google.connection.show') }}"
+                        class="nb-nav-link {{ request()->routeIs('google.*') ? 'is-active' : '' }}"
+                        @if(request()->routeIs('google.*')) aria-current="page" @endif
+                    >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-google" aria-hidden="true"></i>
                             <span>Google Connection</span>
                         </span>
-                        <span class="nb-nav-tag">Phase 8</span>
-                    </span>
+                    </a>
                 </li>
                 <li>
                     <a

@@ -4,6 +4,7 @@ use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SettingController;
@@ -52,8 +53,15 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/seo-issues/{issue}', [SeoIssueController::class, 'show'])->name('seo-issues.show');
     Route::patch('/seo-issues/{issue}', [SeoIssueController::class, 'update'])->name('seo-issues.update');
 
-    // Admin-only Settings & User Management
+    // Admin-only Settings, Google OAuth Connection & User Management
     Route::middleware('role:admin')->group(function () {
+        Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
+        Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])->name('google.connect');
+        Route::get('/google/callback', [GoogleConnectionController::class, 'callback'])->name('google.callback');
+        Route::post('/google/properties', [GoogleConnectionController::class, 'selectProperty'])->name('google.properties.select');
+        Route::post('/google/test', [GoogleConnectionController::class, 'test'])->name('google.test');
+        Route::post('/google/disconnect', [GoogleConnectionController::class, 'disconnect'])->name('google.disconnect');
+
         Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
 
