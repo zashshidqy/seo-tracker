@@ -18,6 +18,8 @@ use Illuminate\Support\Collection;
 
 class ReportDataService
 {
+    public const DEFAULT_SCOPE = 'combined';
+
     public const VALID_SCOPES = ['combined', 'seo_audit', 'seo_issues', 'gsc_performance'];
 
     public function __construct(
@@ -58,9 +60,10 @@ class ReportDataService
      */
     public function build(array $filters, ?User $actor = null, int $maxRows = 250): array
     {
-        $scope = in_array((string) ($filters['scope'] ?? 'combined'), self::VALID_SCOPES, true)
-            ? (string) $filters['scope']
-            : 'combined';
+        $rawScope = is_string($filters['scope'] ?? null) ? trim($filters['scope']) : '';
+        $scope = in_array($rawScope, self::VALID_SCOPES, true)
+            ? $rawScope
+            : self::DEFAULT_SCOPE;
 
         $startDate = filled($filters['start_date'] ?? null) ? (string) $filters['start_date'] : null;
         $endDate = filled($filters['end_date'] ?? null) ? (string) $filters['end_date'] : null;

@@ -29,12 +29,12 @@ class ReportController extends Controller
     {
         Gate::authorize('view-reports');
 
-        $validated = $request->validated();
-        $report = $this->reportDataService->build($validated, $request->user(), maxRows: 50);
+        $filters = $request->normalizedFilters();
+        $report = $this->reportDataService->build($filters, $request->user(), maxRows: 50);
 
         return view('reports.index', [
             'report' => $report,
-            'queryParams' => array_filter($validated, static fn (mixed $v): bool => $v !== null && $v !== ''),
+            'queryParams' => array_filter($filters, static fn (mixed $v): bool => $v !== null && $v !== ''),
             'scopes' => [
                 'combined' => 'Gabungan (SEO Audit + Issues + GSC)',
                 'seo_audit' => 'Audit SEO Internal Saja',
@@ -52,8 +52,7 @@ class ReportController extends Controller
     {
         Gate::authorize('export-reports');
 
-        $validated = $request->validated();
-        $report = $this->reportDataService->build($validated, $request->user(), maxRows: 200);
+        $report = $this->reportDataService->build($request->normalizedFilters(), $request->user(), maxRows: 200);
 
         $this->activityLogger->log(
             action: 'report.exported',
@@ -74,8 +73,7 @@ class ReportController extends Controller
     {
         Gate::authorize('export-reports');
 
-        $validated = $request->validated();
-        $report = $this->reportDataService->build($validated, $request->user(), maxRows: 500);
+        $report = $this->reportDataService->build($request->normalizedFilters(), $request->user(), maxRows: 500);
 
         $this->activityLogger->log(
             action: 'report.exported',

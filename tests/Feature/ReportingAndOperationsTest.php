@@ -212,4 +212,44 @@ class ReportingAndOperationsTest extends TestCase
         $this->assertDatabaseMissing('failed_jobs', ['uuid' => $failedUuid]);
         $this->assertDatabaseHas('activity_logs', ['action' => 'queue.failed_job_deleted']);
     }
+
+    public function test_reports_handle_missing_valid_and_invalid_scope_cleanly_including_exports(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        // 1. Bare /reports without scope query param defaults cleanly to combined (regression for Undefined array key "scope")
+        $this->actingAs($admin)
+            ->get(route('reports.index'))
+            ->assertOk()
+            ->assertSee('Bagian A — Ringkasan Audit SEO Internal')
+            ->assertSee('Bagian B — Performa Google Search Console');
+
+        // 2. Direct service call with empty filters or unknown scope falls back safely to combined
+        $emptyReport = app(ReportDataService::class)->build([], $admin);
+        $this->assertSame(ReportDataService::DEFAULT_SCOPE, $emptyReport['scope']);
+
+        $fallbackReport = app(ReportDataService::class)->build(['scope' => 'non_existent_scope'], $admin);
+        $this->assertSame(ReportDataService::DEFAULT_SCOPE, $fallbackReport['scope']);
+
+        // 3. Valid explicit scopes render cleanly
+        foreach (ReportDataService::VALID_SCOPES as $scope) {
+            $this->actingAs($admin)
+                ->get(route('reports.index', ['scope' => $scope]))
+                ->assertOk();
+        }
+
+        // 4. Invalid HTTP scope query param is rejected by Request validation
+        $this->actingAs($admin)
+            ->get(route('reports.index', ['scope' => 'invalid_scope']))
+            ->assertSessionHasErrors('scope');
+
+        // 5. PDF and Excel exports work cleanly without explicit scope parameter
+        $pdf = $this->actingAs($admin)->get(route('reports.export.pdf'));
+        $pdf->assertOk();
+        $this->assertStringStartsWith('%PDF-', (string) $pdf->getContent());
+
+        $excel = $this->actingAs($admin)->get(route('reports.export.excel'));
+        $excel->assertOk();
+        $this->assertStringStartsWith('PK', $excel->streamedContent());
+    }
 }
