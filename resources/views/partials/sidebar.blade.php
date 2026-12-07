@@ -71,22 +71,28 @@
                 </span>
             </li>
             <li>
-                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 7">
+                <a
+                    href="{{ route('seo-issues.index') }}"
+                    class="nb-nav-link {{ request()->routeIs('seo-issues.*') ? 'is-active' : '' }}"
+                    @if(request()->routeIs('seo-issues.*')) aria-current="page" @endif
+                >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
                         <span>SEO Issues</span>
                     </span>
-                    <span class="nb-nav-tag">Phase 7</span>
-                </span>
+                </a>
             </li>
             <li>
-                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 7">
+                <a
+                    href="{{ route('audits.compare') }}"
+                    class="nb-nav-link {{ request()->routeIs('audits.compare') ? 'is-active' : '' }}"
+                    @if(request()->routeIs('audits.compare')) aria-current="page" @endif
+                >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-clock-history" aria-hidden="true"></i>
                         <span>Audit History</span>
                     </span>
-                    <span class="nb-nav-tag">Phase 7</span>
-                </span>
+                </a>
             </li>
             <li>
                 <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 10">

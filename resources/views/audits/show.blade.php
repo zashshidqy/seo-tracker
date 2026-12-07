@@ -189,7 +189,9 @@
             <tr>
                 <td><x-nb.badge :variant="$sevVariant">{{ $issue->severity?->label() }}</x-nb.badge></td>
                 <td>
-                    <div class="fw-bold">{{ $issue->title }}</div>
+                    <a href="{{ route('seo-issues.show', $issue) }}" class="fw-bold text-decoration-underline">
+                        {{ $issue->title }}
+                    </a>
                     <div class="small text-muted">{{ $issue->issue_key }}</div>
                 </td>
                 <td><x-nb.badge variant="neutral">{{ $issue->status?->label() }}</x-nb.badge></td>
