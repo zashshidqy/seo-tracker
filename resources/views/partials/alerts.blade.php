@@ -1,27 +1,21 @@
 @if (session('status'))
-    <div class="nb-alert nb-alert-pass mb-4" role="status">
-        <i class="bi bi-check-circle-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
-        <div>{{ session('status') }}</div>
-    </div>
+    <x-nb.alert variant="pass" class="mb-4">
+        {{ session('status') }}
+    </x-nb.alert>
 @endif
 
 @if (session('error'))
-    <div class="nb-alert nb-alert-fail mb-4" role="alert">
-        <i class="bi bi-exclamation-octagon-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
-        <div>{{ session('error') }}</div>
-    </div>
+    <x-nb.alert variant="fail" class="mb-4">
+        {{ session('error') }}
+    </x-nb.alert>
 @endif
 
 @if ($errors->any())
-    <div class="nb-alert nb-alert-fail mb-4" role="alert">
-        <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
-        <div>
-            <div class="fw-bold mb-1">Periksa kembali data yang dimasukkan:</div>
-            <ul class="mb-0 ps-3">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
-    </div>
+    <x-nb.alert variant="fail" title="Periksa kembali data yang dimasukkan:" class="mb-4">
+        <ul class="mb-0 ps-3">
+            @foreach ($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </x-nb.alert>
 @endif

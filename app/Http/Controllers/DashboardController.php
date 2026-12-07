@@ -2,19 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Dashboard\DashboardSummaryService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, DashboardSummaryService $summaryService): View
     {
+        $summary = $summaryService->getSummary();
+
         return view('dashboard.index', [
             'user' => $request->user(),
-            'companyName' => config('seo.company_name'),
-            'allowedHosts' => config('seo.allowed_hosts', []),
-            'gscConfigured' => filled(config('services.google.client_id')) && filled(config('services.google.client_secret')),
-            'timezone' => config('app.timezone'),
+            'gsc' => $summary['gsc'],
+            'audit' => $summary['audit'],
+            'system' => $summary['system'],
         ]);
     }
 }

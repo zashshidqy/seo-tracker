@@ -4,62 +4,102 @@
 @section('breadcrumb', 'SEO TRACKER / Monitoring / Dashboard')
 @section('page_title', 'Dashboard')
 
+@php
+    $gscState = $gsc['state'];
+    $gscMetrics = $gsc['metrics'];
+
+    $gscBadgeMeta = match ($gscState) {
+        'available' => ['variant' => 'pass', 'icon' => 'bi-check-circle-fill', 'text' => 'Data GSC Tersedia'],
+        'partial' => ['variant' => 'warning', 'icon' => 'bi-exclamation-triangle-fill', 'text' => 'Sync Parsial'],
+        'syncing' => ['variant' => 'info', 'icon' => 'bi-arrow-repeat', 'text' => 'Sync Berjalan'],
+        'sync_failed' => ['variant' => 'fail', 'icon' => 'bi-x-circle-fill', 'text' => 'Sync Gagal'],
+        'empty' => ['variant' => 'info', 'icon' => 'bi-inbox', 'text' => 'Row Kosong'],
+        'never_synced' => ['variant' => 'warning', 'icon' => 'bi-clock-history', 'text' => 'Belum Pernah Sync'],
+        default => ['variant' => 'neutral', 'icon' => 'bi-plug', 'text' => 'Status: Belum Terhubung'],
+    };
+
+    $gscUnavailableNote = match ($gscState) {
+        'never_synced' => 'Properti terhubung, belum pernah sinkronisasi',
+        'syncing' => 'Sinkronisasi GSC sedang berjalan',
+        'sync_failed' => 'Sinkronisasi terakhir gagal (lihat log sync)',
+        'empty' => 'API berhasil, belum ada baris performa pada periode ini',
+        default => 'Data GSC belum tersedia (belum terhubung)',
+    };
+@endphp
+
 @section('content')
-    {{-- Section A: Google Search Console Performance (Dipisahkan dari SEO Audit) --}}
+    {{-- Section A: Google Search Console Performance (Terpisah tegas dari Internal SEO Audit) --}}
     <section aria-labelledby="heading-gsc" class="mb-4">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <div>
                 <h2 id="heading-gsc" class="h5 fw-bold mb-0">Google Search Console Performance</h2>
                 <p class="small text-muted mb-0">
-                    Sumber data: Google Search Console API (read-only). Metrik hanya tampil setelah OAuth dan sinkronisasi aktif.
+                    Sumber data: Google Search Console API (read-only).
+                    @if ($gsc['property_url'])
+                        Properti aktif: <span class="fw-semibold text-dark">{{ $gsc['property_url'] }}</span>.
+                    @else
+                        Metrik hanya tampil setelah OAuth dan sinkronisasi aktif.
+                    @endif
                 </p>
             </div>
-            <span class="nb-badge nb-badge-neutral">
-                <i class="bi bi-plug" aria-hidden="true"></i>
-                Status: Belum Terhubung
-            </span>
+            <x-nb.badge :variant="$gscBadgeMeta['variant']" :icon="$gscBadgeMeta['icon']">
+                {{ $gscBadgeMeta['text'] }}
+            </x-nb.badge>
         </div>
+
+        @if ($gscState === 'sync_failed')
+            <x-nb.alert variant="fail" title="Sinkronisasi GSC terakhir gagal" class="mb-3">
+                {{ $gsc['last_sync_run']?->error_message ?: 'Periksa koneksi Google OAuth atau izin properti GSC.' }}
+            </x-nb.alert>
+        @elseif ($gscState === 'partial')
+            <x-nb.alert variant="warning" title="Data sinkronisasi GSC bersifat parsial" class="mb-3">
+                Sebagian baris performa belum selesai diambil. Jalankan ulang sinkronisasi saat koneksi stabil.
+            </x-nb.alert>
+        @endif
 
         <div class="row g-3">
             <div class="col-12 col-sm-6 col-xl-3">
-                <div class="nb-metric-card">
-                    <div class="nb-metric-label">
-                        <span>Clicks</span>
-                        <i class="bi bi-cursor-fill" aria-hidden="true"></i>
-                    </div>
-                    <div class="nb-metric-value text-muted">—</div>
-                    <div class="nb-metric-meta">Data GSC belum tersedia (belum sync)</div>
-                </div>
+                <x-nb.metric-card
+                    label="Clicks"
+                    :value="$gscMetrics ? number_format($gscMetrics['clicks']) : '—'"
+                    icon="bi-cursor-fill"
+                    :muted="$gscMetrics === null"
+                    :accent="$gscMetrics ? 'primary' : 'none'"
+                    :meta="$gscMetrics ? 'Periode GSC: '.$gscMetrics['period_label'] : $gscUnavailableNote"
+                    source="GSC API"
+                />
             </div>
             <div class="col-12 col-sm-6 col-xl-3">
-                <div class="nb-metric-card">
-                    <div class="nb-metric-label">
-                        <span>Impressions</span>
-                        <i class="bi bi-eye-fill" aria-hidden="true"></i>
-                    </div>
-                    <div class="nb-metric-value text-muted">—</div>
-                    <div class="nb-metric-meta">Data GSC belum tersedia (belum sync)</div>
-                </div>
+                <x-nb.metric-card
+                    label="Impressions"
+                    :value="$gscMetrics ? number_format($gscMetrics['impressions']) : '—'"
+                    icon="bi-eye-fill"
+                    :muted="$gscMetrics === null"
+                    :accent="$gscMetrics ? 'support' : 'none'"
+                    :meta="$gscMetrics ? 'Tipe: '.$gscMetrics['report_type'] : $gscUnavailableNote"
+                    source="GSC API"
+                />
             </div>
             <div class="col-12 col-sm-6 col-xl-3">
-                <div class="nb-metric-card">
-                    <div class="nb-metric-label">
-                        <span>CTR</span>
-                        <i class="bi bi-percent" aria-hidden="true"></i>
-                    </div>
-                    <div class="nb-metric-value text-muted">—</div>
-                    <div class="nb-metric-meta">Dihitung dari total clicks / total impressions</div>
-                </div>
+                <x-nb.metric-card
+                    label="CTR"
+                    :value="($gscMetrics && $gscMetrics['ctr_pct'] !== null) ? number_format($gscMetrics['ctr_pct'], 2).'%' : '—'"
+                    icon="bi-percent"
+                    :muted="$gscMetrics === null"
+                    :accent="$gscMetrics ? 'secondary' : 'none'"
+                    meta="Dihitung dari total clicks / total impressions"
+                    source="GSC API"
+                />
             </div>
             <div class="col-12 col-sm-6 col-xl-3">
-                <div class="nb-metric-card">
-                    <div class="nb-metric-label">
-                        <span>Average Position</span>
-                        <i class="bi bi-bar-chart-line-fill" aria-hidden="true"></i>
-                    </div>
-                    <div class="nb-metric-value text-muted">—</div>
-                    <div class="nb-metric-meta">Agregasi resmi GSC API (tidak dijumlahkan)</div>
-                </div>
+                <x-nb.metric-card
+                    label="Average Position"
+                    :value="($gscMetrics && $gscMetrics['avg_position'] !== null) ? number_format($gscMetrics['avg_position'], 2) : '—'"
+                    icon="bi-bar-chart-line-fill"
+                    :muted="$gscMetrics === null"
+                    meta="Agregasi berbobot impressions (tidak dijumlahkan)"
+                    source="GSC API"
+                />
             </div>
         </div>
     </section>
@@ -73,74 +113,183 @@
                     Sumber data: Pemeriksaan HTML berbasis aturan internal aplikasi — <strong>bukan skor resmi Google</strong> dan bukan prediksi ranking.
                 </p>
             </div>
-            <span class="nb-badge nb-badge-info">
-                <i class="bi bi-info-circle" aria-hidden="true"></i>
-                Fondasi Phase 1 Aktif
-            </span>
+            <x-nb.badge variant="info" icon="bi-layers-fill">
+                Internal Rule Engine v{{ config('seo.scoring.version') }}
+            </x-nb.badge>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-sm-4">
+                <x-nb.metric-card
+                    label="Artikel Aktif"
+                    :value="number_format($audit['total_articles'])"
+                    icon="bi-file-earmark-text-fill"
+                    accent="primary"
+                    :meta="number_format($audit['audited_articles']).' artikel sudah pernah diaudit'"
+                    source="Internal DB"
+                />
+            </div>
+            <div class="col-12 col-sm-4">
+                <x-nb.metric-card
+                    label="Total Snapshot Audit"
+                    :value="number_format($audit['total_audits'])"
+                    icon="bi-clock-history"
+                    accent="support"
+                    meta="Riwayat audit bersifat immutable"
+                    source="Internal DB"
+                />
+            </div>
+            <div class="col-12 col-sm-4">
+                <x-nb.metric-card
+                    label="SEO Issues Terbuka"
+                    :value="number_format($audit['open_issues_total'])"
+                    icon="bi-exclamation-triangle-fill"
+                    accent="secondary"
+                    meta="Status Open & In Progress"
+                    source="Rule Engine"
+                />
+            </div>
         </div>
 
         <div class="row g-3">
             <div class="col-12 col-lg-7">
-                <div class="nb-card h-100">
-                    <div class="nb-card-header">
-                        <h3 class="nb-card-title">Ringkasan Artikel &amp; Audit</h3>
-                        <span class="nb-badge nb-badge-neutral">Empty State</span>
-                    </div>
-                    <div class="nb-card-body">
-                        <div class="nb-empty-state">
-                            <i class="bi bi-journal-check fs-2 d-block mb-2" aria-hidden="true"></i>
-                            <div class="fw-bold mb-1">Belum ada artikel atau snapshot audit</div>
-                            <p class="small text-muted mb-0">
-                                Modul database inti (PHASE 2), Article &amp; Sitemap Import (PHASE 4), serta SEO Crawler &amp; Rule Engine (PHASE 5–6) akan mengisi ringkasan ini secara nyata.
-                            </p>
+                <x-nb.card title="Snapshot Audit Terbaru" subtitle="Skor SEO internal ditampilkan bersama persentase coverage">
+                    <x-slot:headerActions>
+                        @if ($audit['has_partial_audits'])
+                            <x-nb.badge variant="warning">Ada Audit Parsial</x-nb.badge>
+                        @elseif ($audit['recent_audits']->isEmpty())
+                            <x-nb.badge variant="neutral" icon="bi-inbox">Empty State</x-nb.badge>
+                        @else
+                            <x-nb.badge variant="pass">{{ $audit['recent_audits']->count() }} Terbaru</x-nb.badge>
+                        @endif
+                    </x-slot:headerActions>
+
+                    @if ($audit['recent_audits']->isEmpty())
+                        <x-nb.state
+                            variant="empty"
+                            icon="bi-journal-check"
+                            title="Belum ada artikel atau snapshot audit"
+                            description="Tambahkan URL artikel WordPress pada modul Article Management (PHASE 4) lalu jalankan SEO Audit (PHASE 5–6) untuk melihat skor internal dan temuan issue di sini."
+                        />
+                    @else
+                        <div class="table-responsive">
+                            <table class="table nb-table">
+                                <caption class="visually-hidden">Daftar snapshot audit terbaru</caption>
+                                <thead>
+                                    <tr>
+                                        <th>Artikel</th>
+                                        <th>Status</th>
+                                        <th class="text-end">SEO Score</th>
+                                        <th class="text-end">Coverage</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($audit['recent_audits'] as $recentAudit)
+                                        @php
+                                            $statusVariant = match ($recentAudit->status?->value) {
+                                                'completed' => 'pass',
+                                                'partial' => 'warning',
+                                                'failed', 'blocked' => 'fail',
+                                                default => 'info',
+                                            };
+                                        @endphp
+                                        <tr>
+                                            <td>
+                                                <div class="fw-bold text-truncate" style="max-width: 260px;">
+                                                    {{ $recentAudit->article?->title ?: 'Tanpa Judul' }}
+                                                </div>
+                                                <div class="small text-muted text-truncate" style="max-width: 260px;">
+                                                    {{ $recentAudit->article?->normalized_url }}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <x-nb.badge :variant="$statusVariant">
+                                                    {{ $recentAudit->status?->label() }}
+                                                </x-nb.badge>
+                                            </td>
+                                            <td class="text-end fw-bold">
+                                                @if ($recentAudit->seo_score !== null)
+                                                    {{ number_format($recentAudit->seo_score, 1) }}
+                                                    @if ($recentAudit->isProvisional())
+                                                        <div class="small text-muted fw-semibold">Provisional</div>
+                                                    @endif
+                                                @else
+                                                    <span class="text-muted">—</span>
+                                                @endif
+                                            </td>
+                                            <td class="text-end">
+                                                {{ number_format((float) $recentAudit->coverage_pct, 0) }}%
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
                         </div>
-                    </div>
-                </div>
+                    @endif
+                </x-nb.card>
             </div>
 
-            <div class="col-12 col-lg-5">
-                <div class="nb-card h-100">
-                    <div class="nb-card-header nb-card-header-accent">
-                        <h3 class="nb-card-title">Status Konfigurasi Sistem</h3>
+            <div class="col-12 col-lg-5 d-flex flex-column gap-3">
+                <x-nb.card title="Ringkasan Open Issues per Severity">
+                    <div class="nb-severity-pill-grid">
+                        <div class="border border-2 border-dark rounded p-2 text-center bg-danger-subtle">
+                            <div class="small fw-bold text-danger-emphasis">Critical</div>
+                            <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['critical'] }}</div>
+                        </div>
+                        <div class="border border-2 border-dark rounded p-2 text-center bg-warning-subtle">
+                            <div class="small fw-bold text-warning-emphasis">High</div>
+                            <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['high'] }}</div>
+                        </div>
+                        <div class="border border-2 border-dark rounded p-2 text-center bg-info-subtle">
+                            <div class="small fw-bold text-info-emphasis">Medium</div>
+                            <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['medium'] }}</div>
+                        </div>
+                        <div class="border border-2 border-dark rounded p-2 text-center bg-light">
+                            <div class="small fw-bold text-secondary">Low</div>
+                            <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['low'] }}</div>
+                        </div>
                     </div>
-                    <div class="nb-card-body">
-                        <dl class="row mb-0 small g-2">
-                            <dt class="col-5 text-muted">Pengguna Aktif</dt>
-                            <dd class="col-7 fw-bold mb-0">{{ $user->name }}</dd>
+                </x-nb.card>
 
-                            <dt class="col-5 text-muted">Role Akses</dt>
-                            <dd class="col-7 mb-0">
-                                <span class="nb-badge nb-badge-primary">{{ $user->role?->label() }}</span>
-                            </dd>
+                <x-nb.card title="Status Konfigurasi Sistem" :accent="true">
+                    <dl class="row mb-0 small g-2">
+                        <dt class="col-5 text-muted">Pengguna Aktif</dt>
+                        <dd class="col-7 fw-bold mb-0">{{ $user->name }}</dd>
 
-                            <dt class="col-5 text-muted">Perusahaan</dt>
-                            <dd class="col-7 mb-0">
-                                {{ $companyName !== '' ? $companyName : 'Belum dikonfigurasi (placeholder)' }}
-                            </dd>
+                        <dt class="col-5 text-muted">Role Akses</dt>
+                        <dd class="col-7 mb-0">
+                            <x-nb.badge variant="primary" icon="bi-shield-check">
+                                {{ $user->role?->label() }}
+                            </x-nb.badge>
+                        </dd>
 
-                            <dt class="col-5 text-muted">Allowlist Domain</dt>
-                            <dd class="col-7 mb-0">
-                                @if (count($allowedHosts) > 0)
-                                    {{ implode(', ', $allowedHosts) }}
-                                @else
-                                    <span class="nb-badge nb-badge-warning">Belum dikonfigurasi</span>
-                                @endif
-                            </dd>
+                        <dt class="col-5 text-muted">Perusahaan</dt>
+                        <dd class="col-7 mb-0">
+                            {{ $system['company_name'] !== '' ? $system['company_name'] : 'Belum dikonfigurasi (placeholder)' }}
+                        </dd>
 
-                            <dt class="col-5 text-muted">OAuth GSC Env</dt>
-                            <dd class="col-7 mb-0">
-                                @if ($gscConfigured)
-                                    <span class="nb-badge nb-badge-pass">Tersedia di .env</span>
-                                @else
-                                    <span class="nb-badge nb-badge-neutral">Pending kredensial</span>
-                                @endif
-                            </dd>
+                        <dt class="col-5 text-muted">Allowlist Domain</dt>
+                        <dd class="col-7 mb-0">
+                            @if (count($system['allowed_hosts']) > 0)
+                                {{ implode(', ', $system['allowed_hosts']) }}
+                            @else
+                                <x-nb.badge variant="warning">Belum dikonfigurasi</x-nb.badge>
+                            @endif
+                        </dd>
 
-                            <dt class="col-5 text-muted">Zona Waktu UI</dt>
-                            <dd class="col-7 fw-semibold mb-0">{{ $timezone }}</dd>
-                        </dl>
-                    </div>
-                </div>
+                        <dt class="col-5 text-muted">OAuth GSC Env</dt>
+                        <dd class="col-7 mb-0">
+                            @if ($system['gsc_env_configured'])
+                                <x-nb.badge variant="pass">Tersedia di .env</x-nb.badge>
+                            @else
+                                <x-nb.badge variant="neutral" icon="bi-key">Pending kredensial</x-nb.badge>
+                            @endif
+                        </dd>
+
+                        <dt class="col-5 text-muted">Zona Waktu UI</dt>
+                        <dd class="col-7 fw-semibold mb-0">{{ $system['timezone'] }}</dd>
+                    </dl>
+                </x-nb.card>
             </div>
         </div>
     </section>
