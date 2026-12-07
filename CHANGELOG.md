@@ -1,0 +1,29 @@
+# Changelog
+
+Seluruh perubahan penting pada aplikasi **SEO TRACKER** dicatat di dokumen ini.  
+Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dengan kategori `Added`, `Changed`, `Fixed`, `Removed`, dan `Security`.
+
+*(Catatan: Riwayat paket spesifikasi baseline dokumentasi v1.0 berada di `docs/CHANGELOG.md`.)*
+
+---
+
+## [Unreleased]
+
+### Added
+- Fondasi aplikasi **Laravel 13.45.0** pada workspace proyek (`PHP 8.3+`, `MySQL 8.4+`).
+- Konfigurasi terstruktur aplikasi: `config/seo.php`, konfigurasi placeholder Google OAuth (`webmasters.readonly`) di `config/services.php`, dan `.env.example` dengan placeholder aman.
+- Enum `App\Enums\UserRole` (`admin`, `seo_staff`, `management`), kolom `role` dan `is_active` pada tabel `users`, factory states, local-only demo seeder, dan command CLI `php artisan app:create-user`.
+- Autentikasi internal berbasis session (`GET/POST /login`, `POST /logout`), halaman profil & ubah password (`GET /profile`, `PUT /profile/password`), dan halaman dashboard awal (`GET /dashboard`) dengan pemisahan tegas antara GSC Performance (*Belum Terhubung*) dan Internal SEO Audit (*Empty State*).
+- Middleware otorisasi server-side `EnsureUserIsActive` (`active`) dan `EnsureUserHasRole` (`role`), serta halaman error `403`.
+- Fondasi UI Neobrutalism terkontrol berbasis Bootstrap 5.3, Bootstrap Icons, `@fontsource/plus-jakarta-sans`, dan `resources/css/neobrutalism.css` yang dibundel dengan Vite 7.
+- Test suite awal PHPUnit 12 (24 tests, 82 assertions) mencakup unit test `UserRole`, feature test autentikasi, akun nonaktif, rate limiting login, role middleware, konfigurasi, command `app:create-user`, serta proteksi `DatabaseSeeder`.
+- Dokumentasi repository dan standar Git: `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `PROJECT_DISCOVERY_REPORT.md`, `GIT_SETUP_REPORT.md`, `docs/OPEN_ITEMS.md`, dan `docs/DECISIONS.md`.
+
+### Changed
+- Mengganti konfigurasi aset bawaan starter (Tailwind) dengan Bootstrap 5.3 + Custom Neobrutalism CSS sesuai spesifikasi `docs/11_UI_UX_GUIDELINE.md`.
+- Memperkuat `.gitignore` root untuk mengecualikan `.env.*`, key/certificate (`*.pem`, `*.key`, `*.p12`), credential JSON, dan dump/backup database (`*.sql`, `*.dump`, `*.bak`).
+
+### Security
+- Menutup registrasi publik (`/register` tidak tersedia) karena aplikasi bersifat internal perusahaan.
+- Menerapkan rate limiting login (5 percobaan per email+IP + throttle route) dan invalidasi sesi otomatis apabila akun pengguna dinonaktifkan (`is_active = false`).
+- Memastikan seluruh file sensitif (`.env`, log runtime, cache, session, private keys) dikecualikan dari Git, menghapus default password hardcoded dari `DatabaseSeeder` (wajib dari `SEO_LOCAL_DEMO_PASSWORD` dan dinonaktifkan bila kosong/production), serta memverifikasi 0 kredensial nyata pada file kandidat commit.
