@@ -10,7 +10,8 @@
         "@fontsource/plus-jakarta-sans": "^5.2.5",
         "@popperjs/core": "^2.11.8",
         "bootstrap": "^5.3.3",
-        "bootstrap-icons": "^1.11.3"
+        "bootstrap-icons": "^1.11.3",
+        "chart.js": "^4.6.3"
     },
     "devDependencies": {
         "axios": "^1.11.0",
