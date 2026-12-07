@@ -10,6 +10,12 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 5 — Secure HTTP Crawler & HTML Parser (`feat/seo-crawler`):**
+  - `IpSafetyClassifier` untuk klasifikasi ketat IPv4 dan IPv6 (menolak private, loopback, link-local, CGNAT `100.64.0.0/10`, cloud metadata `169.254.169.254` / `fd00:ec2::254`, multicast, reserved, serta IPv4-mapped IPv6 `::ffff:127.0.0.1`).
+  - `DnsResolverInterface`, `NativeDnsResolver`, `ValidatedDestination`, dan `DestinationValidator` untuk validasi berlapis URL → allowlist → DNS → seluruh IP publik.
+  - `RobotsPolicyService` (RFC 9309 longest-match `Allow`/`Disallow`, wildcard `*`, anchor `$`) dan `SafeHttpFetcher` (menonaktifkan auto-redirect, validasi tiap hop redirect, IP pinning `CURLOPT_RESOLVE`, batas ukuran respons, timeout aman, validasi `Content-Type` HTML/XHTML, dan pencatatan `X-Robots-Tag`).
+  - `HtmlDocumentParser` & `ParsedHtmlDocument` yang toleran terhadap variasi theme/plugin WordPress (title, meta description, canonical, OG, robots, heading hierarchy, main content heuristic + confidence, deteksi gambar dekoratif vs informatif, serta klasifikasi internal/external links).
+  - 11 unit & security tests baru (`IpSafetyClassifierTest`, `RobotsPolicyTest`, `HtmlDocumentParserTest`, `SafeHttpCrawlerTest`), meningkatkan cakupan menjadi **69 tests (417 assertions)**.
 - **PHASE 4 — Article Management, CSV/Sitemap Import, Settings & Users (`feat/article-management`):**
   - `UrlNormalizer` (normalisasi konservatif tanpa menghapus query parameter; menolak userinfo, skema non-HTTP(S), dan port selain 80/443) dan `DomainAllowlistService` (exact host & wildcard boundary; menolak spoofing domain, `localhost`, dan IP literal).
   - CRUD Artikel (`ArticleController`, `ArticleService`, Form Requests, views Neobrutalism) dengan filter pencarian/sumber/status, paginasi, deduplikasi via `normalized_url_hash`, dan arsip artikel khusus `admin`.
