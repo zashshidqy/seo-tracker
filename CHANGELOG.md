@@ -10,6 +10,12 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 8 — Google OAuth 2.0 & GSC Property Selection (`feat/gsc-integration`):**
+  - `GoogleOAuthService` (`webmasters.readonly` scope, cryptographic single-use `state`, server-side code exchange, automatic token refresh, best-effort token revoke).
+  - `GscSitesClient` (`GET /webmasters/v3/sites` menyimpan `siteUrl` verbatim, menyaring `siteUnverifiedUser`, serta `testPropertyAccess()` menggunakan parameter resmi `type: web` tanpa `searchType` deprecated).
+  - `GscConnectionService`, `GoogleConnectionController`, `SelectGscPropertyRequest`, dan route admin-only `/google/connection`, `/google/connect`, `/google/callback`, `/google/properties`, `/google/test`, `/google/disconnect` (dengan pembersihan token lokal saat disconnect).
+  - Halaman Neobrutalism `google/connection` lengkap dengan panduan setup Google Cloud OAuth dan aktivasi menu **Google Connection** di sidebar; mencatat keputusan `DEC-009` di `docs/DECISIONS.md`.
+  - 4 feature & security tests baru (`GoogleOAuthConnectionTest` via `Http::fake()`), meningkatkan cakupan menjadi **84 tests (550 assertions)**.
 - **PHASE 7 — SEO Issues Workflow & Audit History Comparison (`feat/seo-issues`):**
   - `SeoIssueService`, `SeoIssueController`, dan `UpdateSeoIssueStatusRequest` untuk alur status `open` / `in_progress` / `resolved` / `ignored`, pencatatan append-only ke `seo_issue_histories`, logging ke `ActivityLogger`, serta menjaga snapshot `audits` tetap immutable.
   - `AuditComparisonService` dan `AuditController::compare` (`GET /audits/compare`) untuk membandingkan 2 snapshot audit per artikel (delta score, delta coverage, diff per rule membaik/menurun/berubah, dan peringatan perbedaan `scoring_version`).

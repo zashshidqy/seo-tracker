@@ -40,3 +40,8 @@ Terakhir diperbarui: 7 Desember 2026 (PHASE 1)
 ## DEC-008 — Pemisahan Data Testing & Database Lokal
 - **Konteks:** Test suite otomatis (`php artisan test`) harus cepat, terisolasi, dan tidak pernah menyentuh data database MySQL lokal/perusahaan.
 - **Keputusan:** `phpunit.xml` dikonfigurasi menggunakan `sqlite` `:memory:` untuk unit/feature test cepat, sementara konfigurasi aplikasi `.env` dan `.env.example` menggunakan MySQL (`seo_tracker`). Pengujian migrasi MySQL aktual diverifikasi langsung saat service MySQL lokal aktif.
+
+## DEC-009 — Integrasi Google OAuth 2.0 & GSC API via Laravel HTTP Client
+- **Konteks:** `18_DEVELOPMENT_SETUP.md` dan `Prompt-Master.md` memperbolehkan `google/apiclient` atau integrasi resmi lain yang kompatibel dengan PHP 8.3+ dan Laravel 13.
+- **Keputusan:** Menggunakan Laravel HTTP Client (Guzzle 8.6) secara langsung terhadap endpoint resmi Google OAuth 2.0 (`accounts.google.com/o/oauth2/v2/auth`, `oauth2.googleapis.com/token`, `oauth2.googleapis.com/revoke`) dan Search Console REST API v3 (`googleapis.com/webmasters/v3/sites` & `searchAnalytics/query`).
+- **Dampak:** Bebas dari risiko konflik dependency vendor raksasa (`google/apiclient-services` ~60MB), 100% dapat diuji dengan `Http::fake()` tanpa kredensial produksi, dan kontrol penuh atas redaksi token, refresh token, serta parameter `type` resmi.
