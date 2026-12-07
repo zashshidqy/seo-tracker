@@ -10,6 +10,12 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 3 — UI Shell & Reusable Components (`feat/ui-shell`):**
+  - 11 komponen Blade Neobrutalism reusable di `resources/views/components/nb/`: `card`, `metric-card`, `button`, `badge`, `alert`, `table`, `input`, `select`, `textarea`, `modal`, dan `state` (`empty`, `loading`, `error`, `partial`, `unauthorized`).
+  - Perluasan CSS Neobrutalism (`resources/css/neobrutalism.css`) untuk modal konfirmasi, pagination Bootstrap 5, skeleton loading, state panels, dan grid severity responsif.
+  - `App\Services\Dashboard\DashboardSummaryService` untuk merangkum data nyata artikel, audit snapshot, open issues per severity, dan status/metrik GSC secara jujur (agregasi CTR dari `total clicks / total impressions`, weighted position, tanpa metrik palsu).
+  - Status badge GSC dinamis pada topbar via View Composer di `AppServiceProvider`, serta halaman error `404` dan `500` bergaya Neobrutalism aman.
+  - 6 feature test baru (`tests/Feature/UiShellTest.php`), meningkatkan cakupan menjadi **46 tests (243 assertions)**.
 - **PHASE 2 — Database Schema & Authorization (`feat/database-authorization`):**
   - 10 migrasi inti pada MySQL 8.4 (`articles` dengan `normalized_url_hash CHAR(64) UNIQUE`, `audits`, `audit_checks` dengan unique `(audit_id, check_key)`, `seo_issues`, `seo_issue_histories`, `gsc_connections`, `gsc_sync_runs`, `gsc_performance_rows` dengan `property_hash CHAR(64)` dan logical unique key tanpa `sync_run_id`, `activity_logs`, `application_settings`).
   - 9 domain Enums (`ArticleSource`, `AuditStatus` termasuk `blocked`, `CheckCategory`, `CheckStatus`, `IssueSeverity`, `IssueStatus`, `SyncStatus`, `GscReportType`, `GscDataState`).

@@ -1,5 +1,12 @@
 @php
     $currentUser = auth()->user();
+    $gscBadge = $gscTopbarStatus ?? [
+        'connected' => false,
+        'label' => 'GSC: Belum Terhubung',
+        'variant' => 'neutral',
+        'icon' => 'bi-plug',
+        'property_url' => null,
+    ];
 @endphp
 
 <header class="nb-topbar">
@@ -26,10 +33,14 @@
     </div>
 
     <div class="nb-topbar-right">
-        <span class="nb-badge nb-badge-neutral d-none d-md-inline-flex" title="Integrasi Google Search Console dikonfigurasi pada PHASE 8">
-            <i class="bi bi-plug" aria-hidden="true"></i>
-            <span>GSC: Belum Terhubung</span>
-        </span>
+        <x-nb.badge
+            :variant="$gscBadge['variant']"
+            :icon="$gscBadge['icon']"
+            class="d-none d-md-inline-flex"
+            :title="$gscBadge['property_url'] ? 'Properti aktif: '.$gscBadge['property_url'] : 'Status koneksi Google Search Console'"
+        >
+            {{ $gscBadge['label'] }}
+        </x-nb.badge>
 
         @if($currentUser)
             <div class="dropdown">
@@ -48,9 +59,9 @@
                         <div class="fw-bold small">{{ $currentUser->name }}</div>
                         <div class="text-muted small text-truncate">{{ $currentUser->email }}</div>
                         <div class="mt-1">
-                            <span class="nb-badge nb-badge-primary">
+                            <x-nb.badge variant="primary" icon="bi-shield-check">
                                 {{ $currentUser->role?->label() ?? 'User' }}
-                            </span>
+                            </x-nb.badge>
                         </div>
                     </li>
                     <li>

@@ -16,7 +16,9 @@ use App\Policies\AuditPolicy;
 use App\Policies\GscConnectionPolicy;
 use App\Policies\SeoIssuePolicy;
 use App\Policies\UserPolicy;
+use App\Services\Dashboard\DashboardSummaryService;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -47,5 +49,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('export-reports', static fn (User $user): bool => $user->isActive());
         Gate::define('manage-settings', static fn (User $user): bool => $user->isActive() && $user->isAdmin());
         Gate::define('manage-users', static fn (User $user): bool => $user->isActive() && $user->isAdmin());
+
+        View::composer('partials.topbar', function (\Illuminate\View\View $view): void {
+            $view->with('gscTopbarStatus', app(DashboardSummaryService::class)->getTopbarGscStatus());
+        });
     }
 }
