@@ -653,6 +653,153 @@ body {
 }
 
 /* ==========================================================================
+   Modals, Pagination, State Panels & Skeleton Loading
+   ========================================================================== */
+
+.modal-content.nb-modal-content {
+    border: var(--nb-border-width) solid var(--nb-border);
+    border-radius: var(--nb-radius);
+    box-shadow: var(--nb-shadow-lg);
+    background-color: var(--nb-surface);
+    overflow: hidden;
+}
+
+.modal-header.nb-modal-header {
+    border-bottom: var(--nb-border-width) solid var(--nb-border);
+    background-color: var(--nb-accent-primary);
+    padding: 0.9rem 1.25rem;
+}
+
+.modal-header.nb-modal-header-danger {
+    background-color: var(--nb-fail-bg);
+    color: var(--nb-fail-text);
+}
+
+.modal-header.nb-modal-header-warning {
+    background-color: var(--nb-warn-bg);
+    color: var(--nb-warn-text);
+}
+
+.modal-footer.nb-modal-footer {
+    border-top: var(--nb-border-width) solid var(--nb-border);
+    background-color: var(--nb-surface-muted);
+    padding: 0.85rem 1.25rem;
+}
+
+.nb-table-toolbar {
+    padding: 0.9rem 1.25rem;
+    border-bottom: var(--nb-border-width) solid var(--nb-border);
+    background-color: var(--nb-bg);
+}
+
+.nb-table-footer {
+    padding: 0.85rem 1.25rem;
+    border-top: var(--nb-border-width) solid var(--nb-border);
+    background-color: var(--nb-surface-muted);
+}
+
+.nb-pagination .pagination {
+    gap: 0.35rem;
+    margin-bottom: 0;
+}
+
+.nb-pagination .page-link {
+    border: var(--nb-border-width) solid var(--nb-border);
+    border-radius: var(--nb-radius-sm) !important;
+    color: var(--nb-text);
+    background-color: var(--nb-surface);
+    font-weight: 700;
+    font-size: 0.82rem;
+    padding: 0.35rem 0.68rem;
+}
+
+.nb-pagination .page-item.active .page-link {
+    background-color: var(--nb-accent-primary);
+    border-color: var(--nb-border);
+    color: var(--nb-text);
+    box-shadow: var(--nb-shadow-sm);
+}
+
+.nb-pagination .page-item.disabled .page-link {
+    background-color: var(--nb-surface-muted);
+    color: var(--nb-text-muted);
+    opacity: 0.7;
+}
+
+.nb-state-panel {
+    border: 2px dashed var(--nb-border);
+    border-radius: var(--nb-radius);
+    background-color: var(--nb-bg);
+    padding: 2rem 1.5rem;
+    text-align: center;
+}
+
+.nb-state-panel-error {
+    border-style: solid;
+    background-color: var(--nb-fail-bg);
+    color: var(--nb-fail-text);
+}
+
+.nb-state-panel-partial {
+    border-style: solid;
+    background-color: var(--nb-warn-bg);
+    color: var(--nb-warn-text);
+}
+
+.nb-state-panel-unauthorized {
+    border-style: solid;
+    background-color: var(--nb-neutral-bg);
+    color: var(--nb-neutral-text);
+}
+
+.nb-state-icon {
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 0.85rem;
+    border: var(--nb-border-width) solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+    background-color: var(--nb-surface);
+    box-shadow: var(--nb-shadow-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    color: var(--nb-text);
+}
+
+.nb-skeleton-line {
+    height: 0.85rem;
+    border: 1.5px solid var(--nb-border);
+    border-radius: 4px;
+    background-color: var(--nb-surface-muted);
+    margin: 0.5rem auto;
+}
+
+.nb-metric-card-primary {
+    border-top: 6px solid var(--nb-accent-primary);
+}
+
+.nb-metric-card-secondary {
+    border-top: 6px solid var(--nb-accent-secondary);
+}
+
+.nb-metric-card-support {
+    border-top: 6px solid var(--nb-accent-support);
+}
+
+.nb-severity-pill-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+@media (max-width: 575.98px) {
+    .nb-severity-pill-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* ==========================================================================
    Responsive Breakpoints (Tablet & Mobile Drawer)
    ========================================================================== */
 
