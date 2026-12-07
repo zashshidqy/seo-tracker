@@ -6,7 +6,9 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
+use App\Http\Controllers\OperationsMonitorController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
@@ -59,7 +61,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/google/sync', [GscPerformanceController::class, 'sync'])->name('google.sync');
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
 
-    // Admin-only Settings, Google OAuth Connection & User Management
+    // Reports & Export (PDF / Excel)
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/export/pdf', [ReportController::class, 'exportPdf'])->name('reports.export.pdf');
+    Route::get('/reports/export/excel', [ReportController::class, 'exportExcel'])->name('reports.export.excel');
+
+    // Admin-only Settings, Google OAuth Connection, Operations & User Management
     Route::middleware('role:admin')->group(function () {
         Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
         Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])->name('google.connect');
@@ -67,6 +74,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/google/properties', [GoogleConnectionController::class, 'selectProperty'])->name('google.properties.select');
         Route::post('/google/test', [GoogleConnectionController::class, 'test'])->name('google.test');
         Route::post('/google/disconnect', [GoogleConnectionController::class, 'disconnect'])->name('google.disconnect');
+
+        Route::get('/operations', [OperationsMonitorController::class, 'index'])->name('operations.index');
+        Route::post('/operations/failed-jobs/{uuid}/retry', [OperationsMonitorController::class, 'retryFailedJob'])->name('operations.failed-jobs.retry');
+        Route::delete('/operations/failed-jobs/{uuid}', [OperationsMonitorController::class, 'forgetFailedJob'])->name('operations.failed-jobs.forget');
 
         Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');

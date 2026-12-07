@@ -98,13 +98,16 @@
                 </a>
             </li>
             <li>
-                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 10">
+                <a
+                    href="{{ route('reports.index') }}"
+                    class="nb-nav-link {{ request()->routeIs('reports.*') ? 'is-active' : '' }}"
+                    @if(request()->routeIs('reports.*')) aria-current="page" @endif
+                >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
                         <span>Reports</span>
                     </span>
-                    <span class="nb-nav-tag">Phase 10</span>
-                </span>
+                </a>
             </li>
         </ul>
     </nav>
@@ -146,6 +149,18 @@
                         <span class="nb-nav-link-left">
                             <i class="bi bi-sliders" aria-hidden="true"></i>
                             <span>Settings</span>
+                        </span>
+                    </a>
+                </li>
+                <li>
+                    <a
+                        href="{{ route('operations.index') }}"
+                        class="nb-nav-link {{ request()->routeIs('operations.*') ? 'is-active' : '' }}"
+                        @if(request()->routeIs('operations.*')) aria-current="page" @endif
+                    >
+                        <span class="nb-nav-link-left">
+                            <i class="bi bi-activity" aria-hidden="true"></i>
+                            <span>Operations</span>
                         </span>
                     </a>
                 </li>
