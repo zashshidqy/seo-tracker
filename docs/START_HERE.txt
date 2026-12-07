@@ -1,0 +1,3 @@
+SEO TRACKER — Documentation v1.0
+
+Mulai dari README.md. Untuk implementasi, ikuti 15_IMPLEMENTATION_PLAN.md dan instruksi 16_AGENTS.md. Jangan memasukkan kredensial/secret ke dokumentasi atau prompt AI.

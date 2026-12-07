@@ -1,0 +1,20 @@
+flowchart TD
+    A([Start]) --> B[User selects article and requests audit]
+    B --> C{Authorized?}
+    C -- No --> X[Return 403]
+    C -- Yes --> D{Host in allowlist?}
+    D -- No --> Y[Reject URL]
+    D -- Yes --> E[Dispatch audit job]
+    E --> F[Check robots and resolve destination safely]
+    F --> G{Allowed and public destination?}
+    G -- No --> H[Mark blocked / not audited]
+    G -- Yes --> I[Fetch with timeout, size and redirect limits]
+    I --> J{Valid HTML response?}
+    J -- No --> K[Mark failed or partial]
+    J -- Yes --> L[Parse HTML]
+    L --> M[Run SEO rules]
+    M --> N[Calculate score and coverage]
+    N --> O[Persist audit snapshot and checks]
+    O --> P[Create issues]
+    P --> Q[Mark completed or partial]
+    Q --> R([End])

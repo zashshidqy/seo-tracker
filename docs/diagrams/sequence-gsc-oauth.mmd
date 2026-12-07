@@ -1,0 +1,24 @@
+sequenceDiagram
+    actor User
+    participant Browser
+    participant Laravel
+    participant GoogleOAuth
+    participant SitesAPI
+    participant DB
+    User->>Browser: Click Connect Google
+    Browser->>Laravel: GET /google/connect
+    Laravel->>Laravel: Create and store OAuth state
+    Laravel-->>Browser: Redirect to Google consent
+    Browser->>GoogleOAuth: Authorization request (read-only scope)
+    GoogleOAuth-->>Browser: Redirect with code + state
+    Browser->>Laravel: GET /google/callback
+    Laravel->>Laravel: Validate state
+    Laravel->>GoogleOAuth: Exchange code for token
+    GoogleOAuth-->>Laravel: Access/refresh token
+    Laravel->>DB: Store encrypted token
+    Laravel->>SitesAPI: List accessible properties
+    SitesAPI-->>Laravel: siteUrl + permissionLevel
+    Laravel-->>Browser: Display property choices
+    User->>Browser: Select property
+    Browser->>Laravel: Save selected property
+    Laravel->>DB: Persist property selection

@@ -1,0 +1,18 @@
+flowchart TB
+    U[Pengguna: Admin / SEO Staff / Management] --> UI[Browser: Blade + Bootstrap + Neobrutalism]
+    UI --> APP[Laravel 13 Modular Monolith]
+    APP --> AUTH[Authentication / Policies]
+    APP --> AM[Article Management]
+    APP --> SEO[SEO Audit Services]
+    APP --> GSC[GSC Integration Services]
+    APP --> REP[Reporting]
+    AM --> DB[(MySQL)]
+    SEO --> Q[Laravel Queue]
+    GSC --> Q
+    Q --> CRAWL[Safe HTTP Crawler + DOM Parser]
+    Q --> API[Google Search Console API]
+    CRAWL --> WP[WordPress public pages / sitemap]
+    API --> GOOGLE[Google OAuth / Search Console]
+    Q --> DB
+    APP --> DB
+    APP --> CHART[Chart.js]

@@ -1,0 +1,21 @@
+sequenceDiagram
+    actor User
+    participant UI
+    participant Laravel
+    participant Queue
+    participant GSC as Search Analytics API
+    participant DB
+    User->>UI: Select date and report preset
+    UI->>Laravel: POST /google/sync
+    Laravel->>Laravel: Authorize and validate filters
+    Laravel->>DB: Create sync run (queued)
+    Laravel->>Queue: Dispatch SyncGscPerformanceJob
+    Queue->>GSC: Query with dimensions, type, dates, startRow
+    GSC-->>Queue: Rows + metrics
+    Queue->>Queue: Canonicalize dimensions and hash
+    Queue->>DB: Upsert performance rows
+    Queue->>GSC: Next page if row limit reached
+    GSC-->>Queue: More rows or empty page
+    Queue->>DB: Update sync run status/count
+    UI->>Laravel: Refresh sync status / performance
+    Laravel-->>UI: Current data and last sync

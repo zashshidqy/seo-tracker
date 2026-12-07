@@ -1,0 +1,12 @@
+erDiagram
+    USERS ||--o{ ARTICLES : creates
+    USERS ||--o{ AUDITS : requests
+    ARTICLES ||--o{ AUDITS : has
+    AUDITS ||--o{ AUDIT_CHECKS : contains
+    AUDITS ||--o{ SEO_ISSUES : generates
+    SEO_ISSUES ||--o{ SEO_ISSUE_HISTORIES : tracks
+    USERS ||--o{ GSC_CONNECTIONS : authorizes
+    GSC_CONNECTIONS ||--o{ GSC_SYNC_RUNS : executes
+    GSC_SYNC_RUNS ||--o{ GSC_PERFORMANCE_ROWS : imports
+    USERS ||--o{ ACTIVITY_LOGS : performs
+    USERS ||--o{ APPLICATION_SETTINGS : updates

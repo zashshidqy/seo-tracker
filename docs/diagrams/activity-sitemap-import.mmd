@@ -1,0 +1,18 @@
+flowchart TD
+    A([Start]) --> B[Admin chooses configured sitemap]
+    B --> C{Sitemap host allowed?}
+    C -- No --> X[Reject]
+    C -- Yes --> D[Fetch XML safely]
+    D --> E{Valid XML and within limits?}
+    E -- No --> F[Record import error]
+    E -- Yes --> G{Sitemap index?}
+    G -- Yes --> H[Validate child sitemap URLs and depth]
+    H --> I[Fetch allowed child sitemaps]
+    G -- No --> J[Parse urlset]
+    I --> J
+    J --> K[Extract loc and optional lastmod]
+    K --> L[Filter host and article candidates]
+    L --> M[Normalize and deduplicate]
+    M --> N[Upsert articles]
+    N --> O[Show import summary]
+    O --> P([End])
