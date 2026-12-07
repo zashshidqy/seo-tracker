@@ -9,6 +9,17 @@
         <x-nb.alert variant="warning" title="Kredensial Google OAuth Belum Terkonfigurasi (PENDING COMPANY CONFIGURATION)" class="mb-4">
             Lengkapi <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, dan <code>GOOGLE_REDIRECT_URI</code> pada file <code>.env</code> server sebelum menghubungkan akun Google. Jangan pernah menyimpan secret di Git atau mengirimkannya ke browser.
         </x-nb.alert>
+    @elseif ($originMismatch)
+        <x-nb.alert variant="warning" title="Host Aplikasi Tidak Sama dengan GOOGLE_REDIRECT_URI" class="mb-4">
+            Anda mengakses aplikasi melalui <code>{{ $currentOrigin }}</code>, sedangkan <code>GOOGLE_REDIRECT_URI</code> terdaftar pada origin <code>{{ $redirectOrigin }}</code>.
+            Cookie sesi hanya berlaku pada host yang sama sehingga callback Google akan gagal validasi <code>state</code>.
+            <div class="mt-2">
+                <a href="{{ $canonicalConnectionUrl }}" class="btn-nb btn-nb-primary btn-nb-sm">
+                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                    Buka via {{ $redirectOrigin }}
+                </a>
+            </div>
+        </x-nb.alert>
     @endif
 
     <div class="row g-4">
@@ -32,9 +43,13 @@
                         description="Hubungkan akun Google yang memiliki izin pada properti Search Console perusahaan menggunakan OAuth 2.0 read-only."
                     >
                         <x-slot:actions>
-                            @if ($oauthConfigured)
+                            @if ($oauthConfigured && ! $originMismatch)
                                 <x-nb.button :href="route('google.connect')" variant="primary" icon="bi-google">
                                     Hubungkan Google (Read-Only)
+                                </x-nb.button>
+                            @elseif ($originMismatch)
+                                <x-nb.button :href="$canonicalConnectionUrl" variant="primary" icon="bi-box-arrow-up-right">
+                                    Lanjutkan di {{ $redirectOrigin }}
                                 </x-nb.button>
                             @else
                                 <x-nb.button variant="primary" icon="bi-google" disabled>
@@ -64,9 +79,13 @@
                     </dl>
 
                     <div class="d-flex flex-wrap gap-2">
-                        @if ($oauthConfigured)
+                        @if ($oauthConfigured && ! $originMismatch)
                             <x-nb.button :href="route('google.connect')" variant="secondary" icon="bi-arrow-repeat">
                                 Reconnect OAuth
+                            </x-nb.button>
+                        @elseif ($originMismatch)
+                            <x-nb.button :href="$canonicalConnectionUrl" variant="secondary" icon="bi-box-arrow-up-right">
+                                Reconnect via {{ $redirectOrigin }}
                             </x-nb.button>
                         @endif
 
