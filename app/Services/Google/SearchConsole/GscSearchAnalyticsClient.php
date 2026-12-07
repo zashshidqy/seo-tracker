@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Services\Google\SearchConsole;
+
+use App\Enums\GscDataState;
+use App\Enums\GscReportType;
+use App\Models\GscConnection;
+use App\Services\Google\OAuth\GoogleOAuthService;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+
+class GscSearchAnalyticsClient
+{
+    public const MAX_PAGES = 10;
+
+    public const MAX_RETRY_ATTEMPTS = 3;
+
+    public function __construct(private readonly GoogleOAuthService $oauthService) {}
+
+    /**
+     * Query Search Analytics API with official `type` field, pagination via `startRow`,
+     * and bounded exponential backoff for transient 429/5xx errors (never retries 401/403).
+     *
+     * @param  list<string>  $dimensions
+     * @return list<array{keys: list<string>, clicks: int, impressions: int, ctr: float, position: ?float}>
+     *
+     * @throws GscApiException
+     */
+    public function queryAll(
+        GscConnection $connection,
+        string $propertyUrl,
+        GscReportType $reportType,
+        string $startDate,
+        string $endDate,
+        array $dimensions,
+        GscDataState $dataState = GscDataState::Final,
+        ?int $rowLimit = null,
+        int $baseBackoffMs = 200,
+    ): array {
+        $accessToken = $this->oauthService->getValidAccessToken($connection);
+        $limit = min(max($rowLimit ?? (int) config('seo.gsc.max_rows_per_request', 25000), 1), 25000);
+        $endpoint = GscSitesClient::SITES_ENDPOINT.'/'.rawurlencode($propertyUrl).'/searchAnalytics/query';
+
+        $allRows = [];
+        $startRow = 0;
+
+        for ($page = 0; $page < self::MAX_PAGES; $page++) {
+            $payload = [
+                'startDate' => $startDate,
+                'endDate' => $endDate,
+                'dimensions' => array_values($dimensions),
+                'type' => $reportType->value,
+                'dataState' => $dataState->value,
+                'rowLimit' => $limit,
+                'startRow' => $startRow,
+            ];
+
+            $responseRows = $this->requestPageWithRetry($endpoint, $accessToken, $payload, $baseBackoffMs);
+
+            foreach ($responseRows as $row) {
+                $allRows[] = $row;
+            }
+
+            if (count($responseRows) < $limit) {
+                break;
+            }
+
+            $startRow += $limit;
+        }
+
+        return $allRows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{keys: list<string>, clicks: int, impressions: int, ctr: float, position: ?float}>
+     *
+     * @throws GscApiException
+     */
+    private function requestPageWithRetry(string $endpoint, string $accessToken, array $payload, int $baseBackoffMs): array
+    {
+        $lastException = null;
+
+        for ($attempt = 1; $attempt <= self::MAX_RETRY_ATTEMPTS; $attempt++) {
+            try {
+                $response = Http::withToken($accessToken)
+                    ->acceptJson()
+                    ->timeout(25)
+                    ->post($endpoint, $payload);
+            } catch (ConnectionException) {
+                $lastException = new GscApiException(
+                    'GSC_NETWORK_ERROR',
+                    'Koneksi ke Google Search Analytics API gagal atau timeout.',
+                    503,
+                    true
+                );
+
+                if ($attempt < self::MAX_RETRY_ATTEMPTS && $baseBackoffMs > 0) {
+                    usleep($baseBackoffMs * (2 ** ($attempt - 1)) * 1000);
+                }
+
+                continue;
+            }
+
+            if ($response->successful()) {
+                return $this->normalizeRows($response->json('rows'));
+            }
+
+            $status = $response->status();
+
+            // Never retry authentication/permission/bad-request errors (TC-022).
+            if ($status === 401 || $status === 403) {
+                throw new GscApiException(
+                    'GSC_PERMISSION_DENIED',
+                    'Akses ke Google Search Console API ditolak (401/403). Periksa izin properti atau reconnect OAuth.',
+                    $status,
+                    false
+                );
+            }
+
+            if ($status >= 400 && $status < 500 && $status !== 429) {
+                throw new GscApiException(
+                    'GSC_BAD_REQUEST',
+                    "Permintaan Search Analytics API ditolak Google (HTTP {$status}).",
+                    $status,
+                    false
+                );
+            }
+
+            // Transient 429 / 5xx -> bounded exponential backoff retry (TC-021).
+            $lastException = new GscApiException(
+                $status === 429 ? 'GSC_RATE_LIMITED' : 'GSC_SERVER_ERROR',
+                $status === 429
+                    ? 'Batas kuota permintaan Google Search Console API tercapai (HTTP 429).'
+                    : "Server Google Search Console mengalami gangguan sementara (HTTP {$status}).",
+                $status,
+                true
+            );
+
+            if ($attempt < self::MAX_RETRY_ATTEMPTS && $baseBackoffMs > 0) {
+                usleep($baseBackoffMs * (2 ** ($attempt - 1)) * 1000);
+            }
+        }
+
+        throw $lastException ?? new GscApiException('GSC_SYNC_FAILED', 'Sinkronisasi Search Analytics API gagal.', 500, false);
+    }
+
+    /**
+     * @return list<array{keys: list<string>, clicks: int, impressions: int, ctr: float, position: ?float}>
+     */
+    private function normalizeRows(mixed $rawRows): array
+    {
+        if (! is_array($rawRows)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($rawRows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $keys = isset($row['keys']) && is_array($row['keys'])
+                ? array_values(array_map(static fn (mixed $k): string => (string) $k, $row['keys']))
+                : [];
+
+            $normalized[] = [
+                'keys' => $keys,
+                'clicks' => (int) round((float) ($row['clicks'] ?? 0)),
+                'impressions' => (int) round((float) ($row['impressions'] ?? 0)),
+                'ctr' => (float) ($row['ctr'] ?? 0.0),
+                'position' => isset($row['position']) ? (float) $row['position'] : null,
+            ];
+        }
+
+        return $normalized;
+    }
+}
