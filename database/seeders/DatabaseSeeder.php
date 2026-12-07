@@ -14,6 +14,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call(ApplicationSettingSeeder::class);
+
         if (! app()->environment(['local', 'testing'])) {
             $this->command?->warn('Demo seeder dilewati di luar environment local/testing. Gunakan `php artisan app:create-user` untuk membuat akun.');
 
