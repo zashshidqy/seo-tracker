@@ -19,7 +19,10 @@ use App\Policies\UserPolicy;
 use App\Services\Dashboard\DashboardSummaryService;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Crawler\NativeDnsResolver;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -51,6 +54,18 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('export-reports', static fn (User $user): bool => $user->isActive());
         Gate::define('manage-settings', static fn (User $user): bool => $user->isActive() && $user->isAdmin());
         Gate::define('manage-users', static fn (User $user): bool => $user->isActive() && $user->isAdmin());
+
+        RateLimiter::for('sensitive-mutations', static function (Request $request): Limit {
+            $key = $request->user() ? 'user:'.$request->user()->id : 'ip:'.$request->ip();
+
+            return Limit::perMinute(30)->by($key);
+        });
+
+        RateLimiter::for('report-exports', static function (Request $request): Limit {
+            $key = $request->user() ? 'user:'.$request->user()->id : 'ip:'.$request->ip();
+
+            return Limit::perMinute(15)->by($key);
+        });
 
         View::composer('partials.topbar', function (\Illuminate\View\View $view): void {
             $view->with('gscTopbarStatus', app(DashboardSummaryService::class)->getTopbarGscStatus());

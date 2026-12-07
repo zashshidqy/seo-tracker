@@ -18,7 +18,7 @@
         <div class="nb-main-wrapper">
             @include('partials.topbar')
 
-            <main id="main-content" class="nb-content">
+            <main id="main-content" class="nb-content" tabindex="-1">
                 @include('partials.alerts')
                 @yield('content')
             </main>
