@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'GSC Performance — ' . config('app.name', 'SEO TRACKER'))
+@section('breadcrumb', 'SEO TRACKER / Monitoring / GSC Performance')
 @section('page_title', 'GSC Performance')
 
 @section('content')
@@ -8,31 +9,37 @@
         $state = $report['state'];
         $connection = $report['connection'];
         $latestRun = $report['latest_run'];
+        $pendingRun = $report['pending_run'] ?? null;
         $summary = $report['summary'];
         $rows = $report['rows'];
-        $dailyChart = $report['daily_chart'];
+        $chart = $report['chart'] ?? ['labels' => []];
         $dimensions = $preset->dimensions();
         $canSync = auth()->user()?->can('sync', \App\Models\GscConnection::class) ?? false;
         $isAdmin = auth()->user()?->isAdmin() ?? false;
-        $hasChartData = count($dailyChart['labels']) > 0;
+        $hasChartData = count($chart['labels'] ?? []) > 0;
+        $supportsDeviceFilter = in_array('device', $dimensions, true);
+        $hasActiveFilters = ($filters['start_date'] ?? '') !== ''
+            || ($filters['end_date'] ?? '') !== ''
+            || ($filters['q'] ?? '') !== ''
+            || ($filters['device'] ?? '') !== '';
     @endphp
 
-    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
-        <div>
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+        <div class="min-w-0">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                 <span class="nb-badge nb-badge-info">
                     <i class="bi bi-google" aria-hidden="true"></i>
                     Sumber: Google Search Console API
                 </span>
                 @if ($connection && filled($connection->property_url))
-                    <span class="nb-badge nb-badge-neutral">
+                    <span class="nb-badge nb-badge-neutral text-truncate" style="max-width: 100%;">
                         <i class="bi bi-globe2" aria-hidden="true"></i>
                         {{ $connection->property_url }}
                     </span>
                 @endif
                 <span class="nb-badge nb-badge-neutral">
                     <i class="bi bi-clock" aria-hidden="true"></i>
-                    Tanggal GSC: America/Los_Angeles (PT)
+                    Tanggal GSC: PT (America/Los_Angeles)
                 </span>
             </div>
             <p class="text-muted small mb-0">
@@ -41,7 +48,7 @@
             </p>
         </div>
 
-        <div class="d-flex flex-wrap gap-2">
+        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
             <a href="{{ route('google.sync-runs.index') }}" class="btn-nb btn-nb-sm">
                 <i class="bi bi-list-task" aria-hidden="true"></i>
                 Riwayat Sync
@@ -60,12 +67,36 @@
         </div>
     </div>
 
+    {{-- Quick Dimension Preset Switcher --}}
+    <div class="nb-preset-tabs mb-3" role="navigation" aria-label="Preset dimensi GSC">
+        @foreach ($presets as $option)
+            <a
+                href="{{ route('performance.index', array_filter([
+                    'preset' => $option->value,
+                    'report_type' => $reportType->value,
+                    'start_date' => $filters['start_date'] ?: null,
+                    'end_date' => $filters['end_date'] ?: null,
+                ])) }}"
+                class="nb-preset-tab {{ $preset === $option ? 'is-active' : '' }}"
+                @if ($preset === $option) aria-current="true" @endif
+            >
+                {{ $option->label() }}
+            </a>
+        @endforeach
+    </div>
+
+    @if ($dateFilterError)
+        <x-nb.alert variant="warning" title="Filter Tanggal Tidak Valid" class="mb-3">
+            {{ $dateFilterError }}
+        </x-nb.alert>
+    @endif
+
     {{-- Filter Bar --}}
     <x-nb.card class="mb-4">
         <form method="GET" action="{{ route('performance.index') }}" class="row g-3 align-items-end">
-            <div class="col-12 col-md-4 col-lg-3">
-                <label for="preset" class="form-label fw-bold small mb-1">Preset Dimensi</label>
-                <select id="preset" name="preset" class="form-select nb-select">
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label for="preset" class="nb-label mb-1">Preset Dimensi</label>
+                <select id="preset" name="preset" class="form-select nb-input">
                     @foreach ($presets as $option)
                         <option value="{{ $option->value }}" @selected($preset === $option)>
                             {{ $option->label() }}
@@ -74,9 +105,9 @@
                 </select>
             </div>
 
-            <div class="col-12 col-md-4 col-lg-2">
-                <label for="report_type" class="form-label fw-bold small mb-1">Report Type</label>
-                <select id="report_type" name="report_type" class="form-select nb-select">
+            <div class="col-12 col-sm-6 col-lg-2">
+                <label for="report_type" class="nb-label mb-1">Report Type</label>
+                <select id="report_type" name="report_type" class="form-select nb-input">
                     @foreach ($reportTypes as $option)
                         <option value="{{ $option->value }}" @selected($reportType === $option)>
                             {{ $option->label() }}
@@ -85,8 +116,8 @@
                 </select>
             </div>
 
-            <div class="col-6 col-md-4 col-lg-2">
-                <label for="start_date" class="form-label fw-bold small mb-1">Start Date (PT)</label>
+            <div class="col-6 col-lg-2">
+                <label for="start_date" class="nb-label mb-1">Start Date (PT)</label>
                 <input
                     type="date"
                     id="start_date"
@@ -96,8 +127,8 @@
                 >
             </div>
 
-            <div class="col-6 col-md-4 col-lg-2">
-                <label for="end_date" class="form-label fw-bold small mb-1">End Date (PT)</label>
+            <div class="col-6 col-lg-2">
+                <label for="end_date" class="nb-label mb-1">End Date (PT)</label>
                 <input
                     type="date"
                     id="end_date"
@@ -107,25 +138,64 @@
                 >
             </div>
 
-            <div class="col-12 col-md-8 col-lg-3">
-                <label for="q" class="form-label fw-bold small mb-1">Cari Dimensi (URL / Query / Device)</label>
-                <div class="d-flex gap-2">
-                    <input
-                        type="search"
-                        id="q"
-                        name="q"
-                        class="form-control nb-input"
-                        placeholder="Filter kata kunci..."
-                        value="{{ $filters['q'] }}"
-                    >
-                    <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm flex-shrink-0">
-                        <i class="bi bi-funnel-fill" aria-hidden="true"></i>
-                        Terapkan
-                    </button>
+            @if ($supportsDeviceFilter)
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label for="device" class="nb-label mb-1">Filter Device</label>
+                    <select id="device" name="device" class="form-select nb-input">
+                        <option value="">Semua Device</option>
+                        @foreach ($devices as $deviceOption)
+                            <option value="{{ $deviceOption }}" @selected(($filters['device'] ?? '') === $deviceOption)>
+                                {{ $deviceOption }}
+                            </option>
+                        @endforeach
+                    </select>
                 </div>
+            @endif
+
+            <div class="{{ $supportsDeviceFilter ? 'col-12 col-sm-6 col-lg-6' : 'col-12 col-lg-3' }}">
+                <label for="q" class="nb-label mb-1">
+                    Cari {{ implode(' / ', array_map('ucfirst', $dimensions)) }}
+                </label>
+                <input
+                    type="search"
+                    id="q"
+                    name="q"
+                    class="form-control nb-input"
+                    placeholder="Kata kunci, URL, negara..."
+                    value="{{ $filters['q'] }}"
+                >
+            </div>
+
+            <div class="col-12 d-flex flex-wrap gap-2 justify-content-end">
+                @if ($hasActiveFilters)
+                    <a
+                        href="{{ route('performance.index', ['preset' => $preset->value, 'report_type' => $reportType->value]) }}"
+                        class="btn-nb btn-nb-sm"
+                    >
+                        <i class="bi bi-x-circle" aria-hidden="true"></i>
+                        Reset Filter
+                    </a>
+                @endif
+                <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm">
+                    <i class="bi bi-funnel-fill" aria-hidden="true"></i>
+                    Terapkan Filter
+                </button>
             </div>
         </form>
     </x-nb.card>
+
+    {{-- Non-blocking notice when a newer sync run is queued on top of existing completed data --}}
+    @if ($pendingRun !== null && in_array($state, ['available', 'partial', 'empty'], true))
+        <x-nb.alert
+            variant="info"
+            title="Sinkronisasi Baru Dalam Antrean (Sync Run #{{ $pendingRun->id }})"
+            class="mb-4"
+            data-job-poll-url="{{ route('google.sync-runs.status', $pendingRun) }}"
+        >
+            Data di bawah menampilkan hasil Sync Run terakhir yang sudah selesai (#{{ $latestRun?->id }}).
+            Pastikan queue worker berjalan (<code>php artisan queue:work</code>); halaman akan diperbarui otomatis saat sync selesai.
+        </x-nb.alert>
+    @endif
 
     {{-- Explicit Honest States --}}
     @if ($state === 'disconnected')
@@ -176,7 +246,7 @@
                         data-bs-target="#gscManualSyncModal"
                     >
                         <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-                        Jalankan Sync Pertama
+                        Jalankan Sync {{ $preset->label() }}
                     </button>
                 </x-slot:actions>
             @endif
@@ -202,7 +272,7 @@
             description="{{ $latestRun?->error_message ?: 'Permintaan ke Google Search Console API gagal diproses. Data tidak diganti dengan angka 0.' }}"
         >
             @if ($latestRun?->error_code)
-                <span class="nb-badge nb-badge-danger">Kode: {{ $latestRun->error_code }}</span>
+                <span class="nb-badge nb-badge-fail">Kode: {{ $latestRun->error_code }}</span>
             @endif
             <x-slot:actions>
                 <a href="{{ route('google.sync-runs.index') }}" class="btn-nb btn-nb-sm">
@@ -258,7 +328,7 @@
                         :value="$summary['ctr_pct'] !== null ? number_format($summary['ctr_pct'], 2) . '%' : '—'"
                         icon="bi-percent"
                         accent="support"
-                        meta="Dihitung dari Total Clicks / Total Impressions"
+                        meta="Total Clicks / Total Impressions"
                         source="GSC API"
                     />
                 </div>
@@ -267,33 +337,40 @@
                         label="Avg. Position"
                         :value="$summary['avg_position'] !== null ? number_format($summary['avg_position'], 2) : '—'"
                         icon="bi-bar-chart-line-fill"
-                        meta="Rata-rata tertimbang impressions (1 = teratas)"
+                        meta="Tertimbang impressions (1 = teratas)"
                         source="GSC API"
                     />
                 </div>
             </div>
         @endif
 
-        {{-- Daily Trend Chart (Chart.js) when Daily Overview sync exists --}}
+        {{-- Performance Chart (Chart.js — Daily Line Trend or Top-10 Active Preset Breakdown) --}}
         @if ($hasChartData)
-            <x-nb.card class="mb-4" title="Tren Harian Clicks & Impressions">
-                <x-slot:actions>
-                    <span class="nb-badge nb-badge-neutral">
-                        {{ $dailyChart['start_date'] }} s.d. {{ $dailyChart['end_date'] }} (PT)
-                    </span>
-                </x-slot:actions>
+            <x-nb.card class="mb-4" :title="$chart['title']">
+                @if (! empty($chart['subtitle']))
+                    <x-slot:headerActions>
+                        <span class="nb-badge nb-badge-neutral">
+                            {{ $chart['subtitle'] }}
+                        </span>
+                    </x-slot:headerActions>
+                @endif
 
-                <div style="height: 290px; position: relative;">
+                <div class="nb-chart-box">
                     <canvas
-                        aria-label="Grafik tren harian Clicks dan Impressions dari Google Search Console"
+                        aria-label="{{ $chart['title'] }}"
                         role="img"
-                        data-gsc-trend-chart="{{ json_encode($dailyChart, JSON_UNESCAPED_SLASHES) }}"
+                        data-gsc-trend-chart="{{ json_encode($chart, JSON_UNESCAPED_SLASHES) }}"
                     ></canvas>
                 </div>
                 <p class="text-muted small mt-2 mb-0">
-                    Menampilkan {{ count($dailyChart['labels']) }} titik tanggal harian dari preset
-                    <strong>Daily Overview (Date)</strong>. Gunakan preset <em>Daily Overview (Date)</em> pada filter
-                    untuk melihat rincian tabel harian secara lengkap.
+                    @if (($chart['mode'] ?? 'line') === 'line')
+                        Menampilkan {{ count($chart['labels']) }} titik tanggal harian aktual dari preset
+                        <strong>Daily Overview (Date)</strong>.
+                    @else
+                        Menampilkan {{ count($chart['labels']) }} baris teratas aktual dari preset
+                        <strong>{{ $preset->label() }}</strong>. Sinkronkan preset <em>Daily Overview (Date)</em>
+                        untuk melihat grafik garis tren harian.
+                    @endif
                 </p>
             </x-nb.card>
         @endif
@@ -303,15 +380,26 @@
             <x-nb.state
                 variant="empty"
                 icon="bi-search"
-                :title="$filters['q'] !== '' ? 'Tidak Ada Baris yang Cocok dengan Pencarian' : 'Google Search Console Mengembalikan 0 Baris'"
-                :description="$filters['q'] !== ''
-                    ? 'Tidak ditemukan baris performa GSC yang cocok dengan kata kunci tersebut. Coba kosongkan kotak pencarian.'
+                :title="$hasActiveFilters ? 'Tidak Ada Baris yang Cocok dengan Filter' : 'Google Search Console Mengembalikan 0 Baris'"
+                :description="$hasActiveFilters
+                    ? 'Tidak ditemukan baris performa GSC yang cocok dengan kombinasi filter saat ini. Coba klik Reset Filter.'
                     : 'Sync Run #' . ($latestRun?->id ?? '-') . ' selesai sukses tanpa error, namun Google Search Console tidak memiliki data trafik untuk periode dan preset dimensi ini.'"
-            />
+            >
+                @if ($hasActiveFilters)
+                    <x-slot:actions>
+                        <a
+                            href="{{ route('performance.index', ['preset' => $preset->value, 'report_type' => $reportType->value]) }}"
+                            class="btn-nb btn-nb-primary btn-nb-sm"
+                        >
+                            Reset Filter
+                        </a>
+                    </x-slot:actions>
+                @endif
+            </x-nb.state>
         @elseif ($rows !== null)
             <x-nb.table caption="Tabel performa Google Search Console berdasarkan preset dimensi aktif">
                 <x-slot:toolbar>
-                    <div>
+                    <div class="min-w-0">
                         <div class="fw-bold">{{ $preset->label() }} — {{ $reportType->label() }}</div>
                         <div class="small text-muted">
                             Sync Run #{{ $latestRun?->id }} • Selesai:
@@ -330,10 +418,10 @@
                         @foreach ($dimensions as $dim)
                             <th scope="col">{{ strtoupper($dim) }}</th>
                         @endforeach
-                        <th scope="col" class="text-end">Clicks</th>
-                        <th scope="col" class="text-end">Impressions</th>
-                        <th scope="col" class="text-end">CTR</th>
-                        <th scope="col" class="text-end">Avg. Position</th>
+                        <th scope="col" class="text-end text-nowrap">Clicks</th>
+                        <th scope="col" class="text-end text-nowrap">Impressions</th>
+                        <th scope="col" class="text-end text-nowrap">CTR</th>
+                        <th scope="col" class="text-end text-nowrap">Avg. Position</th>
                     </tr>
                 </x-slot:head>
 
@@ -343,7 +431,7 @@
                             @php
                                 $dimValue = (string) ($row->dimensions[$dim] ?? '—');
                             @endphp
-                            <td>
+                            <td class="{{ $dim === 'page' ? 'nb-url-cell' : '' }}">
                                 @if ($dim === 'page' && str_starts_with($dimValue, 'http'))
                                     <a
                                         href="{{ $dimValue }}"
@@ -358,12 +446,12 @@
                                 @endif
                             </td>
                         @endforeach
-                        <td class="text-end fw-bold">{{ number_format((int) $row->clicks) }}</td>
-                        <td class="text-end">{{ number_format((int) $row->impressions) }}</td>
-                        <td class="text-end">
+                        <td class="text-end fw-bold text-nowrap">{{ number_format((int) $row->clicks) }}</td>
+                        <td class="text-end text-nowrap">{{ number_format((int) $row->impressions) }}</td>
+                        <td class="text-end text-nowrap">
                             {{ $row->ctr !== null ? number_format(((float) $row->ctr) * 100, 2) . '%' : '—' }}
                         </td>
-                        <td class="text-end">
+                        <td class="text-end text-nowrap">
                             {{ $row->position !== null ? number_format((float) $row->position, 2) : '—' }}
                         </td>
                     </tr>
@@ -392,7 +480,7 @@
 
                 <div class="row g-3">
                     <div class="col-6">
-                        <label for="sync_start_date" class="form-label fw-bold small">Start Date (PT)</label>
+                        <label for="sync_start_date" class="nb-label mb-1">Start Date (PT)</label>
                         <input
                             type="date"
                             id="sync_start_date"
@@ -403,7 +491,7 @@
                         >
                     </div>
                     <div class="col-6">
-                        <label for="sync_end_date" class="form-label fw-bold small">End Date (PT)</label>
+                        <label for="sync_end_date" class="nb-label mb-1">End Date (PT)</label>
                         <input
                             type="date"
                             id="sync_end_date"
@@ -415,8 +503,8 @@
                     </div>
 
                     <div class="col-12">
-                        <label for="sync_dimension_preset" class="form-label fw-bold small">Preset Dimensi</label>
-                        <select id="sync_dimension_preset" name="dimension_preset" class="form-select nb-select" required>
+                        <label for="sync_dimension_preset" class="nb-label mb-1">Preset Dimensi</label>
+                        <select id="sync_dimension_preset" name="dimension_preset" class="form-select nb-input" required>
                             @foreach ($presets as $option)
                                 <option value="{{ $option->value }}" @selected(old('dimension_preset', $preset->value) === $option->value)>
                                     {{ $option->label() }}
@@ -426,8 +514,8 @@
                     </div>
 
                     <div class="col-6">
-                        <label for="sync_report_type" class="form-label fw-bold small">Report Type</label>
-                        <select id="sync_report_type" name="report_type" class="form-select nb-select" required>
+                        <label for="sync_report_type" class="nb-label mb-1">Report Type</label>
+                        <select id="sync_report_type" name="report_type" class="form-select nb-input" required>
                             @foreach ($reportTypes as $option)
                                 <option value="{{ $option->value }}" @selected(old('report_type', $reportType->value) === $option->value)>
                                     {{ $option->label() }}
@@ -437,8 +525,8 @@
                     </div>
 
                     <div class="col-6">
-                        <label for="sync_data_state" class="form-label fw-bold small">Data State</label>
-                        <select id="sync_data_state" name="data_state" class="form-select nb-select">
+                        <label for="sync_data_state" class="nb-label mb-1">Data State</label>
+                        <select id="sync_data_state" name="data_state" class="form-select nb-input">
                             @foreach ($dataStates as $option)
                                 <option value="{{ $option->value }}" @selected(old('data_state', 'final') === $option->value)>
                                     {{ $option->label() }}
@@ -448,10 +536,10 @@
                     </div>
 
                     <div class="col-12">
-                        <label for="sync_run_mode" class="form-label fw-bold small">Mode Eksekusi</label>
-                        <select id="sync_run_mode" name="run_mode" class="form-select nb-select">
+                        <label for="sync_run_mode" class="nb-label mb-1">Mode Eksekusi</label>
+                        <select id="sync_run_mode" name="run_mode" class="form-select nb-input">
                             <option value="queue" @selected(old('run_mode', 'queue') === 'queue')>
-                                Antrean Queue (Direkomendasikan)
+                                Antrean Queue (Direkomendasikan — butuh queue:work)
                             </option>
                             <option value="sync" @selected(old('run_mode') === 'sync')>
                                 Jalankan Langsung (Synchronous)

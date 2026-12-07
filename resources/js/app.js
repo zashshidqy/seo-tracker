@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 4000);
     });
 
-    // Initialize GSC Performance Daily Trend Chart.js canvases
+    // Initialize GSC Performance Chart.js canvases (daily line trend or active-preset top-10 bar)
     document.querySelectorAll('canvas[data-gsc-trend-chart]').forEach((canvas) => {
         const rawPayload = canvas.getAttribute('data-gsc-trend-chart');
         if (!rawPayload) {
@@ -103,8 +103,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
+            const chartType = data.mode === 'bar' ? 'bar' : 'line';
+            const fullLabels = Array.isArray(data.full_labels) && data.full_labels.length === data.labels.length
+                ? data.full_labels
+                : data.labels;
+
             new Chart(canvas, {
-                type: 'line',
+                type: chartType,
                 data: {
                     labels: data.labels,
                     datasets: [
@@ -113,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             data: data.clicks || [],
                             borderColor: '#171717',
                             backgroundColor: '#FACC15',
-                            borderWidth: 3,
+                            borderWidth: chartType === 'bar' ? 2 : 3,
                             pointRadius: 4,
                             pointBorderColor: '#171717',
                             pointBackgroundColor: '#FACC15',
@@ -123,7 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         {
                             label: 'Impressions',
                             data: data.impressions || [],
-                            borderColor: '#2563EB',
+                            borderColor: '#171717',
                             backgroundColor: '#93C5FD',
                             borderWidth: 2,
                             pointRadius: 3,
@@ -146,10 +151,22 @@ document.addEventListener('DOMContentLoaded', () => {
                                 font: { family: 'Plus Jakarta Sans', weight: 'bold' },
                             },
                         },
+                        tooltip: {
+                            callbacks: {
+                                title: (items) => {
+                                    const idx = items[0]?.dataIndex ?? 0;
+                                    return fullLabels[idx] ?? items[0]?.label ?? '';
+                                },
+                            },
+                        },
                     },
                     scales: {
                         x: {
-                            ticks: { color: '#171717' },
+                            ticks: {
+                                color: '#171717',
+                                maxRotation: 35,
+                                autoSkip: true,
+                            },
                             grid: { color: '#E5E7EB' },
                         },
                         yClicks: {
@@ -157,7 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             position: 'left',
                             beginAtZero: true,
                             title: { display: true, text: 'Clicks', color: '#171717' },
-                            ticks: { color: '#171717' },
+                            ticks: { color: '#171717', precision: 0 },
                         },
                         yImpressions: {
                             type: 'linear',
@@ -165,7 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             beginAtZero: true,
                             title: { display: true, text: 'Impressions', color: '#171717' },
                             grid: { drawOnChartArea: false },
-                            ticks: { color: '#171717' },
+                            ticks: { color: '#171717', precision: 0 },
                         },
                     },
                 },

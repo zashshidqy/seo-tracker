@@ -282,6 +282,8 @@ body {
 
 .nb-content {
     flex: 1;
+    min-width: 0;
+    max-width: 100%;
     padding: 1.5rem;
 }
 
@@ -454,7 +456,8 @@ body {
     white-space: nowrap;
 }
 
-.nb-badge-pass {
+.nb-badge-pass,
+.nb-badge-success {
     background-color: var(--nb-pass-bg);
     color: var(--nb-pass-text);
 }
@@ -464,7 +467,8 @@ body {
     color: var(--nb-warn-text);
 }
 
-.nb-badge-fail {
+.nb-badge-fail,
+.nb-badge-danger {
     background-color: var(--nb-fail-bg);
     color: var(--nb-fail-text);
 }
@@ -529,8 +533,10 @@ body {
 }
 
 .nb-input,
+.nb-select,
 .form-control.nb-input,
-.form-select.nb-input {
+.form-select.nb-input,
+.form-select.nb-select {
     border: var(--nb-border-width) solid var(--nb-border);
     border-radius: var(--nb-radius-sm);
     background-color: var(--nb-surface);
@@ -542,8 +548,10 @@ body {
 }
 
 .nb-input:focus,
+.nb-select:focus,
 .form-control.nb-input:focus,
-.form-select.nb-input:focus {
+.form-select.nb-input:focus,
+.form-select.nb-select:focus {
     border-color: var(--nb-border);
     box-shadow: var(--nb-shadow-sm);
     background-color: var(--nb-surface);
@@ -690,6 +698,11 @@ body {
     padding: 0.9rem 1.25rem;
     border-bottom: var(--nb-border-width) solid var(--nb-border);
     background-color: var(--nb-bg);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
 }
 
 .nb-table-footer {
@@ -701,6 +714,61 @@ body {
 .nb-pagination .pagination {
     gap: 0.35rem;
     margin-bottom: 0;
+    flex-wrap: wrap;
+}
+
+.nb-chart-box {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    height: 300px;
+}
+
+.nb-preset-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.nb-preset-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.8rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--nb-text);
+    background-color: var(--nb-surface);
+    border: var(--nb-border-width) solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+    text-decoration: none;
+    transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.nb-preset-tab:hover {
+    background-color: var(--nb-surface-muted);
+    color: var(--nb-text);
+}
+
+.nb-preset-tab.is-active {
+    background-color: var(--nb-accent-primary);
+    box-shadow: var(--nb-shadow-sm);
+}
+
+.nb-url-cell {
+    max-width: 460px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+@media (max-width: 575.98px) {
+    .nb-chart-box {
+        height: 240px;
+    }
+
+    .nb-url-cell {
+        max-width: 240px;
+    }
 }
 
 .nb-pagination .page-link {

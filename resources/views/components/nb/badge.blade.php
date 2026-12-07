@@ -5,18 +5,18 @@
 
 @php
     $variantClass = match ($variant) {
-        'pass' => 'nb-badge-pass',
+        'pass', 'success' => 'nb-badge-pass',
         'warning' => 'nb-badge-warning',
-        'fail' => 'nb-badge-fail',
+        'fail', 'danger' => 'nb-badge-fail',
         'info' => 'nb-badge-info',
         'primary' => 'nb-badge-primary',
         default => 'nb-badge-neutral',
     };
 
     $resolvedIcon = $icon ?? match ($variant) {
-        'pass' => 'bi-check-circle-fill',
+        'pass', 'success' => 'bi-check-circle-fill',
         'warning' => 'bi-exclamation-triangle-fill',
-        'fail' => 'bi-x-circle-fill',
+        'fail', 'danger' => 'bi-x-circle-fill',
         'info' => 'bi-info-circle-fill',
         default => 'bi-dot',
     };
