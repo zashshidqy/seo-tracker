@@ -10,6 +10,11 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 7 — SEO Issues Workflow & Audit History Comparison (`feat/seo-issues`):**
+  - `SeoIssueService`, `SeoIssueController`, dan `UpdateSeoIssueStatusRequest` untuk alur status `open` / `in_progress` / `resolved` / `ignored`, pencatatan append-only ke `seo_issue_histories`, logging ke `ActivityLogger`, serta menjaga snapshot `audits` tetap immutable.
+  - `AuditComparisonService` dan `AuditController::compare` (`GET /audits/compare`) untuk membandingkan 2 snapshot audit per artikel (delta score, delta coverage, diff per rule membaik/menurun/berubah, dan peringatan perbedaan `scoring_version`).
+  - View Neobrutalism `seo-issues/index`, `seo-issues/show` (mode read-only untuk Management), `audits/compare`, serta aktivasi menu **SEO Issues** dan **Audit History** di sidebar.
+  - 3 feature tests baru (`SeoIssuesAndComparisonTest`), meningkatkan cakupan menjadi **80 tests (496 assertions)**.
 - **PHASE 6 — SEO Rule Engine, Scoring & Audit Snapshot (`feat/seo-audit`):**
   - 21 modular SEO rule classes (`app/Services/Seo/Rules/`) terbagi dalam 6 kategori dengan total bobot baseline tepat 100 poin (Metadata 25, Content Structure 20, Keyword Optimization 15, Image Optimization 10, Link Optimization 10, Technical SEO 20).
   - `RuleRegistry` (isolasi exception rule sebagai `CheckStatus::Error`, bukan `Fail`) dan `SeoScoringService` (`coverage_pct`, `seo_score`, label `Provisional / Parsial` bila coverage `< 80%`, mengecualikan `NotApplicable` dan `Error` dari denominator).
