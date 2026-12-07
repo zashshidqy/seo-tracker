@@ -5,6 +5,7 @@ use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -43,7 +44,13 @@ Route::middleware(['auth', 'active'])->group(function () {
     // SEO Audits & Snapshots
     Route::post('/articles/{article}/audits', [AuditController::class, 'store'])->name('articles.audits.store');
     Route::get('/audits', [AuditController::class, 'index'])->name('audits.index');
+    Route::get('/audits/compare', [AuditController::class, 'compare'])->name('audits.compare');
     Route::get('/audits/{audit}', [AuditController::class, 'show'])->name('audits.show');
+
+    // SEO Issues Workflow
+    Route::get('/seo-issues', [SeoIssueController::class, 'index'])->name('seo-issues.index');
+    Route::get('/seo-issues/{issue}', [SeoIssueController::class, 'show'])->name('seo-issues.show');
+    Route::patch('/seo-issues/{issue}', [SeoIssueController::class, 'update'])->name('seo-issues.update');
 
     // Admin-only Settings & User Management
     Route::middleware('role:admin')->group(function () {

@@ -7,6 +7,7 @@ use App\Enums\CheckCategory;
 use App\Models\Article;
 use App\Models\Audit;
 use App\Services\Articles\DomainAllowlistService;
+use App\Services\Seo\AuditComparisonService;
 use App\Services\Seo\Scoring\SeoScoringService;
 use App\Services\Seo\SeoAuditService;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,7 @@ class AuditController extends Controller
         private readonly SeoAuditService $auditService,
         private readonly DomainAllowlistService $allowlistService,
         private readonly SeoScoringService $scoringService,
+        private readonly AuditComparisonService $comparisonService,
     ) {}
 
     public function index(Request $request): View
@@ -108,6 +110,47 @@ class AuditController extends Controller
             'audit' => $audit,
             'categorySummary' => $categorySummary,
             'scoreBand' => $scoreBand,
+        ]);
+    }
+
+    public function compare(Request $request): View
+    {
+        Gate::authorize('compare', Audit::class);
+
+        $articles = Article::query()
+            ->whereHas('audits')
+            ->orderBy('title')
+            ->get(['id', 'title', 'normalized_url']);
+
+        $selectedArticleId = (int) $request->query('article_id', $articles->first()?->id ?? 0);
+
+        $snapshots = $selectedArticleId > 0
+            ? Audit::query()
+                ->where('article_id', $selectedArticleId)
+                ->latest('id')
+                ->get(['id', 'article_id', 'status', 'seo_score', 'coverage_pct', 'scoring_version', 'created_at'])
+            : collect();
+
+        $targetId = (int) $request->query('target_audit_id', $snapshots->first()?->id ?? 0);
+        $baseId = (int) $request->query('base_audit_id', $snapshots->skip(1)->first()?->id ?? 0);
+
+        $comparison = null;
+        if ($baseId > 0 && $targetId > 0 && $baseId !== $targetId) {
+            $baseAudit = Audit::query()->where('article_id', $selectedArticleId)->find($baseId);
+            $targetAudit = Audit::query()->where('article_id', $selectedArticleId)->find($targetId);
+
+            if ($baseAudit !== null && $targetAudit !== null) {
+                $comparison = $this->comparisonService->compare($baseAudit, $targetAudit);
+            }
+        }
+
+        return view('audits.compare', [
+            'articles' => $articles,
+            'selectedArticleId' => $selectedArticleId,
+            'snapshots' => $snapshots,
+            'baseAuditId' => $baseId,
+            'targetAuditId' => $targetId,
+            'comparison' => $comparison,
         ]);
     }
 }
