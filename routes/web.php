@@ -33,7 +33,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
-    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password.update');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('profile.password.update');
 
     // Article Management & Imports (authorization enforced via ArticlePolicy)
     Route::get('/articles', [ArticleController::class, 'index'])->name('articles.index');
@@ -42,11 +44,17 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/articles/{article}/edit', [ArticleController::class, 'edit'])->name('articles.edit');
     Route::put('/articles/{article}', [ArticleController::class, 'update'])->name('articles.update');
     Route::delete('/articles/{article}', [ArticleController::class, 'destroy'])->name('articles.destroy');
-    Route::post('/articles/import/csv', [ArticleController::class, 'importCsv'])->name('articles.import.csv');
-    Route::post('/articles/import/sitemap', [ArticleController::class, 'importSitemap'])->name('articles.import.sitemap');
+    Route::post('/articles/import/csv', [ArticleController::class, 'importCsv'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.import.csv');
+    Route::post('/articles/import/sitemap', [ArticleController::class, 'importSitemap'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.import.sitemap');
 
     // SEO Audits & Snapshots
-    Route::post('/articles/{article}/audits', [AuditController::class, 'store'])->name('articles.audits.store');
+    Route::post('/articles/{article}/audits', [AuditController::class, 'store'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.audits.store');
     Route::get('/audits', [AuditController::class, 'index'])->name('audits.index');
     Route::get('/audits/compare', [AuditController::class, 'compare'])->name('audits.compare');
     Route::get('/audits/{audit}', [AuditController::class, 'show'])->name('audits.show');
@@ -58,21 +66,31 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // GSC Performance & Sync
     Route::get('/performance', [GscPerformanceController::class, 'index'])->name('performance.index');
-    Route::post('/google/sync', [GscPerformanceController::class, 'sync'])->name('google.sync');
+    Route::post('/google/sync', [GscPerformanceController::class, 'sync'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('google.sync');
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
 
     // Reports & Export (PDF / Excel)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
-    Route::get('/reports/export/pdf', [ReportController::class, 'exportPdf'])->name('reports.export.pdf');
-    Route::get('/reports/export/excel', [ReportController::class, 'exportExcel'])->name('reports.export.excel');
+    Route::get('/reports/export/pdf', [ReportController::class, 'exportPdf'])
+        ->middleware('throttle:report-exports')
+        ->name('reports.export.pdf');
+    Route::get('/reports/export/excel', [ReportController::class, 'exportExcel'])
+        ->middleware('throttle:report-exports')
+        ->name('reports.export.excel');
 
     // Admin-only Settings, Google OAuth Connection, Operations & User Management
     Route::middleware('role:admin')->group(function () {
         Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
-        Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])->name('google.connect');
+        Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google.connect');
         Route::get('/google/callback', [GoogleConnectionController::class, 'callback'])->name('google.callback');
         Route::post('/google/properties', [GoogleConnectionController::class, 'selectProperty'])->name('google.properties.select');
-        Route::post('/google/test', [GoogleConnectionController::class, 'test'])->name('google.test');
+        Route::post('/google/test', [GoogleConnectionController::class, 'test'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google.test');
         Route::post('/google/disconnect', [GoogleConnectionController::class, 'disconnect'])->name('google.disconnect');
 
         Route::get('/operations', [OperationsMonitorController::class, 'index'])->name('operations.index');
