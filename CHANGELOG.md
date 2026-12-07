@@ -10,6 +10,13 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **PHASE 10 — Reporting (PDF & Excel Formula-Safe), Scheduled Sync & Operations Monitor (`feat/reporting`):**
+  - Menambahkan dependensi `barryvdh/laravel-dompdf` (^3.1) dan `phpoffice/phpspreadsheet` (^5.12) beserta keputusan arsitektur `DEC-010` di `docs/DECISIONS.md`.
+  - `SpreadsheetCellSanitizer` untuk menetralkan payload formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) dan `ExcelReportExporter` dengan `DataType::TYPE_STRING` eksplisit untuk sel teks; `PdfReportExporter` dengan `isRemoteEnabled = false` (SSRF-safe) dan template `reports/pdf.blade.php` bertimestamp serta disclaimer skor internal.
+  - `ReportDataService`, `ReportFilterRequest`, `ReportController` (`/reports`, `/reports/export/pdf`, `/reports/export/excel`), view `reports/index.blade.php`, pencatatan `report.exported` pada `ActivityLogger`, serta aktivasi menu **Reports** di sidebar.
+  - `DispatchScheduledGscSyncCommand` (`app:dispatch-gsc-sync`) yang hanya men-dispatch queued job (tanpa HTTP inline + proteksi duplikasi run aktif) dan terjadwal harian `02:30` di `routes/console.php`.
+  - `OperationsMonitorController` dan `operations/index.blade.php` khusus `admin` untuk memantau pending/failed jobs (dengan redaksi pola token/secret pada cuplikan error serta aksi Retry/Hapus) dan audit trail `activity_logs`, plus menu **Operations** di sidebar admin.
+  - 4 feature & security tests baru (`ReportingAndOperationsTest` mencakup `TC-026`, formula injection, scheduler dispatch, dan admin-only operations monitor), meningkatkan cakupan menjadi **99 tests (700 assertions)**.
 - **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard (`feat/gsc-dashboard`):**
   - `GscDimensionPreset` (6 preset dimensi: `daily_overview`, `page_performance`, `query_performance`, `device_performance`, `country_performance`, `page_by_device`) dan `GscSearchAnalyticsClient` menggunakan field resmi `type` (bukan `searchType`), pagination `startRow`, bounded exponential backoff untuk transient `429`/`5xx`/network, serta fail-fast tanpa retry pada `401`/`403`/`4xx`.
   - `GscSyncService` dan `SyncGscPerformanceJob` (`$tries = 3`, `$backoff = [15, 45, 90]`) untuk sinkronisasi idempoten berbasis `upsert` pada logical unique key tanpa duplikasi baris dan penanganan jujur untuk respons kosong (`rows_received = 0`).

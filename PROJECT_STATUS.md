@@ -2,7 +2,7 @@
 
 **Proyek:** SEO TRACKER — Google Search Performance & Article SEO Audit System
 **Repository:** `https://github.com/zashshidqy/seo-tracker.git` (Private, branch utama `main`)
-**Branch Kerja Aktif:** `fix/gsc-oauth-state` (hotfix PHASE 9 berbasis `feat/gsc-dashboard`, menunggu persetujuan push)
+**Branch Kerja Aktif:** `feat/reporting` → siap di-merge ke `main` (berikutnya `feat/hardening`)
 **Stack Aktif:** Laravel 13.45.0 | PHP 8.3.16 | MySQL 8.4.3 | Blade + Bootstrap 5.3 + Custom Neobrutalism CSS + Chart.js | Vite 7.3.8
 **Terakhir Diperbarui:** 7 Desember 2026
 
@@ -10,8 +10,8 @@
 
 ## 1. Current Development Phase
 
-- **Fase Saat Ini:** **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard + Hotfix Google OAuth State & Session (`fix/gsc-oauth-state`)**.
-- **Fase Berikutnya:** **PHASE 10 — Reporting (PDF & Excel Formula-Safe), Scheduled Sync & Queue Monitoring** (`feat/reporting`).
+- **Fase Saat Ini:** **PHASE 10 — Reporting (PDF & Excel Formula-Safe), Scheduled Sync & Queue Monitoring (Selesai & Diverifikasi)**.
+- **Fase Berikutnya:** **PHASE 11 — Security Hardening, Responsive/Accessibility QA & Deployment Readiness** (`feat/hardening`).
 
 ---
 
@@ -28,13 +28,14 @@
 | **PHASE 6 — SEO Rule Engine, Scoring & Snapshot** | **MERGED TO MAIN** | 21 rule modular (total bobot 100), `RuleRegistry`, `SeoScoringService`, `SeoAuditService`, `RunSeoAuditJob`, `AuditController` (`0e1b50f`) |
 | **PHASE 7 — SEO Issues Workflow & Audit Comparison** | **MERGED TO MAIN** | `SeoIssueService`, `AuditComparisonService`, `SeoIssueController`, views Neobrutalism, sidebar aktif (`817e485`) |
 | **PHASE 8 — Google OAuth 2.0 & GSC Property Selection** | **MERGED TO MAIN** | `GoogleOAuthService` (`webmasters.readonly`, single-use `state`, server-side refresh, revoke), `GscSitesClient`, `GscConnectionService`, `GoogleConnectionController`, UI + panduan setup (`495b37e`) |
-| **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard** | **COMPLETED + HOTFIX (`fix/gsc-oauth-state`)** | `GscDimensionPreset`, `GscSearchAnalyticsClient` (`type`, `startRow` pagination, retry/backoff 429/5xx, fail-fast 401/403), `GscSyncService` (idempotent upsert), `SyncGscPerformanceJob`, `GscPerformanceQueryService`, `GscPerformanceController`, Chart.js daily trend, views Neobrutalism, + hotfix validasi origin/host OAuth, explicit `session()->save()`, `Cache-Control: no-store`, user-bound state, dan trim kredensial `.env` |
+| **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard** | **MERGED TO MAIN** | `GscDimensionPreset`, `GscSearchAnalyticsClient`, `GscSyncService`, `SyncGscPerformanceJob`, `GscPerformanceQueryService`, `GscPerformanceController`, Chart.js daily trend (`ffb032e`) + hotfix OAuth state/origin/session (`92ef281`) |
+| **PHASE 10 — Reporting, Scheduler & Operations Monitor** | **COMPLETED (`feat/reporting`)** | `SpreadsheetCellSanitizer` (OWASP formula-safe), `ReportDataService`, `PdfReportExporter` (`barryvdh/laravel-dompdf`, `isRemoteEnabled=false`), `ExcelReportExporter` (`phpoffice/phpspreadsheet`), `ReportController`, `app:dispatch-gsc-sync` + `routes/console.php` daily schedule, `OperationsMonitorController` (admin queue/failed_jobs/activity_logs), `DEC-010`, 4 tests (`TC-026`) lulus |
 
 ---
 
 ## 3. Modules In Progress
 
-- Persiapan **PHASE 10 — Reporting (PDF/Excel), Scheduled Sync & Queue Monitoring** pada branch `feat/reporting`.
+- Persiapan **PHASE 11 — Security Hardening, Responsive/Accessibility QA & Deployment Readiness** pada branch `feat/hardening`.
 
 ---
 
@@ -42,8 +43,8 @@
 
 | Fase | Modul | Status |
 |---|---|---|
-| **PHASE 10** | Reporting PDF/Excel (formula-injection safe), scheduled sync (`routes/console.php`), queue & activity monitoring | NEXT |
-| **PHASE 11–12** | Security hardening, UAT, deployment checklist, dan dokumentasi final laporan magang | PENDING |
+| **PHASE 11** | Security hardening audit, responsive & accessibility review, query audit, deployment readiness | NEXT |
+| **PHASE 12** | Sinkronisasi dokumentasi akhir, `docs/REPORT_EVIDENCE.md`, dan dukungan laporan magang BAB I–V | PENDING |
 
 ---
 
@@ -55,12 +56,14 @@
 
 ---
 
-## 6. Latest Verification Results (7 Desember 2026 — PHASE 9 Hotfix)
+## 6. Latest Verification Results (7 Desember 2026 — PHASE 10)
 
 | Pemeriksaan | Perintah | Hasil |
 |---|---|---|
-| OAuth Regression Tests | `php artisan test --filter=GoogleOAuthConnectionTest` | **PASS** — 6 passed (84 assertions) |
-| Unit, Feature & Security Tests | `php artisan test` | **PASS** — **95 passed (642 assertions)** dalam `5.05s` |
+| Reporting, Scheduler & Ops Tests | `php artisan test --filter=ReportingAndOperationsTest` | **PASS** — 4 passed (58 assertions) |
+| Unit, Feature & Security Tests | `php artisan test` | **PASS** — **99 passed (700 assertions)** dalam `7.20s` |
 | Code Style Check | `php vendor/bin/pint --test` | **PASS** — `{"tool":"pint","result":"passed"}` |
+| Scheduler Registration | `php artisan schedule:list` | **PASS** — `30 2 * * * php artisan app:dispatch-gsc-sync` |
+| Frontend Production Build | `npm run build` | **PASS** — Vite 7.3.8 (`1.31s`) |
 | Git Diff Check | `git diff --check` | **PASS** — 0 error |
 | MySQL 8.4.3 Migrations | `php artisan migrate:status` (`seo_tracker`) | **PASS** — 13/13 migrasi `[Ran]` (`Batch 1` + `Batch 2`) |
