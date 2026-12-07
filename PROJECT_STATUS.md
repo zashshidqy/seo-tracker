@@ -2,7 +2,7 @@
 
 **Proyek:** SEO TRACKER — Google Search Performance & Article SEO Audit System
 **Repository:** `https://github.com/zashshidqy/seo-tracker.git` (Private, branch utama `main`)
-**Branch Kerja Aktif:** `feat/seo-crawler` *(bercabang dari `feat/article-management`)*
+**Branch Kerja Aktif:** `main` (terbaru tersinkron; branch berikutnya `feat/seo-audit`)
 **Stack Aktif:** Laravel 13.45.0 | PHP 8.3.16 | MySQL 8.4.3 | Blade + Bootstrap 5.3 + Custom Neobrutalism CSS | Vite 7.3.8
 **Terakhir Diperbarui:** 7 Desember 2026
 
@@ -10,8 +10,8 @@
 
 ## 1. Current Development Phase
 
-- **Fase Saat Ini:** **PHASE 5 — Secure HTTP Crawler & HTML Parser (Selesai pada branch `feat/seo-crawler`)**.
-- **Fase Berikutnya:** **PHASE 6 — SEO Rule Engine, Scoring & Audit Snapshot**.
+- **Fase Saat Ini:** **PHASE 0 s.d. PHASE 5 SELESAI & MERGED TO MAIN** (`main` tersinkron ke `origin/main`).
+- **Fase Berikutnya:** **PHASE 6 — SEO Rule Engine, Scoring & Audit Snapshot** (pada branch `feat/seo-audit`).
 
 ---
 
@@ -23,16 +23,15 @@
 | **PHASE 1 — Foundation, Auth & UI Base** | **MERGED TO MAIN** | Laravel `13.45.0`, session auth tanpa registrasi publik, `EnsureUserIsActive`, `EnsureUserHasRole`, Neobrutalism CSS + Bootstrap 5 |
 | **GitHub Repository Setup** | **COMPLETED** | Initial push di `origin/main` (`9e3f0a7`), `CONTRIBUTING.md`, `GIT_SETUP_REPORT.md`, `GITHUB_INITIAL_PUSH_REPORT.md` |
 | **PHASE 2 — Database Schema & Authorization** | **MERGED TO MAIN** | 10 migrasi inti (MySQL 8.4.3 `Batch 2`), 9 domain Enums, 10 Eloquent Models, `ActivityLogger`, 7 Policies + 5 Gates, 7 Factories, `ApplicationSettingSeeder` (`0d0c27f` / `2a925e4`) |
-| **PHASE 3 — UI Shell & Reusable Components** | **COMPLETED (Local Branch `feat/ui-shell`)** | 11 komponen Blade `<x-nb.*>`, 5 UI states, `DashboardSummaryService`, dynamic GSC topbar badge, error views `404`/`500` |
-| **PHASE 4 — Article Management, Import, Settings & Users** | **COMPLETED (Local Branch `feat/article-management`)** | `UrlNormalizer`, `DomainAllowlistService`, Article CRUD, `CsvArticleImporter`, XXE-safe `SitemapParser`/`SitemapImporter`/`ImportSitemapJob`, Settings & User Management |
-| **PHASE 5 — Secure Crawler (SSRF, IP Pinning & Robots)** | **COMPLETED** | `IpSafetyClassifier` (IPv4/IPv6 + IPv4-mapped + CGNAT + cloud metadata), `DnsResolverInterface`/`NativeDnsResolver`, `DestinationValidator`, `RobotsPolicyService` (RFC 9309 longest-match), `SafeHttpFetcher` (manual redirect revalidation, `CURLOPT_RESOLVE` IP pinning, size/timeout/MIME limits) |
-| **PHASE 5 — WordPress-Tolerant HTML Parser** | **COMPLETED** | `HtmlDocumentParser` & `ParsedHtmlDocument` (metadata, OG, canonical, robots & `X-Robots-Tag`, headings, main content confidence, decorative vs informative images, internal/external/syntax links) |
+| **PHASE 3 — UI Shell & Reusable Components** | **MERGED TO MAIN** | 11 komponen Blade `<x-nb.*>`, 5 UI states, `DashboardSummaryService`, dynamic GSC topbar badge, error views `404`/`500` (`3b50fcb`) |
+| **PHASE 4 — Article Management, Import, Settings & Users** | **MERGED TO MAIN** | `UrlNormalizer`, `DomainAllowlistService`, Article CRUD, `CsvArticleImporter`, XXE-safe `SitemapParser`/`SitemapImporter`/`ImportSitemapJob`, Settings & User Management (`e87ac43`) |
+| **PHASE 5 — Secure Crawler & WordPress HTML Parser** | **MERGED TO MAIN** | `IpSafetyClassifier` (IPv4/IPv6/CGNAT/metadata), `DestinationValidator`, `RobotsPolicyService`, `SafeHttpFetcher` (`CURLOPT_RESOLVE` IP pinning), `HtmlDocumentParser` (`1c19063`) |
 
 ---
 
 ## 3. Modules In Progress
 
-- Siap melanjutkan ke **PHASE 6 — SEO Rule Engine, Scoring & Audit Snapshot** (atau push/PR/merge branch `feat/ui-shell` → `feat/article-management` → `feat/seo-crawler` ke `main`).
+- Persiapan branch `feat/seo-audit` dari `main` terbaru untuk memulai **PHASE 6 — SEO Rule Engine, Scoring & Audit Snapshot**.
 
 ---
 
