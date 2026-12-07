@@ -13,6 +13,25 @@ class UrlNormalizer
      */
     public function normalize(string $rawUrl): string
     {
+        return $this->normalizeInternal($rawUrl, stripTrailingSlash: true);
+    }
+
+    /**
+     * Normalize an HTTP(S) URL for outbound HTTP requests while preserving trailing slashes
+     * so servers like WordPress (canonical trailing-slash redirects) do not loop.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function normalizeForRequest(string $rawUrl): string
+    {
+        return $this->normalizeInternal($rawUrl, stripTrailingSlash: false);
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    private function normalizeInternal(string $rawUrl, bool $stripTrailingSlash): string
+    {
         $trimmed = trim($rawUrl);
 
         if ($trimmed === '') {
@@ -67,7 +86,7 @@ class UrlNormalizer
 
         $path = preg_replace('#/{2,}#', '/', $path) ?? $path;
 
-        if ($path !== '/') {
+        if ($stripTrailingSlash && $path !== '/') {
             $path = rtrim($path, '/');
         }
 

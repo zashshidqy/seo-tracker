@@ -24,6 +24,7 @@ class DestinationValidator
     {
         try {
             $normalizedUrl = $this->normalizer->normalize($rawUrl);
+            $requestUrl = $this->normalizer->normalizeForRequest($rawUrl);
         } catch (InvalidArgumentException $exception) {
             throw new CrawlerSecurityException('INVALID_URL', $exception->getMessage());
         }
@@ -65,6 +66,7 @@ class DestinationValidator
             port: $port,
             pinnedIp: $resolvedIps[0],
             resolvedIps: $resolvedIps,
+            requestUrl: $requestUrl,
         );
     }
 }

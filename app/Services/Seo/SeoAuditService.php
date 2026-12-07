@@ -89,7 +89,7 @@ class SeoAuditService
             'error_message' => null,
         ]);
 
-        $crawl = $this->fetcher->fetchHtml($article->normalized_url);
+        $crawl = $this->fetcher->fetchHtml($article->url ?: $article->normalized_url);
 
         if ($crawl->blocked) {
             $audit->update([

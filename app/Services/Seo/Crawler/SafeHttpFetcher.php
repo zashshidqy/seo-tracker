@@ -28,7 +28,7 @@ class SafeHttpFetcher
     public function fetchHtml(string $url, bool $respectRobots = true): CrawlResult
     {
         $settings = $this->settingsService->all();
-        $maxRedirects = (int) $settings['crawl_max_redirects'];
+        $maxRedirects = max(0, (int) ($settings['crawl_max_redirects'] ?? config('seo.crawler.max_redirects', 5)));
         $timeout = (int) $settings['crawl_timeout'];
         $maxBytes = (int) $settings['crawl_max_bytes'];
         $connectTimeout = (int) config('seo.crawler.connect_timeout', 5);
@@ -36,6 +36,8 @@ class SafeHttpFetcher
 
         $currentUrl = $url;
         $redirectChain = [];
+        /** @var array<string, true> $visitedUrls */
+        $visitedUrls = [];
 
         for ($hop = 0; $hop <= $maxRedirects; $hop++) {
             try {
@@ -49,13 +51,28 @@ class SafeHttpFetcher
                 );
             }
 
+            $wireUrl = $destination->fetchUrl();
+
+            if (isset($visitedUrls[$wireUrl])) {
+                $loopChain = [...$redirectChain, $wireUrl];
+
+                return CrawlResult::failed(
+                    errorCode: 'REDIRECT_LOOP_DETECTED',
+                    errorMessage: 'Terdeteksi redirect loop: '.$this->formatSafeChain($loopChain),
+                    finalUrl: $wireUrl,
+                    redirectChain: $redirectChain,
+                );
+            }
+
+            $visitedUrls[$wireUrl] = true;
+
             if ($respectRobots && config('seo.crawler.respect_robots', true)) {
                 $robotsAllowed = $this->checkRobotsAllowed($destination, $userAgent, $timeout, $connectTimeout);
                 if (! $robotsAllowed) {
                     return CrawlResult::blocked(
                         errorCode: 'ROBOTS_BLOCKED',
                         errorMessage: 'Halaman diblokir oleh aturan robots.txt situs target.',
-                        finalUrl: $destination->normalizedUrl,
+                        finalUrl: $wireUrl,
                     );
                 }
             }
@@ -69,12 +86,12 @@ class SafeHttpFetcher
                     ->connectTimeout($connectTimeout)
                     ->withoutRedirecting()
                     ->withOptions($this->buildTransportOptions($destination))
-                    ->get($destination->normalizedUrl);
+                    ->get($wireUrl);
             } catch (ConnectionException) {
                 return CrawlResult::failed(
                     errorCode: 'CRAWL_TIMEOUT',
                     errorMessage: 'Permintaan HTTP melebihi batas waktu atau koneksi gagal.',
-                    finalUrl: $destination->normalizedUrl,
+                    finalUrl: $wireUrl,
                     redirectChain: $redirectChain,
                 );
             }
@@ -89,23 +106,54 @@ class SafeHttpFetcher
                         errorCode: 'INVALID_REDIRECT',
                         errorMessage: 'Respons redirect tidak menyertakan header Location.',
                         httpStatus: $status,
-                        finalUrl: $destination->normalizedUrl,
+                        finalUrl: $wireUrl,
                         redirectChain: $redirectChain,
                     );
                 }
 
-                if ($hop === $maxRedirects) {
+                $nextUrl = $this->resolveRedirectUrl($destination, $location);
+                $redirectChain[] = $wireUrl;
+
+                // Validate next hop immediately so loops and unsafe redirects are caught before incrementing past limit.
+                try {
+                    $nextDestination = $this->destinationValidator->validate($nextUrl);
+                } catch (CrawlerSecurityException $exception) {
+                    return CrawlResult::failed(
+                        errorCode: $exception->errorCode,
+                        errorMessage: $exception->getMessage(),
+                        httpStatus: $status,
+                        finalUrl: $nextUrl,
+                        redirectChain: $redirectChain,
+                    );
+                }
+
+                $nextWireUrl = $nextDestination->fetchUrl();
+
+                if (isset($visitedUrls[$nextWireUrl])) {
+                    $loopChain = [...$redirectChain, $nextWireUrl];
+
+                    return CrawlResult::failed(
+                        errorCode: 'REDIRECT_LOOP_DETECTED',
+                        errorMessage: 'Terdeteksi redirect loop: '.$this->formatSafeChain($loopChain),
+                        httpStatus: $status,
+                        finalUrl: $nextWireUrl,
+                        redirectChain: $redirectChain,
+                    );
+                }
+
+                if ($hop >= $maxRedirects) {
+                    $fullChain = [...$redirectChain, $nextWireUrl];
+
                     return CrawlResult::failed(
                         errorCode: 'MAX_REDIRECTS_EXCEEDED',
-                        errorMessage: "Jumlah redirect melebihi batas maksimal ({$maxRedirects}).",
+                        errorMessage: "Jumlah redirect melebihi batas maksimal ({$maxRedirects}). Rantai: ".$this->formatSafeChain($fullChain),
                         httpStatus: $status,
-                        finalUrl: $destination->normalizedUrl,
+                        finalUrl: $wireUrl,
                         redirectChain: $redirectChain,
                     );
                 }
 
-                $redirectChain[] = $destination->normalizedUrl;
-                $currentUrl = $this->resolveRedirectUrl($destination, $location);
+                $currentUrl = $nextWireUrl;
 
                 continue;
             }
@@ -116,7 +164,7 @@ class SafeHttpFetcher
                     errorCode: 'RESPONSE_TOO_LARGE',
                     errorMessage: 'Ukuran halaman melebihi batas maksimal yang diizinkan.',
                     httpStatus: $status,
-                    finalUrl: $destination->normalizedUrl,
+                    finalUrl: $wireUrl,
                     contentType: $response->header('Content-Type') ?: null,
                     redirectChain: $redirectChain,
                 );
@@ -130,7 +178,7 @@ class SafeHttpFetcher
                     errorCode: 'UNSUPPORTED_CONTENT_TYPE',
                     errorMessage: "Tipe konten tidak didukung untuk audit HTML: {$mimeType}.",
                     httpStatus: $status,
-                    finalUrl: $destination->normalizedUrl,
+                    finalUrl: $wireUrl,
                     contentType: $rawContentType ?: null,
                     redirectChain: $redirectChain,
                 );
@@ -143,7 +191,7 @@ class SafeHttpFetcher
                     errorCode: 'RESPONSE_TOO_LARGE',
                     errorMessage: 'Ukuran body halaman melebihi batas maksimal yang diizinkan.',
                     httpStatus: $status,
-                    finalUrl: $destination->normalizedUrl,
+                    finalUrl: $wireUrl,
                     contentType: $rawContentType ?: null,
                     redirectChain: $redirectChain,
                 );
@@ -155,7 +203,7 @@ class SafeHttpFetcher
                 successful: true,
                 blocked: false,
                 httpStatus: $status,
-                finalUrl: $destination->normalizedUrl,
+                finalUrl: $wireUrl,
                 contentType: $rawContentType ?: null,
                 body: $body,
                 redirectChain: $redirectChain,
@@ -227,7 +275,7 @@ class SafeHttpFetcher
             return true;
         }
 
-        $parts = parse_url($destination->normalizedUrl);
+        $parts = parse_url($destination->fetchUrl());
         $path = (string) ($parts['path'] ?? '/');
         $query = isset($parts['query']) && $parts['query'] !== '' ? '?'.$parts['query'] : '';
 
@@ -255,10 +303,34 @@ class SafeHttpFetcher
             return $origin.$location;
         }
 
-        $currentPath = (string) (parse_url($current->normalizedUrl, PHP_URL_PATH) ?? '/');
-        $baseDir = rtrim(dirname($currentPath), '/');
+        $currentPath = (string) (parse_url($current->fetchUrl(), PHP_URL_PATH) ?? '/');
+        $baseDir = str_ends_with($currentPath, '/')
+            ? rtrim($currentPath, '/')
+            : rtrim(dirname($currentPath), '/');
 
         return $origin.($baseDir !== '' ? $baseDir : '').'/'.$location;
+    }
+
+    /**
+     * Format a safe, query-stripped summary of a redirect chain for error reporting.
+     *
+     * @param  list<string>  $chain
+     */
+    private function formatSafeChain(array $chain): string
+    {
+        $sanitized = array_map(static function (string $url): string {
+            $parts = parse_url($url);
+            if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+                return '[invalid-url]';
+            }
+
+            $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+            $path = $parts['path'] ?? '/';
+
+            return "{$parts['scheme']}://{$parts['host']}{$port}{$path}";
+        }, array_slice($chain, 0, 8));
+
+        return implode(' -> ', $sanitized);
     }
 
     /**

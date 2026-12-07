@@ -31,7 +31,7 @@
 | **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard** | **MERGED TO MAIN** | `GscDimensionPreset`, `GscSearchAnalyticsClient`, `GscSyncService`, `SyncGscPerformanceJob`, `GscPerformanceQueryService`, `GscPerformanceController`, Chart.js daily trend (`ffb032e`) + hotfix OAuth state/origin/session (`92ef281`) |
 | **PHASE 10 — Reporting, Scheduler & Operations Monitor** | **MERGED TO MAIN** | `SpreadsheetCellSanitizer`, `ReportDataService`, `PdfReportExporter` (`isRemoteEnabled=false`), `ExcelReportExporter`, `ReportController`, `app:dispatch-gsc-sync`, `OperationsMonitorController`, `DEC-010` (`49c0b66`) |
 | **PHASE 11 — Security Hardening & Deployment Readiness** | **MERGED TO MAIN** | `AddSecurityHeaders` middleware, `sensitive-mutations` & `report-exports` rate limiters, `429` view, `tabindex="-1"`, `app:readiness-check` CLI (`151dfb4`) |
-| **Post-Phase Audit & Stabilization** | **COMPLETED (`fix/post-phase-stabilization`)** | Perbaikan 4 bug pasca-fase: (1) missing `scope` Reports, (2) queue `retry_after`/`after_commit`/failure hooks/deduplikasi/status polling, (3) sidebar active state overlap (`SEO Checker` vs `Audit History`), (4) Bootstrap 5 pagination, GSC filters/chart/responsive UI — lihat `POST_PHASE_AUDIT_REPORT.md` |
+| **Post-Phase Audit & Stabilization** | **COMPLETED (`fix/post-phase-stabilization`)** | Perbaikan 5 bug pasca-fase: (1) missing `scope` Reports, (2) queue `retry_after`/`after_commit`/failure hooks/deduplikasi/status polling, (3) sidebar active state overlap, (4) Bootstrap 5 pagination & GSC filters/chart/UI, (5) crawler trailing-slash redirect loop & `REDIRECT_LOOP_DETECTED` |
 
 ---
 
@@ -61,7 +61,7 @@
 
 | Pemeriksaan | Perintah | Hasil |
 |---|---|---|
-| Full Regression Test Suite | `php artisan test` | **PASS** — **110 passed (885 assertions)** dalam `6.64s` |
+| Full Regression Test Suite | `php artisan test` | **PASS** — **112 passed (905 assertions)** dalam `6.82s` |
 | Code Style Check | `php vendor/bin/pint --test` | **PASS** — `{"tool":"pint","result":"passed"}` |
 | Frontend Production Build | `npm run build` | **PASS** — Vite 7.3.8 (`1.24s`) |
 | Git Diff Check | `git diff --check` | **PASS** — 0 error |
