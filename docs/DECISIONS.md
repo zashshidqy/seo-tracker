@@ -45,3 +45,9 @@ Terakhir diperbarui: 7 Desember 2026 (PHASE 1)
 - **Konteks:** `18_DEVELOPMENT_SETUP.md` dan `Prompt-Master.md` memperbolehkan `google/apiclient` atau integrasi resmi lain yang kompatibel dengan PHP 8.3+ dan Laravel 13.
 - **Keputusan:** Menggunakan Laravel HTTP Client (Guzzle 8.6) secara langsung terhadap endpoint resmi Google OAuth 2.0 (`accounts.google.com/o/oauth2/v2/auth`, `oauth2.googleapis.com/token`, `oauth2.googleapis.com/revoke`) dan Search Console REST API v3 (`googleapis.com/webmasters/v3/sites` & `searchAnalytics/query`).
 - **Dampak:** Bebas dari risiko konflik dependency vendor raksasa (`google/apiclient-services` ~60MB), 100% dapat diuji dengan `Http::fake()` tanpa kredensial produksi, dan kontrol penuh atas redaksi token, refresh token, serta parameter `type` resmi.
+
+### DEC-010 — Export PDF (`barryvdh/laravel-dompdf`) & Excel (`phpoffice/phpspreadsheet`) Formula-Safe
+- **Tanggal:** 2026-12-07
+- **Keputusan:** Menggunakan `barryvdh/laravel-dompdf` (`isRemoteEnabled = false` agar DomPDF tidak melakukan HTTP request keluar/SSRF) untuk ekspor PDF, dan `phpoffice/phpspreadsheet` langsung (alih-alih `maatwebsite/excel`) untuk ekspor `.xlsx` dengan sanitasi OWASP formula injection (`SpreadsheetCellSanitizer`) serta `DataType::TYPE_STRING` eksplisit pada seluruh sel teks.
+- **Alasan:** `phpoffice/phpspreadsheet` bebas ketergantungan versi Laravel 13 dan memberi kontrol penuh atas tipe sel (`TYPE_STRING` vs `TYPE_NUMERIC`) sehingga payload seperti `=CMD(...)`, `+1`, `-1`, `@SUM(...)`, `\t`, atau `\r` dari judul/URL/query eksternal dinetralkan secara deterministik.
+- **Dampak:** Ekspor PDF dan `.xlsx` kompatibel penuh dengan Laravel 13, aman dari formula injection dan SSRF, serta mudah diuji secara otomatis di PHPUnit.
