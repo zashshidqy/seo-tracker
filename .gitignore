@@ -1,0 +1,46 @@
+# Dependencies
+/vendor
+/node_modules
+
+# Environment & Secrets
+.env
+.env.local
+.env.testing
+.env.backup
+.env.production
+.env.*.local
+/auth.json
+/storage/*.key
+*.pem
+*.key
+*.p12
+*credentials*.json
+service-account*.json
+
+# Database Dumps & Backups
+*.sql
+*.dump
+*.bak
+
+# Logs, Cache & Build Artifacts
+*.log
+/public/build
+/public/hot
+/public/storage
+/storage/pail
+.phpunit.result.cache
+/.phpunit.cache
+
+# Local Tools & IDE
+.phpactor.json
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+Homestead.json
+Homestead.yaml
+
+# OS Files
+.DS_Store
+Thumbs.db
