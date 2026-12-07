@@ -62,13 +62,16 @@
                 </a>
             </li>
             <li>
-                <span class="nb-nav-link is-upcoming" aria-disabled="true" title="Tersedia pada PHASE 9">
+                <a
+                    href="{{ route('performance.index') }}"
+                    class="nb-nav-link {{ request()->routeIs('performance.*') || request()->routeIs('google.sync-runs.*') ? 'is-active' : '' }}"
+                    @if(request()->routeIs('performance.*') || request()->routeIs('google.sync-runs.*')) aria-current="page" @endif
+                >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
                         <span>GSC Performance</span>
                     </span>
-                    <span class="nb-nav-tag">Phase 9</span>
-                </span>
+                </a>
             </li>
             <li>
                 <a
@@ -113,8 +116,8 @@
                 <li>
                     <a
                         href="{{ route('google.connection.show') }}"
-                        class="nb-nav-link {{ request()->routeIs('google.*') ? 'is-active' : '' }}"
-                        @if(request()->routeIs('google.*')) aria-current="page" @endif
+                        class="nb-nav-link {{ request()->routeIs('google.connection.*') || request()->routeIs('google.oauth.*') || request()->routeIs('google.properties.*') ? 'is-active' : '' }}"
+                        @if(request()->routeIs('google.connection.*') || request()->routeIs('google.oauth.*') || request()->routeIs('google.properties.*')) aria-current="page" @endif
                     >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-google" aria-hidden="true"></i>

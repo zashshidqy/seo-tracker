@@ -5,6 +5,7 @@ use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
+use App\Http\Controllers\GscPerformanceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SettingController;
@@ -52,6 +53,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/seo-issues', [SeoIssueController::class, 'index'])->name('seo-issues.index');
     Route::get('/seo-issues/{issue}', [SeoIssueController::class, 'show'])->name('seo-issues.show');
     Route::patch('/seo-issues/{issue}', [SeoIssueController::class, 'update'])->name('seo-issues.update');
+
+    // GSC Performance & Sync
+    Route::get('/performance', [GscPerformanceController::class, 'index'])->name('performance.index');
+    Route::post('/google/sync', [GscPerformanceController::class, 'sync'])->name('google.sync');
+    Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
 
     // Admin-only Settings, Google OAuth Connection & User Management
     Route::middleware('role:admin')->group(function () {

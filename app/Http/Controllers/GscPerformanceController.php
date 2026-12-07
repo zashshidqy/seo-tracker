@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\GscDataState;
+use App\Enums\GscDimensionPreset;
+use App\Enums\GscReportType;
+use App\Http\Requests\Google\TriggerGscSyncRequest;
+use App\Models\GscSyncRun;
+use App\Services\Google\OAuth\GscConnectionService;
+use App\Services\Google\SearchConsole\GscPerformanceQueryService;
+use App\Services\Google\SearchConsole\GscSyncService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+class GscPerformanceController extends Controller
+{
+    public function __construct(
+        private readonly GscConnectionService $connectionService,
+        private readonly GscPerformanceQueryService $queryService,
+        private readonly GscSyncService $syncService,
+    ) {}
+
+    public function index(Request $request): View
+    {
+        Gate::authorize('view-performance');
+
+        $presetValue = (string) $request->query('preset', GscDimensionPreset::PagePerformance->value);
+        $preset = GscDimensionPreset::tryFrom($presetValue) ?? GscDimensionPreset::PagePerformance;
+
+        $reportTypeValue = (string) $request->query('report_type', GscReportType::Web->value);
+        $reportType = GscReportType::tryFrom($reportTypeValue) ?? GscReportType::Web;
+
+        $startDate = trim((string) $request->query('start_date', ''));
+        $endDate = trim((string) $request->query('end_date', ''));
+        $search = trim((string) $request->query('q', ''));
+
+        $connection = $this->connectionService->activeConnection();
+        $report = $this->queryService->getReport(
+            connection: $connection,
+            preset: $preset,
+            reportType: $reportType,
+            startDate: $startDate !== '' ? $startDate : null,
+            endDate: $endDate !== '' ? $endDate : null,
+            search: $search,
+        );
+
+        return view('performance.index', [
+            'report' => $report,
+            'preset' => $preset,
+            'reportType' => $reportType,
+            'presets' => GscDimensionPreset::cases(),
+            'reportTypes' => GscReportType::cases(),
+            'dataStates' => GscDataState::cases(),
+            'defaultStartDate' => now('America/Los_Angeles')->subDays(28)->toDateString(),
+            'defaultEndDate' => now('America/Los_Angeles')->subDays(2)->toDateString(),
+            'filters' => [
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+                'q' => $search,
+            ],
+        ]);
+    }
+
+    public function sync(TriggerGscSyncRequest $request): RedirectResponse
+    {
+        $connection = $this->connectionService->activeConnection();
+
+        if ($connection === null || blank($connection->property_url)) {
+            return redirect()
+                ->route('performance.index')
+                ->with('error', 'Hubungkan Google Search Console dan pilih properti aktif terlebih dahulu sebelum sinkronisasi.');
+        }
+
+        $validated = $request->validated();
+        $reportType = GscReportType::from((string) $validated['report_type']);
+        $preset = GscDimensionPreset::from((string) $validated['dimension_preset']);
+        $dataState = GscDataState::tryFrom((string) ($validated['data_state'] ?? 'final')) ?? GscDataState::Final;
+        $runSync = ($validated['run_mode'] ?? 'queue') === 'sync';
+
+        $syncRun = $this->syncService->requestSync(
+            connection: $connection,
+            reportType: $reportType,
+            preset: $preset,
+            startDate: (string) $validated['start_date'],
+            endDate: (string) $validated['end_date'],
+            dataState: $dataState,
+            actor: $request->user(),
+            runSync: $runSync,
+            ipAddress: $request->ip(),
+        );
+
+        if ($runSync) {
+            $statusKey = $syncRun->status->value === 'failed' ? 'error' : 'status';
+            $message = $syncRun->status->value === 'failed'
+                ? "Sinkronisasi GSC gagal: {$syncRun->error_message}"
+                : "Sinkronisasi GSC selesai ({$preset->label()}): {$syncRun->rows_received} baris diterima.";
+
+            return redirect()
+                ->route('performance.index', [
+                    'preset' => $preset->value,
+                    'report_type' => $reportType->value,
+                ])
+                ->with($statusKey, $message);
+        }
+
+        return redirect()
+            ->route('google.sync-runs.index')
+            ->with('status', "Sinkronisasi GSC #{$syncRun->id} berhasil masuk antrean (queued).");
+    }
+
+    public function syncRuns(): View
+    {
+        Gate::authorize('view-performance');
+
+        $runs = GscSyncRun::query()
+            ->with('connection:id,property_url')
+            ->latest('id')
+            ->paginate(20);
+
+        return view('performance.sync-runs', [
+            'runs' => $runs,
+        ]);
+    }
+}
