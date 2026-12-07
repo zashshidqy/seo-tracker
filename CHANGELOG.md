@@ -68,6 +68,12 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 - Test suite awal PHPUnit 12 (24 tests, 82 assertions) mencakup unit test `UserRole`, feature test autentikasi, akun nonaktif, rate limiting login, role middleware, konfigurasi, command `app:create-user`, serta proteksi `DatabaseSeeder`.
 - Dokumentasi repository dan standar Git: `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `PROJECT_DISCOVERY_REPORT.md`, `GIT_SETUP_REPORT.md`, `docs/OPEN_ITEMS.md`, dan `docs/DECISIONS.md`.
 
+### Fixed
+- **PHASE 9 Hotfix — Google OAuth State & Session (`fix/gsc-oauth-state`):**
+  - Memvalidasi kesesuaian origin (`scheme://host[:port]`) antara request inisiasi OAuth dan `GOOGLE_REDIRECT_URI` pada `GoogleOAuthService` & `GoogleConnectionController` (beserta peringatan + tautan kanonik pada `google/connection.blade.php`) untuk mencegah kegagalan validasi `state` akibat perbedaan host cookie sesi (mis. `seo-monitoring.test` / `localhost:8000` vs `127.0.0.1:8000`).
+  - Memastikan penyimpanan sesi OAuth eksplisit (`$request->session()->save()`), header `Cache-Control: no-store, no-cache, must-revalidate`, pengikatan `state` ke `user_id` admin yang menginisiasi, serta `trim()` defensif pada `client_id`, `client_secret`, dan `redirect_uri`.
+  - Menambahkan 2 regression tests pada `GoogleOAuthConnectionTest` (origin mismatch guard, database session round-trip, expired/wrong-user state rejection, dan whitespace trimming).
+
 ### Changed
 - Mengganti konfigurasi aset bawaan starter (Tailwind) dengan Bootstrap 5.3 + Custom Neobrutalism CSS sesuai spesifikasi `docs/11_UI_UX_GUIDELINE.md`.
 - Memperkuat `.gitignore` root untuk mengecualikan `.env.*`, key/certificate (`*.pem`, `*.key`, `*.p12`), credential JSON, dan dump/backup database (`*.sql`, `*.dump`, `*.bak`).

@@ -204,4 +204,109 @@ class GoogleOAuthConnectionTest extends TestCase
         $this->assertFalse($connection->isConnected());
         $this->assertSame([], $connection->encrypted_token);
     }
+
+    public function test_connect_blocks_origin_mismatch_between_request_host_and_redirect_uri(): void
+    {
+        $this->configureOAuthEnv();
+        $admin = User::factory()->admin()->create();
+
+        // Accessing connection page via Laragon virtual host while redirect URI targets 127.0.0.1:8000
+        $showResponse = $this->actingAs($admin)->get('http://seo-monitoring.test/google/connection');
+        $showResponse->assertOk();
+        $showResponse->assertSee('Host Aplikasi Tidak Sama dengan GOOGLE_REDIRECT_URI');
+        $showResponse->assertSee('http://127.0.0.1:8000/google/connection');
+
+        // Direct initiation from mismatched host (seo-monitoring.test or localhost:8000) is blocked cleanly
+        foreach (['http://seo-monitoring.test/google/connect', 'http://localhost:8000/google/connect'] as $mismatchedUrl) {
+            $response = $this->actingAs($admin)->get($mismatchedUrl);
+            $response->assertRedirect();
+            $this->assertStringNotContainsString(
+                GoogleOAuthService::AUTH_ENDPOINT,
+                (string) $response->headers->get('Location')
+            );
+            $response->assertSessionHas('error');
+            $this->assertNull(session('google_oauth_state'));
+        }
+    }
+
+    public function test_oauth_state_round_trip_persists_in_database_session_and_rejects_expired_or_wrong_user_state(): void
+    {
+        config([
+            'session.driver' => 'database',
+            'services.google.client_id' => '  test-google-client-id.apps.googleusercontent.com  ',
+            'services.google.client_secret' => '  test-google-client-secret  ',
+            'services.google.redirect' => '  http://127.0.0.1:8000/google/callback  ',
+            'services.google.scopes' => [GoogleOAuthService::READONLY_SCOPE],
+        ]);
+
+        $admin = User::factory()->admin()->create();
+        $otherAdmin = User::factory()->admin()->create();
+
+        // 1. Expired state is rejected cleanly
+        $this->actingAs($admin)
+            ->withSession([
+                'google_oauth_state' => str_repeat('a', 64),
+                'google_oauth_state_expires_at' => now()->subMinute()->timestamp,
+                'google_oauth_state_user_id' => $admin->id,
+            ])
+            ->get('http://127.0.0.1:8000/google/callback?state='.str_repeat('a', 64).'&code=expired-code')
+            ->assertRedirect(route('google.connection.show'))
+            ->assertSessionHas('error');
+
+        // 2. State bound to a different admin user is rejected cleanly
+        $this->actingAs($otherAdmin)
+            ->withSession([
+                'google_oauth_state' => str_repeat('b', 64),
+                'google_oauth_state_expires_at' => now()->addMinutes(5)->timestamp,
+                'google_oauth_state_user_id' => $admin->id,
+            ])
+            ->get('http://127.0.0.1:8000/google/callback?state='.str_repeat('b', 64).'&code=wrong-user-code')
+            ->assertRedirect(route('google.connection.show'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseCount('gsc_connections', 0);
+
+        // 3. Full round-trip on matching origin persists state in database session and trims config whitespace
+        Http::fake([
+            GoogleOAuthService::TOKEN_ENDPOINT => Http::response([
+                'access_token' => 'db-session-access-token',
+                'refresh_token' => 'db-session-refresh-token',
+                'expires_in' => 3600,
+                'scope' => GoogleOAuthService::READONLY_SCOPE,
+                'token_type' => 'Bearer',
+            ], 200),
+        ]);
+
+        $connectResponse = $this->actingAs($admin)->get('http://127.0.0.1:8000/google/connect');
+        $connectResponse->assertRedirect();
+        $this->assertStringContainsString('no-store', (string) $connectResponse->headers->get('Cache-Control'));
+
+        $location = (string) $connectResponse->headers->get('Location');
+        $this->assertStringContainsString('client_id=test-google-client-id.apps.googleusercontent.com', $location);
+        $this->assertStringContainsString('redirect_uri=http%3A%2F%2F127.0.0.1%3A8000%2Fgoogle%2Fcallback', $location);
+
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $queryParams);
+        $stateFromUrl = (string) ($queryParams['state'] ?? '');
+        $this->assertSame(64, strlen($stateFromUrl));
+        $this->assertDatabaseCount('sessions', 1);
+
+        $callbackResponse = $this->actingAs($admin)->get('http://127.0.0.1:8000/google/callback?'.http_build_query([
+            'state' => $stateFromUrl,
+            'code' => 'valid-db-session-code',
+        ]));
+
+        $callbackResponse->assertRedirect(route('google.connection.show'));
+        $callbackResponse->assertSessionHas('status');
+        $this->assertDatabaseCount('gsc_connections', 1);
+        $this->assertNull(session('google_oauth_state'));
+
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            $data = $request->data();
+
+            return $request->url() === GoogleOAuthService::TOKEN_ENDPOINT
+                && ($data['client_id'] ?? null) === 'test-google-client-id.apps.googleusercontent.com'
+                && ($data['client_secret'] ?? null) === 'test-google-client-secret'
+                && ($data['redirect_uri'] ?? null) === 'http://127.0.0.1:8000/google/callback';
+        });
+    }
 }

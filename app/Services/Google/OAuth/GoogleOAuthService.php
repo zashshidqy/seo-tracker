@@ -19,9 +19,44 @@ class GoogleOAuthService
 
     public function isConfigured(): bool
     {
-        return filled(config('services.google.client_id'))
-            && filled(config('services.google.client_secret'))
-            && filled(config('services.google.redirect'));
+        return $this->clientId() !== ''
+            && $this->clientSecret() !== ''
+            && $this->redirectUri() !== '';
+    }
+
+    public function clientId(): string
+    {
+        return trim((string) config('services.google.client_id', ''));
+    }
+
+    public function clientSecret(): string
+    {
+        return trim((string) config('services.google.client_secret', ''));
+    }
+
+    public function redirectUri(): string
+    {
+        return trim((string) config('services.google.redirect', ''));
+    }
+
+    /**
+     * Normalized scheme://host[:port] extracted from GOOGLE_REDIRECT_URI.
+     */
+    public function redirectOrigin(): ?string
+    {
+        return $this->normalizeOrigin($this->redirectUri());
+    }
+
+    /**
+     * Ensure OAuth initiation runs on the exact same origin (scheme, host, port)
+     * as GOOGLE_REDIRECT_URI so host-only session cookies survive the Google callback.
+     */
+    public function isSameOriginAsRedirect(string $requestOrigin): bool
+    {
+        $expected = $this->redirectOrigin();
+        $actual = $this->normalizeOrigin($requestOrigin);
+
+        return $expected !== null && $actual !== null && hash_equals($expected, $actual);
     }
 
     public function generateState(): string
@@ -35,8 +70,8 @@ class GoogleOAuthService
         $scopeString = implode(' ', $scopes !== [] ? $scopes : [self::READONLY_SCOPE]);
 
         $query = http_build_query([
-            'client_id' => (string) config('services.google.client_id'),
-            'redirect_uri' => (string) config('services.google.redirect'),
+            'client_id' => $this->clientId(),
+            'redirect_uri' => $this->redirectUri(),
             'response_type' => 'code',
             'scope' => $scopeString,
             'access_type' => 'offline',
@@ -62,9 +97,9 @@ class GoogleOAuthService
                 ->timeout(15)
                 ->post(self::TOKEN_ENDPOINT, [
                     'code' => $code,
-                    'client_id' => (string) config('services.google.client_id'),
-                    'client_secret' => (string) config('services.google.client_secret'),
-                    'redirect_uri' => (string) config('services.google.redirect'),
+                    'client_id' => $this->clientId(),
+                    'client_secret' => $this->clientSecret(),
+                    'redirect_uri' => $this->redirectUri(),
                     'grant_type' => 'authorization_code',
                 ]);
         } catch (ConnectionException) {
@@ -142,8 +177,8 @@ class GoogleOAuthService
             $response = Http::asForm()
                 ->timeout(15)
                 ->post(self::TOKEN_ENDPOINT, [
-                    'client_id' => (string) config('services.google.client_id'),
-                    'client_secret' => (string) config('services.google.client_secret'),
+                    'client_id' => $this->clientId(),
+                    'client_secret' => $this->clientSecret(),
                     'refresh_token' => $refreshToken,
                     'grant_type' => 'refresh_token',
                 ]);
@@ -198,5 +233,33 @@ class GoogleOAuthService
         } catch (ConnectionException) {
             return false;
         }
+    }
+
+    private function normalizeOrigin(string $url): ?string
+    {
+        $parts = parse_url(trim($url));
+        if (! is_array($parts)) {
+            return null;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($scheme === '' || $host === '') {
+            return null;
+        }
+
+        $port = isset($parts['port']) ? (int) $parts['port'] : match ($scheme) {
+            'http' => 80,
+            'https' => 443,
+            default => null,
+        };
+
+        if ($port === null) {
+            return null;
+        }
+
+        $isDefaultPort = ($scheme === 'http' && $port === 80) || ($scheme === 'https' && $port === 443);
+
+        return $isDefaultPort ? "{$scheme}://{$host}" : "{$scheme}://{$host}:{$port}";
     }
 }

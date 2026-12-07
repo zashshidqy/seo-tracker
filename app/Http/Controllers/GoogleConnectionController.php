@@ -19,13 +19,15 @@ class GoogleConnectionController extends Controller
 
     private const OAUTH_STATE_EXPIRES_KEY = 'google_oauth_state_expires_at';
 
+    private const OAUTH_STATE_USER_KEY = 'google_oauth_state_user_id';
+
     public function __construct(
         private readonly GoogleOAuthService $oauthService,
         private readonly GscConnectionService $connectionService,
         private readonly GscSitesClient $sitesClient,
     ) {}
 
-    public function show(): View
+    public function show(Request $request): View
     {
         Gate::authorize('connect', GscConnection::class);
 
@@ -41,9 +43,21 @@ class GoogleConnectionController extends Controller
             }
         }
 
+        $oauthConfigured = $this->oauthService->isConfigured();
+        $currentOrigin = $request->getSchemeAndHttpHost();
+        $redirectOrigin = $this->oauthService->redirectOrigin();
+        $originMismatch = $oauthConfigured && ! $this->oauthService->isSameOriginAsRedirect($currentOrigin);
+        $canonicalConnectionUrl = $redirectOrigin !== null
+            ? $redirectOrigin.route('google.connection.show', [], false)
+            : route('google.connection.show');
+
         return view('google.connection', [
-            'oauthConfigured' => $this->oauthService->isConfigured(),
-            'redirectUri' => (string) config('services.google.redirect'),
+            'oauthConfigured' => $oauthConfigured,
+            'redirectUri' => $this->oauthService->redirectUri(),
+            'currentOrigin' => $currentOrigin,
+            'redirectOrigin' => $redirectOrigin,
+            'originMismatch' => $originMismatch,
+            'canonicalConnectionUrl' => $canonicalConnectionUrl,
             'scope' => GoogleOAuthService::READONLY_SCOPE,
             'connection' => $connection,
             'properties' => $properties,
@@ -61,11 +75,28 @@ class GoogleConnectionController extends Controller
                 ->with('error', 'Konfigurasi GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, dan GOOGLE_REDIRECT_URI belum diisi di file .env.');
         }
 
+        $currentOrigin = $request->getSchemeAndHttpHost();
+        if (! $this->oauthService->isSameOriginAsRedirect($currentOrigin)) {
+            $redirectOrigin = $this->oauthService->redirectOrigin() ?? $this->oauthService->redirectUri();
+
+            return redirect()
+                ->route('google.connection.show')
+                ->with(
+                    'error',
+                    "Host aplikasi saat ini ({$currentOrigin}) tidak sama dengan origin GOOGLE_REDIRECT_URI ({$redirectOrigin}). "
+                    ."Cookie sesi tidak akan terbawa saat Google callback. Buka aplikasi melalui {$redirectOrigin}/google/connection lalu ulangi koneksi."
+                );
+        }
+
         $state = $this->oauthService->generateState();
         $request->session()->put(self::OAUTH_STATE_KEY, $state);
         $request->session()->put(self::OAUTH_STATE_EXPIRES_KEY, now()->addMinutes(10)->timestamp);
+        $request->session()->put(self::OAUTH_STATE_USER_KEY, (int) $request->user()->id);
+        $request->session()->save();
 
-        return redirect()->away($this->oauthService->buildAuthorizationUrl($state));
+        return redirect()
+            ->away($this->oauthService->buildAuthorizationUrl($state))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
 
     public function callback(Request $request): RedirectResponse
@@ -74,13 +105,18 @@ class GoogleConnectionController extends Controller
 
         $expectedState = $request->session()->pull(self::OAUTH_STATE_KEY);
         $expiresAt = (int) $request->session()->pull(self::OAUTH_STATE_EXPIRES_KEY, 0);
+        $stateUserId = $request->session()->pull(self::OAUTH_STATE_USER_KEY);
+        $request->session()->save();
+
         $returnedState = $request->query('state');
+        $userMatches = $stateUserId === null || (int) $stateUserId === (int) $request->user()->id;
 
         if (
             ! is_string($expectedState)
             || ! is_string($returnedState)
             || $expectedState === ''
             || $expiresAt < now()->timestamp
+            || ! $userMatches
             || ! hash_equals($expectedState, $returnedState)
         ) {
             return redirect()
