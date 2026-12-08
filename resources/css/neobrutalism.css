@@ -761,6 +761,29 @@ body {
     word-break: break-word;
 }
 
+.nb-progress {
+    height: 16px;
+    border: var(--nb-border-width) solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+    background-color: var(--nb-surface-muted);
+    overflow: hidden;
+}
+
+.nb-progress-bar {
+    height: 100%;
+    background-color: var(--nb-accent-primary);
+    border-right: 1.5px solid var(--nb-border);
+    transition: width 0.25s ease;
+}
+
+.nb-progress-bar-warning {
+    background-color: #FDBA74;
+}
+
+.nb-progress-bar-fail {
+    background-color: #FCA5A5;
+}
+
 @media (max-width: 575.98px) {
     .nb-chart-box {
         height: 240px;
