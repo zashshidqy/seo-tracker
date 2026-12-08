@@ -22,6 +22,9 @@
         <div class="d-flex gap-2 flex-wrap">
             <x-nb.button :href="route('audits.index')" icon="bi-arrow-left">Kembali ke Daftar</x-nb.button>
             @if ($audit->article)
+                <x-nb.button :href="route('ai.assistant.index', ['article_id' => $audit->article->id])" variant="support" icon="bi-stars">
+                    AI SEO Assistant
+                </x-nb.button>
                 @can('audit', $audit->article)
                     <form method="POST" action="{{ route('articles.audits.store', $audit->article) }}">
                         @csrf

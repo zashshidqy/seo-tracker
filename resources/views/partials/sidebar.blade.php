@@ -19,6 +19,9 @@
         'seo_issues' => request()->routeIs('seo-issues.index', 'seo-issues.show'),
         'audit_history' => request()->routeIs('audits.compare'),
         'reports' => request()->routeIs('reports.index'),
+        'ai_assistant' => request()->routeIs('ai.assistant.index', 'ai.assistant.show'),
+        'ai_usage' => request()->routeIs('ai.usage.index'),
+        'ai_admin' => request()->routeIs('ai.usage.admin'),
         'google_connection' => request()->routeIs(
             'google.connection.show',
             'google.connect',
@@ -140,6 +143,30 @@
                     </span>
                 </a>
             </li>
+            <li>
+                <a
+                    href="{{ route('ai.assistant.index') }}"
+                    class="nb-nav-link {{ $navActive['ai_assistant'] ? 'is-active' : '' }}"
+                    @if($navActive['ai_assistant']) aria-current="page" @endif
+                >
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-stars" aria-hidden="true"></i>
+                        <span>AI SEO Assistant</span>
+                    </span>
+                </a>
+            </li>
+            <li>
+                <a
+                    href="{{ route('ai.usage.index') }}"
+                    class="nb-nav-link {{ $navActive['ai_usage'] ? 'is-active' : '' }}"
+                    @if($navActive['ai_usage']) aria-current="page" @endif
+                >
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
+                        <span>AI Usage &amp; Credits</span>
+                    </span>
+                </a>
+            </li>
         </ul>
     </nav>
 
@@ -192,6 +219,18 @@
                         <span class="nb-nav-link-left">
                             <i class="bi bi-activity" aria-hidden="true"></i>
                             <span>Operations</span>
+                        </span>
+                    </a>
+                </li>
+                <li>
+                    <a
+                        href="{{ route('ai.usage.admin') }}"
+                        class="nb-nav-link {{ $navActive['ai_admin'] ? 'is-active' : '' }}"
+                        @if($navActive['ai_admin']) aria-current="page" @endif
+                    >
+                        <span class="nb-nav-link-left">
+                            <i class="bi bi-cpu-fill" aria-hidden="true"></i>
+                            <span>AI Admin &amp; Quotas</span>
                         </span>
                     </a>
                 </li>

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\AiSeoAssistantController;
+use App\Http\Controllers\AiUsageController;
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
@@ -85,8 +87,19 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('throttle:report-exports')
         ->name('reports.export.excel');
 
+    // AI SEO Assistant & Personal AI Usage / Credits
+    Route::get('/ai-seo-assistant', [AiSeoAssistantController::class, 'index'])->name('ai.assistant.index');
+    Route::post('/ai-seo-assistant/analyze', [AiSeoAssistantController::class, 'analyze'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('ai.assistant.analyze');
+    Route::get('/ai-seo-assistant/analyses/{analysis}', [AiSeoAssistantController::class, 'show'])->name('ai.assistant.show');
+    Route::get('/ai-usage', [AiUsageController::class, 'index'])->name('ai.usage.index');
+
     // Admin-only Settings, Google OAuth Connection, Operations & User Management
     Route::middleware('role:admin')->group(function () {
+        Route::get('/ai-usage/admin', [AiUsageController::class, 'admin'])->name('ai.usage.admin');
+        Route::put('/ai-usage/admin/settings', [AiUsageController::class, 'updateSettings'])->name('ai.usage.admin.settings');
+        Route::put('/ai-usage/admin/users/{user}/quota', [AiUsageController::class, 'updateUserQuota'])->name('ai.usage.admin.user-quota');
         Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
         Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])
             ->middleware('throttle:sensitive-mutations')

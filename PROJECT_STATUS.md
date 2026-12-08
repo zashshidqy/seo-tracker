@@ -2,16 +2,16 @@
 
 **Proyek:** SEO TRACKER — Google Search Performance & Article SEO Audit System
 **Repository:** `https://github.com/zashshidqy/seo-tracker.git` (Private, branch utama `main`)
-**Branch Kerja Aktif:** `fix/article-titles` (bugfix terpisah berbasis `fix/post-phase-stabilization` `96bcd59`, menunggu persetujuan push)
-**Stack Aktif:** Laravel 13.45.0 | PHP 8.3.16 | MySQL 8.4.3 | Blade + Bootstrap 5.3 + Custom Neobrutalism CSS + Chart.js | Vite 7.3.8
-**Terakhir Diperbarui:** 7 Desember 2026
+**Branch Kerja Aktif:** `main` (seluruh modul Stabilization, WordPress Article Titles, dan AI SEO Assistant telah digabungkan)
+**Stack Aktif:** Laravel 13.45.0 | PHP 8.3.16 | MySQL 8.4.3 | Blade + Bootstrap 5.3 + Custom Neobrutalism CSS + Chart.js | Google Search Console API + Google Gemini API | Vite 7.3.8
+**Terakhir Diperbarui:** 8 Desember 2026
 
 ---
 
 ## 1. Current Development Phase
 
-- **Fase Saat Ini:** **Post-Phase Audit & Stabilization (`fix/post-phase-stabilization`) — Selesai & Diverifikasi**.
-- **Fase Berikutnya:** Push & merge `fix/post-phase-stabilization` (setelah persetujuan), lalu **PHASE 12 — Final Documentation Sync & Internship Report Evidence** (`docs/final-report`).
+- **Fase Saat Ini:** **Stabilization, WordPress Article Titles & AI SEO Assistant + Credits Dashboard — MERGED TO MAIN**.
+- **Fase Berikutnya:** **PHASE 12 — Final Documentation Sync & Internship Report Evidence** (`docs/final-report`).
 
 ---
 
@@ -31,7 +31,8 @@
 | **PHASE 9 — GSC Search Analytics Sync & Performance Dashboard** | **MERGED TO MAIN** | `GscDimensionPreset`, `GscSearchAnalyticsClient`, `GscSyncService`, `SyncGscPerformanceJob`, `GscPerformanceQueryService`, `GscPerformanceController`, Chart.js daily trend (`ffb032e`) + hotfix OAuth state/origin/session (`92ef281`) |
 | **PHASE 10 — Reporting, Scheduler & Operations Monitor** | **MERGED TO MAIN** | `SpreadsheetCellSanitizer`, `ReportDataService`, `PdfReportExporter` (`isRemoteEnabled=false`), `ExcelReportExporter`, `ReportController`, `app:dispatch-gsc-sync`, `OperationsMonitorController`, `DEC-010` (`49c0b66`) |
 | **PHASE 11 — Security Hardening & Deployment Readiness** | **MERGED TO MAIN** | `AddSecurityHeaders` middleware, `sensitive-mutations` & `report-exports` rate limiters, `429` view, `tabindex="-1"`, `app:readiness-check` CLI (`151dfb4`) |
-| **Post-Phase Audit & Stabilization** | **COMPLETED (`fix/post-phase-stabilization` + `fix/article-titles`)** | Perbaikan 6 bug pasca-fase: (1) missing `scope` Reports, (2) queue processing, (3) sidebar active state, (4) GSC Performance layout/filters, (5) crawler trailing-slash redirect loop, (6) WordPress article title resolution (WP REST → HTML `<title>` → `og:title` → `<h1>`) & backfill CLI/UI |
+| **Post-Phase Audit & Stabilization** | **MERGED TO MAIN** | Perbaikan 6 bug pasca-fase (`fix/post-phase-stabilization` + `fix/article-titles`): missing `scope` Reports, queue processing, sidebar active state, Bootstrap 5 pagination & GSC Performance layout/filters, crawler trailing-slash redirect loop, serta WordPress article title resolution (WP REST → HTML `<title>` → `og:title` → `<h1>`) & backfill CLI/UI |
+| **Feature Module — AI SEO Assistant & Credits Dashboard** | **MERGED TO MAIN** | Migrasi `ai_seo_analyses`, `ai_daily_quotas`, `ai_user_quota_overrides` (MySQL `Batch 3`), `GeminiClient`, `AiInputSanitizer`, `AiConfigurationService` (privacy gate), `AiQuotaService` (atomic `lockForUpdate` reservation), `AiUsageService`, UI Neobrutalism `/ai-seo-assistant`, `/ai-usage`, `/ai-usage/admin` |
 
 ---
 
@@ -57,12 +58,12 @@
 
 ---
 
-## 6. Latest Verification Results (7 Desember 2026 — Post-Phase Audit & Stabilization)
+## 6. Latest Verification Results (8 Desember 2026 — AI SEO Assistant & Credits Dashboard)
 
 | Pemeriksaan | Perintah | Hasil |
 |---|---|---|
-| Full Regression Test Suite | `php artisan test` | **PASS** — **116 passed (943 assertions)** |
+| Full Automated Test Suite | `php artisan test` | **PASS** — **127 passed (1,073 assertions)** dalam `8.13s` |
 | Code Style Check | `php vendor/bin/pint --test` | **PASS** — `{"tool":"pint","result":"passed"}` |
-| Frontend Production Build | `npm run build` | **PASS** — Vite 7.3.8 (`1.24s`) |
+| Frontend Production Build | `npm run build` | **PASS** — Vite 7.3.8 (`1.40s`) |
 | Git Diff Check | `git diff --check` | **PASS** — 0 error |
-| MySQL 8.4.3 Migrations | `php artisan migrate:status` (`seo_tracker`) | **PASS** — 13/13 migrasi `[Ran]` (`Batch 1` + `Batch 2`) |
+| MySQL 8.4.3 Migrations | `php artisan migrate:status` (`seo_tracker`) | **PASS** — 15/15 migrasi `[Ran]` (`Batch 1` + `Batch 2` + `Batch 3`) |

@@ -54,6 +54,97 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Copy-to-clipboard buttons for AI recommendations & meta tags
+    document.querySelectorAll('[data-copy-text]').forEach((button) => {
+        button.addEventListener('click', async () => {
+            const text = button.getAttribute('data-copy-text') || '';
+            if (!text) {
+                return;
+            }
+            const originalHtml = button.innerHTML;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    const helper = document.createElement('textarea');
+                    helper.value = text;
+                    helper.setAttribute('readonly', '');
+                    helper.style.position = 'absolute';
+                    helper.style.left = '-9999px';
+                    document.body.appendChild(helper);
+                    helper.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(helper);
+                }
+                button.textContent = 'Tersalin!';
+                window.setTimeout(() => {
+                    button.innerHTML = originalHtml;
+                }, 1500);
+            } catch {
+                // Keep UI clean if clipboard permission is denied
+            }
+        });
+    });
+
+    // Initialize Admin AI Daily Usage Chart.js canvas
+    document.querySelectorAll('canvas[data-ai-usage-chart]').forEach((canvas) => {
+        const rawPayload = canvas.getAttribute('data-ai-usage-chart');
+        if (!rawPayload) {
+            return;
+        }
+        try {
+            const data = JSON.parse(rawPayload);
+            if (!Array.isArray(data.labels) || data.labels.length === 0) {
+                return;
+            }
+            new Chart(canvas, {
+                type: 'bar',
+                data: {
+                    labels: data.labels,
+                    datasets: [
+                        {
+                            label: 'Analisis Sukses (Kredit)',
+                            data: data.used_credits || [],
+                            backgroundColor: '#FACC15',
+                            borderColor: '#171717',
+                            borderWidth: 2,
+                        },
+                        {
+                            label: 'Cache Hits (0 Kredit)',
+                            data: data.cache_hits || [],
+                            backgroundColor: '#93C5FD',
+                            borderColor: '#171717',
+                            borderWidth: 2,
+                        },
+                        {
+                            label: 'Gagal API',
+                            data: data.failed_requests || [],
+                            backgroundColor: '#FCA5A5',
+                            borderColor: '#171717',
+                            borderWidth: 2,
+                        },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: '#171717', font: { family: 'Plus Jakarta Sans', weight: 'bold' } },
+                        },
+                    },
+                    scales: {
+                        x: { ticks: { color: '#171717' }, grid: { color: '#E5E7EB' } },
+                        y: { beginAtZero: true, ticks: { color: '#171717', precision: 0 } },
+                    },
+                },
+            });
+        } catch {
+            // Ignore malformed chart payload
+        }
+    });
+
     // Bounded frontend status polling for queued/running async jobs (max 30 checks, every 4s)
     document.querySelectorAll('[data-job-poll-url]').forEach((container) => {
         const pollUrl = container.getAttribute('data-job-poll-url');

@@ -217,11 +217,14 @@ class UiShellTest extends TestCase
             route('seo-issues.index') => 'SEO Issues',
             route('seo-issues.show', $issue) => 'SEO Issues',
             route('reports.index') => 'Reports',
+            route('ai.assistant.index') => 'AI SEO Assistant',
+            route('ai.usage.index') => 'AI Usage &amp; Credits',
             route('google.connection.show') => 'Google Connection',
             route('users.index') => 'User Management',
             route('users.create') => 'User Management',
             route('settings.edit') => 'Settings',
             route('operations.index') => 'Operations',
+            route('ai.usage.admin') => 'AI Admin &amp; Quotas',
             route('profile.show') => 'Profil Saya',
         ];
 
