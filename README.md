@@ -155,8 +155,43 @@ npm run dev
 Proses audit SEO, import sitemap besar, dan sinkronisasi GSC berjalan secara asynchronous melalui **Laravel Queue** (`QUEUE_CONNECTION=database` untuk MVP). Jalankan queue worker di terminal terpisah (atau Supervisor di server produksi):
 
 ```powershell
-php artisan queue:work --tries=3 --timeout=120
+php artisan queue:work database --queue=default --tries=3 --timeout=180 --sleep=3
 ```
+
+---
+
+## AI SEO Assistant & AI Credits Dashboard (Google Gemini API)
+
+Modul **AI SEO Assistant** (`/ai-seo-assistant`) dan **AI Usage & Credits** (`/ai-usage`, admin: `/ai-usage/admin`) bersifat **opt-in dan privacy-first**. Seluruh fitur AI nonaktif secara default dan **tidak pernah** mengubah SEO Score internal maupun memodifikasi WordPress secara otomatis.
+
+### 1. Setup Gemini API Key
+1. Buat atau pilih project pada [Google AI Studio](https://aistudio.google.com/), lalu buat API key baru.
+2. Tambahkan variabel berikut pada `.env` server (jangan pernah commit `.env` atau menaruh API key di frontend/log/DB):
+   ```env
+   GEMINI_API_KEY="isi-api-key-server-only"
+   GEMINI_MODEL=gemini-2.5-flash
+   AI_FEATURE_ENABLED=true
+   AI_DATA_SHARING_APPROVED=false
+   AI_MAX_REQUESTS_PER_USER_PER_DAY=5
+   AI_MAX_INPUT_CHARS=8000
+   AI_MAX_OUTPUT_TOKENS=800
+   AI_TIMEOUT_SECONDS=30
+   ```
+3. Gunakan model Flash yang tersedia di project Google AI Studio Anda (model dapat diubah kapan saja melalui `GEMINI_MODEL` atau panel `/ai-usage/admin`).
+
+### 2. Privacy Gate & Free Tier Limitation
+- `AI_DATA_SHARING_APPROVED` bernilai `false` secara default. Sebelum perusahaan menyetujui pengiriman ringkasan artikel ke Google Gemini API, sistem menampilkan status **Consent Required** dan memblokir seluruh request keluar.
+- Pada **Gemini Free Tier**, prompt dan respons dapat ditinjau manusia serta digunakan Google untuk meningkatkan produk/model. Jangan mengirim data sensitif perusahaan tanpa persetujuan resmi atau pertimbangkan beralih ke Paid Tier.
+- Pengiriman query GSC sebagai konteks bersifat **OFF secara default** dan memerlukan centang persetujuan eksplisit pengguna pada setiap analisis.
+
+### 3. Internal AI Credits vs Gemini Provider Limits
+- **Internal AI Credits (SEO TRACKER):** Batas pemakaian internal default **5 analisis sukses tanpa cache per user per hari** (reset pukul `00:00` `Asia/Jakarta`). Cache hit (valid 24 jam) dan request gagal/429 **tidak mengurangi kredit**. Admin dapat mengubah kuota default maupun override per pengguna di `/ai-usage/admin` (tercatat di `activity_logs`).
+- **Gemini Provider Usage:** Google Gemini tidak menggunakan dompet kredit, melainkan rate limit per project (**RPM**, **TPM**, **RPD**). Periksa batas aktual project Anda di [Google AI Studio Rate Limits](https://aistudio.google.com/rate-limit).
+
+### 4. Troubleshooting & Menonaktifkan AI
+- **Consent Required:** Aktifkan `AI_DATA_SHARING_APPROVED=true` di `.env` atau centang persetujuan di `/ai-usage/admin` setelah disetujui perusahaan.
+- **HTTP 429 (Rate Limited):** Batas RPM/TPM/RPD project Gemini tercapai (0 kredit internal terpotong). Tunggu reset atau periksa Google AI Studio.
+- **Menonaktifkan AI:** Ubah `AI_FEATURE_ENABLED=false` di `.env` atau matikan toggle di `/ai-usage/admin`. Modul SEO Checker dan GSC tetap berjalan normal.
 
 ---
 

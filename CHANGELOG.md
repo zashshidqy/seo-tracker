@@ -10,6 +10,13 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- **Feature Module — AI SEO Assistant & AI Credits Dashboard (`feat/ai-seo-assistant`):**
+  - Konfigurasi `config/ai.php` & placeholder `.env.example` (`GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_FEATURE_ENABLED=false`, `AI_DATA_SHARING_APPROVED=false`, `AI_MAX_REQUESTS_PER_USER_PER_DAY=5`, `AI_MAX_INPUT_CHARS=8000`, `AI_MAX_OUTPUT_TOKENS=800`, `AI_TIMEOUT_SECONDS=30`).
+  - 2 migrasi baru pada MySQL 8.4 (`Batch 3`): `ai_seo_analyses`, `ai_daily_quotas`, dan `ai_user_quota_overrides`, beserta Enums (`AiRequestType`, `AiAnalysisStatus`), Models (`AiSeoAnalysis`, `AiDailyQuota`, `AiUserQuotaOverride`), dan `AiSeoAnalysisPolicy`.
+  - Integrasi Google Gemini REST API (`GeminiClient` dengan header `x-goog-api-key`, structured JSON `responseSchema`, `usageMetadata` nullable, bounded retry khusus transient 5xx/timeout, tanpa retry pada 400/401/403/404/429).
+  - Pipeline konten & rekomendasi (`AiInputSanitizer` tanpa HTML mentah, redaksi token/email, batas 8.000 karakter, GSC query opt-in OFF secara default; `GeminiPromptBuilder`; `GeminiResponseParser` dengan panjang karakter SEO Title/Meta Description dihitung deterministik oleh Laravel `mb_strlen()`; `GeminiSeoAssistantService` dengan privacy gate, cache 24 jam 0 kredit, dan isolasi penuh dari SEO Score internal).
+  - Sistem kuota & dashboard (`AiQuotaService` dengan reservasi atomik `DB::transaction` + `lockForUpdate` tahan request paralel & reset harian `Asia/Jakarta`; `AiUsageService`; `AiSeoAssistantController`; `AiUsageController`; view Neobrutalism `/ai-seo-assistant`, `/ai-usage` dengan pemisahan **Internal AI Credits** vs **Gemini Provider Usage** + link Google AI Studio, dan `/ai-usage/admin` untuk governance & custom quota per user; tombol Copy & Chart.js harian; entry point di sidebar & detail audit).
+  - 11 unit & feature regression tests baru (`AiServicesUnitTest`, `AiSeoAssistantAndCreditsTest`, + perluasan `UiShellTest`), meningkatkan total cakupan menjadi **123 tests (1,035 assertions)**.
 - **PHASE 10 — Reporting (PDF & Excel Formula-Safe), Scheduled Sync & Operations Monitor (`feat/reporting`):**
   - Menambahkan dependensi `barryvdh/laravel-dompdf` (^3.1) dan `phpoffice/phpspreadsheet` (^5.12) beserta keputusan arsitektur `DEC-010` di `docs/DECISIONS.md`.
   - `SpreadsheetCellSanitizer` untuk menetralkan payload formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) dan `ExcelReportExporter` dengan `DataType::TYPE_STRING` eksplisit untuk sel teks; `PdfReportExporter` dengan `isRemoteEnabled = false` (SSRF-safe) dan template `reports/pdf.blade.php` bertimestamp serta disclaimer skor internal.
