@@ -50,6 +50,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/articles/import/sitemap', [ArticleController::class, 'importSitemap'])
         ->middleware('throttle:sensitive-mutations')
         ->name('articles.import.sitemap');
+    Route::post('/articles/backfill-titles', [ArticleController::class, 'backfillTitles'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.backfill-titles');
 
     // SEO Audits & Snapshots
     Route::post('/articles/{article}/audits', [AuditController::class, 'store'])

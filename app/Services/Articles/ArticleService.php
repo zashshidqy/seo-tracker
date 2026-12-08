@@ -14,6 +14,7 @@ class ArticleService
         private readonly UrlNormalizer $normalizer,
         private readonly DomainAllowlistService $allowlistService,
         private readonly ActivityLogger $activityLogger,
+        private readonly ArticleTitleResolver $titleResolver,
     ) {}
 
     /**
@@ -32,10 +33,15 @@ class ArticleService
             ]);
         }
 
+        $rawUrl = trim((string) $data['url']);
+        $title = filled($data['title'] ?? null)
+            ? $this->titleResolver->cleanTitle((string) $data['title'])
+            : $this->titleResolver->resolveForUrl($rawUrl)['title'];
+
         $article = Article::query()->create([
             'created_by' => $actor->id,
-            'title' => filled($data['title'] ?? null) ? trim((string) $data['title']) : null,
-            'url' => trim((string) $data['url']),
+            'title' => $title,
+            'url' => $rawUrl,
             'normalized_url' => $normalizedUrl,
             'normalized_url_hash' => $hash,
             'focus_keyword' => filled($data['focus_keyword'] ?? null) ? trim((string) $data['focus_keyword']) : null,
