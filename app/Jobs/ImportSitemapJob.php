@@ -3,9 +3,11 @@
 namespace App\Jobs;
 
 use App\Models\User;
+use App\Services\ActivityLogger;
 use App\Services\Sitemap\SitemapImporter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Throwable;
 
 class ImportSitemapJob implements ShouldQueue
 {
@@ -13,7 +15,11 @@ class ImportSitemapJob implements ShouldQueue
 
     public int $tries = 3;
 
+    public int $maxExceptions = 3;
+
     public int $timeout = 120;
+
+    public bool $failOnTimeout = true;
 
     /** @var list<int> */
     public array $backoff = [10, 30, 60];
@@ -32,5 +38,19 @@ class ImportSitemapJob implements ShouldQueue
         }
 
         $importer->import($this->sitemapUrl, $actor);
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $actor = User::query()->find($this->userId);
+
+        app(ActivityLogger::class)->log(
+            action: 'sitemap.import_job_failed',
+            actor: $actor,
+            metadata: [
+                'sitemap_url' => $this->sitemapUrl,
+                'error' => $exception ? class_basename($exception) : 'UnknownError',
+            ],
+        );
     }
 }

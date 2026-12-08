@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Riwayat Sync GSC — ' . config('app.name', 'SEO TRACKER'))
+@section('breadcrumb', 'SEO TRACKER / Monitoring / GSC Performance / Riwayat Sync')
 @section('page_title', 'Riwayat Sinkronisasi GSC')
 
 @section('content')
@@ -50,9 +51,9 @@
             @foreach ($runs as $run)
                 @php
                     $statusVariant = match ($run->status->value) {
-                        'completed' => 'success',
+                        'completed' => 'pass',
                         'partial' => 'warning',
-                        'failed' => 'danger',
+                        'failed' => 'fail',
                         'running' => 'info',
                         default => 'neutral',
                     };

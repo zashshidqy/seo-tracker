@@ -1,6 +1,37 @@
 @php
     $currentUser = auth()->user();
     $isAdmin = $currentUser?->isAdmin() ?? false;
+
+    $navActive = [
+        'dashboard' => request()->routeIs('dashboard'),
+        'articles' => request()->routeIs(
+            'articles.index',
+            'articles.create',
+            'articles.edit',
+            'articles.store',
+            'articles.update',
+            'articles.destroy',
+            'articles.import.csv',
+            'articles.import.sitemap'
+        ),
+        'seo_checker' => request()->routeIs('audits.index', 'audits.show'),
+        'gsc_performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
+        'seo_issues' => request()->routeIs('seo-issues.index', 'seo-issues.show'),
+        'audit_history' => request()->routeIs('audits.compare'),
+        'reports' => request()->routeIs('reports.index'),
+        'google_connection' => request()->routeIs(
+            'google.connection.show',
+            'google.connect',
+            'google.callback',
+            'google.properties.select',
+            'google.test',
+            'google.disconnect'
+        ),
+        'users' => request()->routeIs('users.index', 'users.create', 'users.edit'),
+        'settings' => request()->routeIs('settings.edit'),
+        'operations' => request()->routeIs('operations.index'),
+        'profile' => request()->routeIs('profile.show'),
+    ];
 @endphp
 
 <aside id="nbSidebar" class="nb-sidebar" aria-label="Navigasi utama">
@@ -28,8 +59,8 @@
             <li>
                 <a
                     href="{{ route('dashboard') }}"
-                    class="nb-nav-link {{ request()->routeIs('dashboard') ? 'is-active' : '' }}"
-                    @if(request()->routeIs('dashboard')) aria-current="page" @endif
+                    class="nb-nav-link {{ $navActive['dashboard'] ? 'is-active' : '' }}"
+                    @if($navActive['dashboard']) aria-current="page" @endif
                 >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
@@ -40,8 +71,8 @@
             <li>
                 <a
                     href="{{ route('articles.index') }}"
-                    class="nb-nav-link {{ request()->routeIs('articles.*') ? 'is-active' : '' }}"
-                    @if(request()->routeIs('articles.*')) aria-current="page" @endif
+                    class="nb-nav-link {{ $navActive['articles'] ? 'is-active' : '' }}"
+                    @if($navActive['articles']) aria-current="page" @endif
                 >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
@@ -52,8 +83,8 @@
             <li>
                 <a
                     href="{{ route('audits.index') }}"
-                    class="nb-nav-link {{ request()->routeIs('audits.*') ? 'is-active' : '' }}"
-                    @if(request()->routeIs('audits.*')) aria-current="page" @endif
+                    class="nb-nav-link {{ $navActive['seo_checker'] ? 'is-active' : '' }}"
+                    @if($navActive['seo_checker']) aria-current="page" @endif
                 >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-search" aria-hidden="true"></i>
@@ -64,8 +95,8 @@
             <li>
                 <a
                     href="{{ route('performance.index') }}"
-                    class="nb-nav-link {{ request()->routeIs('performance.*') || request()->routeIs('google.sync-runs.*') ? 'is-active' : '' }}"
-                    @if(request()->routeIs('performance.*') || request()->routeIs('google.sync-runs.*')) aria-current="page" @endif
+                    class="nb-nav-link {{ $navActive['gsc_performance'] ? 'is-active' : '' }}"
+                    @if($navActive['gsc_performance']) aria-current="page" @endif
                 >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
@@ -76,8 +107,8 @@
             <li>
                 <a
                     href="{{ route('seo-issues.index') }}"
-                    class="nb-nav-link {{ request()->routeIs('seo-issues.*') ? 'is-active' : '' }}"
-                    @if(request()->routeIs('seo-issues.*')) aria-current="page" @endif
+                    class="nb-nav-link {{ $navActive['seo_issues'] ? 'is-active' : '' }}"
+                    @if($navActive['seo_issues']) aria-current="page" @endif
                 >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
@@ -88,8 +119,8 @@
             <li>
                 <a
                     href="{{ route('audits.compare') }}"
-                    class="nb-nav-link {{ request()->routeIs('audits.compare') ? 'is-active' : '' }}"
-                    @if(request()->routeIs('audits.compare')) aria-current="page" @endif
+                    class="nb-nav-link {{ $navActive['audit_history'] ? 'is-active' : '' }}"
+                    @if($navActive['audit_history']) aria-current="page" @endif
                 >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-clock-history" aria-hidden="true"></i>
@@ -100,8 +131,8 @@
             <li>
                 <a
                     href="{{ route('reports.index') }}"
-                    class="nb-nav-link {{ request()->routeIs('reports.*') ? 'is-active' : '' }}"
-                    @if(request()->routeIs('reports.*')) aria-current="page" @endif
+                    class="nb-nav-link {{ $navActive['reports'] ? 'is-active' : '' }}"
+                    @if($navActive['reports']) aria-current="page" @endif
                 >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
@@ -119,8 +150,8 @@
                 <li>
                     <a
                         href="{{ route('google.connection.show') }}"
-                        class="nb-nav-link {{ request()->routeIs('google.connection.*') || request()->routeIs('google.oauth.*') || request()->routeIs('google.properties.*') ? 'is-active' : '' }}"
-                        @if(request()->routeIs('google.connection.*') || request()->routeIs('google.oauth.*') || request()->routeIs('google.properties.*')) aria-current="page" @endif
+                        class="nb-nav-link {{ $navActive['google_connection'] ? 'is-active' : '' }}"
+                        @if($navActive['google_connection']) aria-current="page" @endif
                     >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-google" aria-hidden="true"></i>
@@ -131,8 +162,8 @@
                 <li>
                     <a
                         href="{{ route('users.index') }}"
-                        class="nb-nav-link {{ request()->routeIs('users.*') ? 'is-active' : '' }}"
-                        @if(request()->routeIs('users.*')) aria-current="page" @endif
+                        class="nb-nav-link {{ $navActive['users'] ? 'is-active' : '' }}"
+                        @if($navActive['users']) aria-current="page" @endif
                     >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-people" aria-hidden="true"></i>
@@ -143,8 +174,8 @@
                 <li>
                     <a
                         href="{{ route('settings.edit') }}"
-                        class="nb-nav-link {{ request()->routeIs('settings.*') ? 'is-active' : '' }}"
-                        @if(request()->routeIs('settings.*')) aria-current="page" @endif
+                        class="nb-nav-link {{ $navActive['settings'] ? 'is-active' : '' }}"
+                        @if($navActive['settings']) aria-current="page" @endif
                     >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-sliders" aria-hidden="true"></i>
@@ -155,8 +186,8 @@
                 <li>
                     <a
                         href="{{ route('operations.index') }}"
-                        class="nb-nav-link {{ request()->routeIs('operations.*') ? 'is-active' : '' }}"
-                        @if(request()->routeIs('operations.*')) aria-current="page" @endif
+                        class="nb-nav-link {{ $navActive['operations'] ? 'is-active' : '' }}"
+                        @if($navActive['operations']) aria-current="page" @endif
                     >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-activity" aria-hidden="true"></i>
@@ -168,8 +199,8 @@
             <li>
                 <a
                     href="{{ route('profile.show') }}"
-                    class="nb-nav-link {{ request()->routeIs('profile.*') ? 'is-active' : '' }}"
-                    @if(request()->routeIs('profile.*')) aria-current="page" @endif
+                    class="nb-nav-link {{ $navActive['profile'] ? 'is-active' : '' }}"
+                    @if($navActive['profile']) aria-current="page" @endif
                 >
                     <span class="nb-nav-link-left">
                         <i class="bi bi-person-badge" aria-hidden="true"></i>

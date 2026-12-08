@@ -14,7 +14,13 @@ readonly class ValidatedDestination
         public int $port,
         public string $pinnedIp,
         public array $resolvedIps,
+        public string $requestUrl = '',
     ) {}
+
+    public function fetchUrl(): string
+    {
+        return $this->requestUrl !== '' ? $this->requestUrl : $this->normalizedUrl;
+    }
 
     public function curlResolveEntry(): string
     {

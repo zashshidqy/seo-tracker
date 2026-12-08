@@ -163,7 +163,9 @@ class ArticleController extends Controller
         }
 
         if ($request->validated('run_mode') === 'queue') {
-            ImportSitemapJob::dispatch($sitemapUrl, $request->user()->id);
+            ImportSitemapJob::dispatch($sitemapUrl, $request->user()->id)
+                ->onQueue((string) config('queue.connections.database.queue', 'default'))
+                ->afterCommit();
 
             return redirect()
                 ->route('articles.index')

@@ -31,6 +31,18 @@ class SeoAuditService
 
     public function requestAudit(Article $article, ?User $actor = null, bool $runSync = false, ?string $ipAddress = null): Audit
     {
+        if (! $runSync) {
+            $existingPending = Audit::query()
+                ->where('article_id', $article->id)
+                ->whereIn('status', [AuditStatus::Queued->value, AuditStatus::Running->value])
+                ->latest('id')
+                ->first();
+
+            if ($existingPending !== null) {
+                return $existingPending;
+            }
+        }
+
         $audit = Audit::query()->create([
             'article_id' => $article->id,
             'user_id' => $actor?->id,
@@ -52,7 +64,9 @@ class SeoAuditService
             return $this->execute($audit);
         }
 
-        RunSeoAuditJob::dispatch($audit->id);
+        RunSeoAuditJob::dispatch($audit->id)
+            ->onQueue((string) config('queue.connections.database.queue', 'default'))
+            ->afterCommit();
 
         return $audit;
     }
@@ -75,7 +89,7 @@ class SeoAuditService
             'error_message' => null,
         ]);
 
-        $crawl = $this->fetcher->fetchHtml($article->normalized_url);
+        $crawl = $this->fetcher->fetchHtml($article->url ?: $article->normalized_url);
 
         if ($crawl->blocked) {
             $audit->update([

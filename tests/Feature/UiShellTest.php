@@ -196,4 +196,58 @@ class UiShellTest extends TestCase
         $response->assertNotFound();
         $response->assertSee('404 — Halaman Tidak Ditemukan');
     }
+
+    public function test_sidebar_activates_exactly_one_menu_item_per_route_including_audit_history(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $article = Article::factory()->create();
+        $audit = Audit::factory()->create(['article_id' => $article->id]);
+        $issue = SeoIssue::factory()->create(['audit_id' => $audit->id]);
+
+        $routeExpectations = [
+            route('dashboard') => 'Dashboard',
+            route('articles.index') => 'Articles',
+            route('articles.create') => 'Articles',
+            route('articles.edit', $article) => 'Articles',
+            route('audits.index') => 'SEO Checker',
+            route('audits.show', $audit) => 'SEO Checker',
+            route('audits.compare') => 'Audit History',
+            route('performance.index') => 'GSC Performance',
+            route('google.sync-runs.index') => 'GSC Performance',
+            route('seo-issues.index') => 'SEO Issues',
+            route('seo-issues.show', $issue) => 'SEO Issues',
+            route('reports.index') => 'Reports',
+            route('google.connection.show') => 'Google Connection',
+            route('users.index') => 'User Management',
+            route('users.create') => 'User Management',
+            route('settings.edit') => 'Settings',
+            route('operations.index') => 'Operations',
+            route('profile.show') => 'Profil Saya',
+        ];
+
+        foreach ($routeExpectations as $url => $expectedLabel) {
+            $response = $this->actingAs($admin)->get($url);
+            $response->assertOk();
+
+            $html = (string) $response->getContent();
+
+            $this->assertSame(
+                1,
+                substr_count($html, 'aria-current="page"'),
+                "Expected exactly 1 active sidebar item on {$url} ({$expectedLabel})."
+            );
+
+            $this->assertSame(
+                1,
+                substr_count($html, 'class="nb-nav-link is-active"'),
+                "Expected exactly 1 .nb-nav-link.is-active on {$url} ({$expectedLabel})."
+            );
+
+            $this->assertMatchesRegularExpression(
+                '/class="nb-nav-link is-active"[\s\S]*?<span>'.preg_quote($expectedLabel, '/').'<\/span>/m',
+                $html,
+                "Expected active sidebar link to match {$expectedLabel} on {$url}."
+            );
+        }
+    }
 }

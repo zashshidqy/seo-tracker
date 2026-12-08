@@ -508,4 +508,111 @@ class GscSyncAndPerformanceTest extends TestCase
         $response->assertSee('2026-03-21');
         $response->assertSee('5.00%');
     }
+
+    public function test_performance_page_filters_device_country_dates_pagination_bootstrap5_and_pending_banner(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $connection = GscConnection::factory()->create([
+            'user_id' => $admin->id,
+            'property_url' => 'sc-domain:demo.example.test',
+        ]);
+
+        // 1. Sync 25 pages to verify Bootstrap 5 pagination (>20 per page) + Top-10 bar chart fallback
+        $pageRows = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $pageRows[] = [
+                'keys' => ["https://demo.example.test/artikel-{$i}"],
+                'clicks' => 30 - $i,
+                'impressions' => 300,
+                'ctr' => (30 - $i) / 300,
+                'position' => 3.0 + ($i * 0.1),
+            ];
+        }
+
+        Http::fake([
+            'https://www.googleapis.com/webmasters/v3/sites/*/searchAnalytics/query' => Http::sequence()
+                ->push(['rows' => $pageRows], 200)
+                ->push([
+                    'rows' => [
+                        ['keys' => ['https://demo.example.test/home', 'MOBILE'], 'clicks' => 40, 'impressions' => 400, 'ctr' => 0.10, 'position' => 2.5],
+                        ['keys' => ['https://demo.example.test/home', 'DESKTOP'], 'clicks' => 10, 'impressions' => 100, 'ctr' => 0.10, 'position' => 4.0],
+                    ],
+                ], 200)
+                ->push([
+                    'rows' => [
+                        ['keys' => ['idn'], 'clicks' => 80, 'impressions' => 800, 'ctr' => 0.10, 'position' => 2.1],
+                        ['keys' => ['usa'], 'clicks' => 5, 'impressions' => 100, 'ctr' => 0.05, 'position' => 9.0],
+                    ],
+                ], 200),
+        ]);
+
+        $syncService = app(GscSyncService::class);
+        $syncService->requestSync($connection, GscReportType::Web, GscDimensionPreset::PagePerformance, '2026-03-01', '2026-03-28', runSync: true);
+        $syncService->requestSync($connection, GscReportType::Web, GscDimensionPreset::PageByDevice, '2026-03-01', '2026-03-28', runSync: true);
+        $syncService->requestSync($connection, GscReportType::Web, GscDimensionPreset::CountryPerformance, '2026-03-01', '2026-03-28', runSync: true);
+
+        // Page 1 renders Bootstrap 5 pagination (class="pagination") + Top-10 bar chart + overlapping date filter
+        $page1 = $this->actingAs($admin)->get(route('performance.index', [
+            'preset' => 'page_performance',
+            'start_date' => '2026-03-10',
+            'end_date' => '2026-03-20',
+        ]));
+        $page1->assertOk();
+        $page1->assertSee('class="pagination"', false);
+        $page1->assertSee('Top 10 Clicks &amp; Impressions', false);
+        $page1->assertSee('https://demo.example.test/artikel-1');
+
+        // Page 2 renders remaining 5 rows
+        $page2 = $this->actingAs($admin)->get(route('performance.index', [
+            'preset' => 'page_performance',
+            'page' => 2,
+        ]));
+        $page2->assertOk();
+        $page2->assertSee('https://demo.example.test/artikel-25');
+
+        // Invalid date range (start > end) shows honest warning without crashing
+        $badDates = $this->actingAs($admin)->get(route('performance.index', [
+            'preset' => 'page_performance',
+            'start_date' => '2026-03-28',
+            'end_date' => '2026-03-01',
+        ]));
+        $badDates->assertOk();
+        $badDates->assertSee('Filter Tanggal Tidak Valid');
+
+        // Device filter isolates MOBILE from DESKTOP and recomputes summary strictly for MOBILE
+        $mobileOnly = $this->actingAs($admin)->get(route('performance.index', [
+            'preset' => 'page_by_device',
+            'device' => 'MOBILE',
+        ]));
+        $mobileOnly->assertOk();
+        $mobileOnly->assertSee('MOBILE');
+        $mobileOnly->assertSee('40');
+        $mobileOnly->assertDontSee('>DESKTOP<', false);
+
+        // Country search filter works cleanly
+        $countryFilter = $this->actingAs($admin)->get(route('performance.index', [
+            'preset' => 'country_performance',
+            'q' => 'idn',
+        ]));
+        $countryFilter->assertOk();
+        $countryFilter->assertSee('idn');
+        $countryFilter->assertDontSee('>usa<', false);
+
+        // Queuing a new sync while completed data exists shows non-blocking pending banner without hiding data
+        GscSyncRun::query()->create([
+            'connection_id' => $connection->id,
+            'property_url' => (string) $connection->property_url,
+            'report_type' => GscReportType::Web,
+            'start_date' => '2026-03-01',
+            'end_date' => '2026-03-28',
+            'dimension_schema' => ['page'],
+            'status' => SyncStatus::Queued,
+            'rows_received' => 0,
+        ]);
+
+        $withPending = $this->actingAs($admin)->get(route('performance.index', ['preset' => 'page_performance']));
+        $withPending->assertOk();
+        $withPending->assertSee('Sinkronisasi Baru Dalam Antrean');
+        $withPending->assertSee('https://demo.example.test/artikel-1');
+    }
 }

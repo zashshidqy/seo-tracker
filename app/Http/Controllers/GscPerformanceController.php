@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\GscDataState;
 use App\Enums\GscDimensionPreset;
 use App\Enums\GscReportType;
+use App\Enums\SyncStatus;
 use App\Http\Requests\Google\TriggerGscSyncRequest;
 use App\Models\GscSyncRun;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Google\SearchConsole\GscPerformanceQueryService;
 use App\Services\Google\SearchConsole\GscSyncService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -33,9 +35,21 @@ class GscPerformanceController extends Controller
         $reportTypeValue = (string) $request->query('report_type', GscReportType::Web->value);
         $reportType = GscReportType::tryFrom($reportTypeValue) ?? GscReportType::Web;
 
-        $startDate = trim((string) $request->query('start_date', ''));
-        $endDate = trim((string) $request->query('end_date', ''));
+        $rawStartDate = trim((string) $request->query('start_date', ''));
+        $rawEndDate = trim((string) $request->query('end_date', ''));
+        $startDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawStartDate) === 1 ? $rawStartDate : '';
+        $endDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawEndDate) === 1 ? $rawEndDate : '';
+
+        $dateFilterError = null;
+        if ($startDate !== '' && $endDate !== '' && $startDate > $endDate) {
+            $dateFilterError = 'Tanggal mulai tidak boleh melebihi tanggal akhir. Rentang tanggal diabaikan.';
+            $startDate = '';
+            $endDate = '';
+        }
+
         $search = trim((string) $request->query('q', ''));
+        $rawDevice = strtoupper(trim((string) $request->query('device', '')));
+        $device = in_array($rawDevice, GscPerformanceQueryService::VALID_DEVICES, true) ? $rawDevice : '';
 
         $connection = $this->connectionService->activeConnection();
         $report = $this->queryService->getReport(
@@ -45,6 +59,7 @@ class GscPerformanceController extends Controller
             startDate: $startDate !== '' ? $startDate : null,
             endDate: $endDate !== '' ? $endDate : null,
             search: $search,
+            device: $device !== '' ? $device : null,
         );
 
         return view('performance.index', [
@@ -54,12 +69,15 @@ class GscPerformanceController extends Controller
             'presets' => GscDimensionPreset::cases(),
             'reportTypes' => GscReportType::cases(),
             'dataStates' => GscDataState::cases(),
+            'devices' => GscPerformanceQueryService::VALID_DEVICES,
+            'dateFilterError' => $dateFilterError,
             'defaultStartDate' => now('America/Los_Angeles')->subDays(28)->toDateString(),
             'defaultEndDate' => now('America/Los_Angeles')->subDays(2)->toDateString(),
             'filters' => [
                 'start_date' => $startDate,
                 'end_date' => $endDate,
                 'q' => $search,
+                'device' => $device,
             ],
         ]);
     }
@@ -122,6 +140,23 @@ class GscPerformanceController extends Controller
 
         return view('performance.sync-runs', [
             'runs' => $runs,
+        ]);
+    }
+
+    public function syncRunStatus(GscSyncRun $syncRun): JsonResponse
+    {
+        Gate::authorize('view-performance');
+
+        $isTerminal = ! in_array($syncRun->status, [SyncStatus::Queued, SyncStatus::Running], true);
+
+        return response()->json([
+            'id' => $syncRun->id,
+            'status' => $syncRun->status->value,
+            'label' => $syncRun->status->label(),
+            'rows_received' => (int) $syncRun->rows_received,
+            'is_terminal' => $isTerminal,
+            'error_code' => $syncRun->error_code,
+            'completed_at' => $syncRun->completed_at?->toIso8601String(),
         ]);
     }
 }
