@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\ActivityLog;
+use App\Models\AiSeoAnalysis;
 use App\Models\ApplicationSetting;
 use App\Models\Article;
 use App\Models\Audit;
@@ -10,6 +11,7 @@ use App\Models\GscConnection;
 use App\Models\SeoIssue;
 use App\Models\User;
 use App\Policies\ActivityLogPolicy;
+use App\Policies\AiSeoAnalysisPolicy;
 use App\Policies\ApplicationSettingPolicy;
 use App\Policies\ArticlePolicy;
 use App\Policies\AuditPolicy;
@@ -51,6 +53,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(ApplicationSetting::class, ApplicationSettingPolicy::class);
         Gate::policy(ActivityLog::class, ActivityLogPolicy::class);
+        Gate::policy(AiSeoAnalysis::class, AiSeoAnalysisPolicy::class);
 
         Gate::define('view-performance', static fn (User $user): bool => $user->isActive());
         Gate::define('view-reports', static fn (User $user): bool => $user->isActive());
