@@ -6,6 +6,7 @@ use App\Enums\ArticleSource;
 use App\Models\Article;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Articles\ArticleTitleResolver;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\UrlNormalizer;
 use App\Services\Settings\ApplicationSettingsService;
@@ -44,6 +45,7 @@ class SitemapImporter
         private readonly DomainAllowlistService $allowlistService,
         private readonly ApplicationSettingsService $settingsService,
         private readonly ActivityLogger $activityLogger,
+        private readonly ArticleTitleResolver $titleResolver,
     ) {}
 
     /**
@@ -74,6 +76,7 @@ class SitemapImporter
         $settings = $this->settingsService->all();
         $visitedSitemaps = [];
         $seenHashes = [];
+        $restTitleMap = $this->titleResolver->fetchWordPressRestTitleMap($sitemapUrl);
 
         $this->processSitemap(
             url: $sitemapUrl,
@@ -82,7 +85,8 @@ class SitemapImporter
             settings: $settings,
             visitedSitemaps: $visitedSitemaps,
             seenHashes: $seenHashes,
-            summary: $summary
+            summary: $summary,
+            restTitleMap: $restTitleMap,
         );
 
         $this->activityLogger->log(
@@ -139,7 +143,8 @@ class SitemapImporter
         array $settings,
         array &$visitedSitemaps,
         array &$seenHashes,
-        array &$summary
+        array &$summary,
+        array $restTitleMap = [],
     ): void {
         if ($depth > self::MAX_DEPTH) {
             $summary['failed']++;
@@ -200,7 +205,8 @@ class SitemapImporter
                     settings: $settings,
                     visitedSitemaps: $visitedSitemaps,
                     seenHashes: $seenHashes,
-                    summary: $summary
+                    summary: $summary,
+                    restTitleMap: $restTitleMap,
                 );
             }
 
@@ -236,15 +242,30 @@ class SitemapImporter
 
             $hash = Article::hashNormalizedUrl($normalizedUrl);
 
-            if (isset($seenHashes[$hash]) || Article::withTrashed()->where('normalized_url_hash', $hash)->exists()) {
+            $existingArticle = ! isset($seenHashes[$hash])
+                ? Article::withTrashed()->where('normalized_url_hash', $hash)->first()
+                : null;
+
+            if (isset($seenHashes[$hash]) || $existingArticle !== null) {
+                if (
+                    $existingArticle !== null
+                    && ! $existingArticle->trashed()
+                    && blank(trim((string) ($existingArticle->title ?? '')))
+                    && isset($restTitleMap[$hash])
+                ) {
+                    $existingArticle->update(['title' => $restTitleMap[$hash]]);
+                }
+
                 $summary['skipped_duplicate']++;
 
                 continue;
             }
 
+            $resolvedTitle = $this->titleResolver->resolveForUrl($entry['loc'], $restTitleMap)['title'];
+
             Article::query()->create([
                 'created_by' => $actor->id,
-                'title' => null,
+                'title' => $resolvedTitle,
                 'url' => $entry['loc'],
                 'normalized_url' => $normalizedUrl,
                 'normalized_url_hash' => $hash,

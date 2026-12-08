@@ -83,6 +83,14 @@
                 >
                     Import Sitemap
                 </x-nb.button>
+                @if (($untitledCount ?? 0) > 0)
+                    <form method="POST" action="{{ route('articles.backfill-titles') }}" data-submit-lock>
+                        @csrf
+                        <x-nb.button type="submit" icon="bi-card-heading" data-loading-text="Mengambil Judul...">
+                            Ambil Judul Kosong ({{ $untitledCount }})
+                        </x-nb.button>
+                    </form>
+                @endif
             </div>
         </div>
     @endcan

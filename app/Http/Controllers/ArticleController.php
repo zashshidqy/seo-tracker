@@ -10,6 +10,7 @@ use App\Http\Requests\Articles\UpdateArticleRequest;
 use App\Jobs\ImportSitemapJob;
 use App\Models\Article;
 use App\Services\Articles\ArticleService;
+use App\Services\Articles\ArticleTitleBackfillService;
 use App\Services\Articles\CsvArticleImporter;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Settings\ApplicationSettingsService;
@@ -54,11 +55,17 @@ class ArticleController extends Controller
             ->withQueryString();
 
         $settings = $this->settingsService->all();
+        $untitledCount = Article::query()
+            ->where(function ($query): void {
+                $query->whereNull('title')->orWhereRaw('TRIM(title) = ?', ['']);
+            })
+            ->count();
 
         return view('articles.index', [
             'articles' => $articles,
             'allowedHosts' => $this->allowlistService->getAllowedHosts(),
             'configuredSitemapUrl' => $settings['sitemap_url'],
+            'untitledCount' => $untitledCount,
             'sources' => ArticleSource::cases(),
             'filters' => [
                 'q' => $search,
@@ -178,5 +185,27 @@ class ArticleController extends Controller
             ->route('articles.index')
             ->with('import_summary', ['type' => 'sitemap', ...$summary])
             ->with('status', "Import sitemap selesai: {$summary['imported']} diimpor, {$summary['skipped_duplicate']} duplikat, {$summary['unsupported']} bukan kandidat artikel, {$summary['invalid']} invalid, {$summary['failed']} gagal.");
+    }
+
+    public function backfillTitles(Request $request, ArticleTitleBackfillService $backfillService): RedirectResponse
+    {
+        Gate::authorize('create', Article::class);
+
+        $summary = $backfillService->backfill(
+            actor: $request->user(),
+            limit: 100,
+            ipAddress: $request->ip(),
+        );
+
+        $statusMessage = "Backfill judul selesai: {$summary['updated']} diperbarui dari {$summary['scanned']} artikel tanpa judul";
+        if ($summary['failed'] > 0) {
+            $statusMessage .= ", {$summary['failed']} gagal diambil judulnya.";
+        } else {
+            $statusMessage .= '.';
+        }
+
+        return redirect()
+            ->route('articles.index')
+            ->with('status', $statusMessage);
     }
 }

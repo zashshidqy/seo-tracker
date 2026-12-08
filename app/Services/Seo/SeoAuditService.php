@@ -12,6 +12,7 @@ use App\Models\AuditCheck;
 use App\Models\SeoIssue;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Articles\ArticleTitleResolver;
 use App\Services\Seo\Crawler\SafeHttpFetcher;
 use App\Services\Seo\Parser\HtmlDocumentParser;
 use App\Services\Seo\Rules\RuleContext;
@@ -27,6 +28,7 @@ class SeoAuditService
         private readonly RuleRegistry $ruleRegistry,
         private readonly SeoScoringService $scoringService,
         private readonly ActivityLogger $activityLogger,
+        private readonly ArticleTitleResolver $titleResolver,
     ) {}
 
     public function requestAudit(Article $article, ?User $actor = null, bool $runSync = false, ?string $ipAddress = null): Audit
@@ -122,6 +124,14 @@ class SeoAuditService
         }
 
         $document = $this->parser->parseFromCrawlResult($crawl);
+
+        if (blank(trim((string) ($article->title ?? '')))) {
+            $resolvedTitle = $this->titleResolver->resolveFromParsedDocument($document)['title'];
+            if ($resolvedTitle !== null) {
+                $article->update(['title' => $resolvedTitle]);
+            }
+        }
+
         $context = new RuleContext(
             article: $article,
             document: $document,
