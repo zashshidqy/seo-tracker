@@ -13,3 +13,9 @@ Schedule::command('app:dispatch-gsc-sync')
     ->dailyAt('02:30')
     ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
+
+// Weekly Keyword Monitor (Beta) sync — every Monday at 03:00 in app timezone.
+Schedule::command('app:dispatch-keyword-monitor-sync')
+    ->weeklyOn(1, '03:00')
+    ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();

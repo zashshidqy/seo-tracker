@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
+use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\OperationsMonitorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -87,6 +88,15 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('google.sync');
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
     Route::get('/google/sync-runs/{syncRun}/status', [GscPerformanceController::class, 'syncRunStatus'])->name('google.sync-runs.status');
+
+    // Keyword Monitor (Beta)
+    Route::get('/keywords', [KeywordMonitorController::class, 'index'])->name('keywords.index');
+    Route::post('/keywords/sync', [KeywordMonitorController::class, 'sync'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keywords.sync');
+    Route::get('/keywords/sync/{syncHistory}/status', [KeywordMonitorController::class, 'syncStatus'])
+        ->name('keywords.sync.status');
+    Route::get('/keywords/{queryHash}', [KeywordMonitorController::class, 'show'])->name('keywords.show');
 
     // Reports & Export (PDF / Excel)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
