@@ -41,4 +41,31 @@ return [
         'rest_app_password' => env('WP_REST_APP_PASSWORD', ''),
         'yoast_focus_field' => env('WP_YOAST_FOCUS_FIELD', 'yoast_focuskw'),
     ],
+
+    'serp' => [
+        'provider' => strtolower(trim((string) env('SERP_PROVIDER', 'dataforseo'))),
+        'default_country_code' => 'ID',
+        'default_location_label' => 'Indonesia (Nationwide)',
+        'default_language_code' => 'id',
+        'default_search_depth' => 30,
+        'timeout_seconds' => max(5, (int) env('SERP_TIMEOUT_SECONDS', 30)),
+        'rate_limit_delay_ms' => max(0, (int) env('SERP_RATE_LIMIT_DELAY_MS', 500)),
+        'max_requests_per_minute' => max(1, (int) env('SERP_MAX_REQUESTS_PER_MINUTE', 20)),
+        'providers' => [
+            'dataforseo' => [
+                'base_url' => rtrim((string) env('DATAFORSEO_BASE_URL', 'https://api.dataforseo.com'), '/'),
+                'login' => (string) env('DATAFORSEO_LOGIN', ''),
+                'password' => (string) env('DATAFORSEO_PASSWORD', ''),
+                'indonesia_location_code' => 2360,
+                'cost_per_request_usd_depth_30' => 0.0060,
+            ],
+            'serpapi' => [
+                'base_url' => rtrim((string) env('SERPAPI_BASE_URL', 'https://serpapi.com'), '/'),
+                'api_key' => (string) env('SERPAPI_API_KEY', ''),
+                'google_domain' => 'google.co.id',
+                'location' => 'Indonesia',
+                'cost_per_request_usd_depth_30' => 0.0250,
+            ],
+        ],
+    ],
 ];

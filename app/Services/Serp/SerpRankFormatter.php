@@ -1,0 +1,313 @@
+<?php
+
+namespace App\Services\Serp;
+
+use App\Enums\SerpCheckStatus;
+use App\Models\SerpRankSnapshot;
+
+class SerpRankFormatter
+{
+    public const MAX_VISIBLE_RANK = 30;
+
+    /**
+     * Format an integer organic SERP rank and check status.
+     * SERP rankings are strictly integers (never decimals, never GSC average position).
+     *
+     * @return array{
+     *     rank: ?int,
+     *     rank_display: string,
+     *     page_number: ?int,
+     *     page_bucket: string,
+     *     page_label: string,
+     *     status_code: string,
+     *     status_label: string,
+     *     detail_note: ?string,
+     *     badge_variant: string
+     * }
+     */
+    public static function format(?int $rank, ?SerpCheckStatus $status = null, int $depth = self::MAX_VISIBLE_RANK): array
+    {
+        if ($status === SerpCheckStatus::ProviderUnconfigured) {
+            return [
+                'rank' => null,
+                'rank_display' => '—',
+                'page_number' => null,
+                'page_bucket' => 'unconfigured',
+                'page_label' => 'Belum aktif',
+                'status_code' => $status->value,
+                'status_label' => $status->label(),
+                'detail_note' => 'Provider SERP belum dikonfigurasi pada server.',
+                'badge_variant' => 'warning',
+            ];
+        }
+
+        if ($status === SerpCheckStatus::Failed) {
+            return [
+                'rank' => null,
+                'rank_display' => 'Gagal',
+                'page_number' => null,
+                'page_bucket' => 'failed',
+                'page_label' => 'Gagal diperiksa',
+                'status_code' => $status->value,
+                'status_label' => $status->label(),
+                'detail_note' => 'Permintaan ke provider SERP gagal.',
+                'badge_variant' => 'fail',
+            ];
+        }
+
+        if ($status === SerpCheckStatus::NotFoundWithinLimit) {
+            return [
+                'rank' => null,
+                'rank_display' => 'Tidak ditemukan',
+                'page_number' => null,
+                'page_bucket' => 'not_found',
+                'page_label' => 'Tidak ditemukan',
+                'status_code' => $status->value,
+                'status_label' => $status->label(),
+                'detail_note' => "Tidak ditemukan dalam {$depth} hasil organik",
+                'badge_variant' => 'neutral',
+            ];
+        }
+
+        if ($rank === null || $rank < 1) {
+            return [
+                'rank' => null,
+                'rank_display' => '—',
+                'page_number' => null,
+                'page_bucket' => 'unchecked',
+                'page_label' => 'Belum diperiksa',
+                'status_code' => 'unchecked',
+                'status_label' => 'Belum diperiksa',
+                'detail_note' => null,
+                'badge_variant' => 'neutral',
+            ];
+        }
+
+        if ($rank > self::MAX_VISIBLE_RANK) {
+            return [
+                'rank' => $rank,
+                'rank_display' => '30+',
+                'page_number' => null,
+                'page_bucket' => '30_plus',
+                'page_label' => '30+',
+                'status_code' => SerpCheckStatus::Found->value,
+                'status_label' => SerpCheckStatus::Found->label(),
+                'detail_note' => null,
+                'badge_variant' => 'neutral',
+            ];
+        }
+
+        if ($rank <= 10) {
+            return [
+                'rank' => $rank,
+                'rank_display' => '#'.$rank,
+                'page_number' => 1,
+                'page_bucket' => 'page_1',
+                'page_label' => 'Halaman 1',
+                'status_code' => SerpCheckStatus::Found->value,
+                'status_label' => SerpCheckStatus::Found->label(),
+                'detail_note' => null,
+                'badge_variant' => 'pass',
+            ];
+        }
+
+        if ($rank <= 20) {
+            return [
+                'rank' => $rank,
+                'rank_display' => '#'.$rank,
+                'page_number' => 2,
+                'page_bucket' => 'page_2',
+                'page_label' => 'Halaman 2',
+                'status_code' => SerpCheckStatus::Found->value,
+                'status_label' => SerpCheckStatus::Found->label(),
+                'detail_note' => null,
+                'badge_variant' => 'info',
+            ];
+        }
+
+        return [
+            'rank' => $rank,
+            'rank_display' => '#'.$rank,
+            'page_number' => 3,
+            'page_bucket' => 'page_3',
+            'page_label' => 'Halaman 3',
+            'status_code' => SerpCheckStatus::Found->value,
+            'status_label' => SerpCheckStatus::Found->label(),
+            'detail_note' => null,
+            'badge_variant' => 'warning',
+        ];
+    }
+
+    /**
+     * Compare two snapshots from the EXACT SAME tracking configuration and device.
+     * Smaller rank number = better Google position.
+     *
+     * @return array{
+     *     status: string,
+     *     label: string,
+     *     delta: ?int,
+     *     badge_variant: string
+     * }
+     */
+    public static function compareSnapshots(?SerpRankSnapshot $current, ?SerpRankSnapshot $previous): array
+    {
+        if ($current === null) {
+            return [
+                'status' => 'unchecked',
+                'label' => 'Belum diperiksa',
+                'delta' => null,
+                'badge_variant' => 'neutral',
+            ];
+        }
+
+        if ($current->status === SerpCheckStatus::Failed) {
+            return [
+                'status' => 'failed',
+                'label' => 'Gagal diperiksa',
+                'delta' => null,
+                'badge_variant' => 'fail',
+            ];
+        }
+
+        if ($current->status === SerpCheckStatus::ProviderUnconfigured) {
+            return [
+                'status' => 'provider_unconfigured',
+                'label' => 'Provider belum dikonfigurasi',
+                'delta' => null,
+                'badge_variant' => 'warning',
+            ];
+        }
+
+        if ($current->status === SerpCheckStatus::NotFoundWithinLimit || $current->domain_rank === null) {
+            return [
+                'status' => 'not_found',
+                'label' => 'Tidak ditemukan',
+                'delta' => null,
+                'badge_variant' => 'neutral',
+            ];
+        }
+
+        // Never compare snapshots with different configuration, device, country, or language.
+        if (
+            $previous === null
+            || $previous->tracking_configuration_id !== $current->tracking_configuration_id
+            || $previous->device !== $current->device
+            || $previous->country_code !== $current->country_code
+            || $previous->language_code !== $current->language_code
+        ) {
+            return [
+                'status' => 'new',
+                'label' => 'Baru ditemukan',
+                'delta' => null,
+                'badge_variant' => 'info',
+            ];
+        }
+
+        if ($previous->status !== SerpCheckStatus::Found || $previous->domain_rank === null) {
+            return [
+                'status' => 'newly_found',
+                'label' => 'Baru ditemukan',
+                'delta' => null,
+                'badge_variant' => 'info',
+            ];
+        }
+
+        // Positive delta = improved (e.g., prev #8 -> curr #3 => +5)
+        $delta = $previous->domain_rank - $current->domain_rank;
+
+        if ($delta > 0) {
+            return [
+                'status' => 'up',
+                'label' => 'Naik '.$delta,
+                'delta' => $delta,
+                'badge_variant' => 'pass',
+            ];
+        }
+
+        if ($delta < 0) {
+            return [
+                'status' => 'down',
+                'label' => 'Turun '.abs($delta),
+                'delta' => $delta,
+                'badge_variant' => 'fail',
+            ];
+        }
+
+        return [
+            'status' => 'stable',
+            'label' => 'Stabil',
+            'delta' => 0,
+            'badge_variant' => 'neutral',
+        ];
+    }
+
+    /**
+     * Compare Desktop and Mobile latest snapshots purely for side-by-side insight
+     * without ever merging or averaging their ranks.
+     *
+     * @return array{
+     *     status: string,
+     *     label: string,
+     *     gap: ?int,
+     *     badge_variant: string
+     * }
+     */
+    public static function compareDesktopVsMobile(?SerpRankSnapshot $desktop, ?SerpRankSnapshot $mobile): array
+    {
+        $desktopFound = $desktop !== null && $desktop->status === SerpCheckStatus::Found && $desktop->domain_rank !== null;
+        $mobileFound = $mobile !== null && $mobile->status === SerpCheckStatus::Found && $mobile->domain_rank !== null;
+
+        if (! $desktopFound && ! $mobileFound) {
+            return [
+                'status' => 'unavailable',
+                'label' => 'Belum cukup data untuk dibandingkan',
+                'gap' => null,
+                'badge_variant' => 'neutral',
+            ];
+        }
+
+        if ($desktopFound && ! $mobileFound) {
+            return [
+                'status' => 'desktop_only',
+                'label' => 'Hanya ditemukan di Desktop',
+                'gap' => null,
+                'badge_variant' => 'info',
+            ];
+        }
+
+        if (! $desktopFound && $mobileFound) {
+            return [
+                'status' => 'mobile_only',
+                'label' => 'Hanya ditemukan di Mobile',
+                'gap' => null,
+                'badge_variant' => 'info',
+            ];
+        }
+
+        $diff = $mobile->domain_rank - $desktop->domain_rank;
+        if ($diff === 0) {
+            return [
+                'status' => 'equal',
+                'label' => 'Posisi sama (#'.$desktop->domain_rank.')',
+                'gap' => 0,
+                'badge_variant' => 'pass',
+            ];
+        }
+
+        if ($diff > 0) {
+            return [
+                'status' => 'desktop_better',
+                'label' => 'Desktop unggul '.$diff.' posisi',
+                'gap' => $diff,
+                'badge_variant' => 'info',
+            ];
+        }
+
+        return [
+            'status' => 'mobile_better',
+            'label' => 'Mobile unggul '.abs($diff).' posisi',
+            'gap' => $diff,
+            'badge_variant' => 'warning',
+        ];
+    }
+}

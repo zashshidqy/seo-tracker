@@ -17,13 +17,18 @@
 @endphp
 
 @section('content')
-    {{-- Header Card --}}
+    @if (isset($serpOverview))
+        @include('keywords._serp_section')
+    @endif
+
+    {{-- Header Card — Google Search Console (Terpisah) --}}
     <x-nb.card :accent="true" class="mb-4">
         <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
             <div>
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                    <h2 class="h5 fw-bold mb-0">Keyword Monitor</h2>
+                    <h2 class="h5 fw-bold mb-0">Keyword Monitor — Google Search Console</h2>
                     <x-nb.badge variant="warning" icon="bi-flask-fill">BETA</x-nb.badge>
+                    <x-nb.badge variant="info">Terpisah dari SERP Ranking</x-nb.badge>
                     @if ($connected)
                         <x-nb.badge variant="pass" icon="bi-google">GSC Terhubung</x-nb.badge>
                     @else

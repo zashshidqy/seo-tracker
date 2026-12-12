@@ -17,6 +17,12 @@
         'seo_checker' => request()->routeIs('audits.index', 'audits.show'),
         'gsc_performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
         'keyword_monitor' => request()->routeIs('keywords.index', 'keywords.show'),
+        'manage_keywords' => request()->routeIs(
+            'manage-keywords.index',
+            'manage-keywords.create',
+            'manage-keywords.show',
+            'manage-keywords.edit'
+        ),
         'seo_issues' => request()->routeIs('seo-issues.index', 'seo-issues.show'),
         'audit_history' => request()->routeIs('audits.compare'),
         'reports' => request()->routeIs('reports.index'),
@@ -117,6 +123,19 @@
                     <span class="nb-nav-link-left">
                         <i class="bi bi-binoculars-fill" aria-hidden="true"></i>
                         <span>Keyword Monitor</span>
+                    </span>
+                    <span class="nb-badge nb-badge-warning ms-auto">BETA</span>
+                </a>
+            </li>
+            <li>
+                <a
+                    href="{{ route('manage-keywords.index') }}"
+                    class="nb-nav-link {{ $navActive['manage_keywords'] ? 'is-active' : '' }}"
+                    @if($navActive['manage_keywords']) aria-current="page" @endif
+                >
+                    <span class="nb-nav-link-left">
+                        <i class="bi bi-tags-fill" aria-hidden="true"></i>
+                        <span>Manage Keywords</span>
                     </span>
                     <span class="nb-badge nb-badge-warning ms-auto">BETA</span>
                 </a>

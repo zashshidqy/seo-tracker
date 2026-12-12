@@ -8,6 +8,7 @@ use App\Models\ApplicationSetting;
 use App\Models\Article;
 use App\Models\Audit;
 use App\Models\GscConnection;
+use App\Models\ManagedKeyword;
 use App\Models\SeoIssue;
 use App\Models\User;
 use App\Policies\ActivityLogPolicy;
@@ -16,11 +17,14 @@ use App\Policies\ApplicationSettingPolicy;
 use App\Policies\ArticlePolicy;
 use App\Policies\AuditPolicy;
 use App\Policies\GscConnectionPolicy;
+use App\Policies\ManagedKeywordPolicy;
 use App\Policies\SeoIssuePolicy;
 use App\Policies\UserPolicy;
 use App\Services\Dashboard\DashboardSummaryService;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Crawler\NativeDnsResolver;
+use App\Services\Serp\SerpProviderManager;
+use App\Services\Serp\SerpRankProviderInterface;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -37,6 +41,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(DnsResolverInterface::class, NativeDnsResolver::class);
+        $this->app->bind(SerpRankProviderInterface::class, static fn ($app): SerpRankProviderInterface => $app->make(SerpProviderManager::class)->activeProvider());
     }
 
     /**
@@ -50,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Audit::class, AuditPolicy::class);
         Gate::policy(SeoIssue::class, SeoIssuePolicy::class);
         Gate::policy(GscConnection::class, GscConnectionPolicy::class);
+        Gate::policy(ManagedKeyword::class, ManagedKeywordPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(ApplicationSetting::class, ApplicationSettingPolicy::class);
         Gate::policy(ActivityLog::class, ActivityLogPolicy::class);

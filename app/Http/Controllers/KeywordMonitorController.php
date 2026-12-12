@@ -7,6 +7,7 @@ use App\Models\KeywordSyncHistory;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\KeywordMonitor\KeywordMonitorQueryService;
 use App\Services\KeywordMonitor\KeywordMonitorSyncService;
+use App\Services\Serp\SerpMonitorQueryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class KeywordMonitorController extends Controller
         private readonly GscConnectionService $connectionService,
         private readonly KeywordMonitorQueryService $queryService,
         private readonly KeywordMonitorSyncService $syncService,
+        private readonly SerpMonitorQueryService $serpQueryService,
     ) {}
 
     public function index(Request $request): View
@@ -64,8 +66,30 @@ class KeywordMonitorController extends Controller
             queryParams: $request->query(),
         );
 
+        $rawTab = trim((string) $request->query('tab', 'desktop'));
+        $serpTab = in_array($rawTab, SerpMonitorQueryService::VALID_TABS, true) ? $rawTab : 'desktop';
+        $serpSearch = trim((string) $request->query('serp_q', ''));
+        $rawSerpPageFilter = trim((string) $request->query('serp_page_filter', ''));
+        $serpPageFilter = in_array($rawSerpPageFilter, SerpMonitorQueryService::VALID_PAGE_FILTERS, true) ? $rawSerpPageFilter : '';
+        $rawSerpStatusFilter = trim((string) $request->query('serp_status', ''));
+        $serpStatusFilter = in_array($rawSerpStatusFilter, SerpMonitorQueryService::VALID_STATUS_FILTERS, true) ? $rawSerpStatusFilter : '';
+        $serpCurrentPage = max(1, (int) $request->query('serp_page', '1'));
+
+        $serpOverview = $this->serpQueryService->getOverview(
+            tab: $serpTab,
+            search: $serpSearch,
+            pageFilter: $serpPageFilter,
+            statusFilter: $serpStatusFilter,
+            perPage: 20,
+            currentPage: $serpCurrentPage,
+            path: $request->url(),
+            queryParams: array_merge($request->query(), ['tab' => $serpTab]),
+        );
+        $serpOverview['rows']->setPageName('serp_page');
+
         return view('keywords.index', [
             'overview' => $overview,
+            'serpOverview' => $serpOverview,
             'dateFilterError' => $dateFilterError,
             'filters' => [
                 'q' => $search,
@@ -73,6 +97,12 @@ class KeywordMonitorController extends Controller
                 'sort' => $sort,
                 'start_date' => $startDate,
                 'end_date' => $endDate,
+            ],
+            'serpFilters' => [
+                'tab' => $serpTab,
+                'serp_q' => $serpSearch,
+                'serp_page_filter' => $serpPageFilter,
+                'serp_status' => $serpStatusFilter,
             ],
         ]);
     }

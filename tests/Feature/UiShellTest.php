@@ -214,6 +214,8 @@ class UiShellTest extends TestCase
             route('audits.compare') => 'Audit History',
             route('performance.index') => 'GSC Performance',
             route('google.sync-runs.index') => 'GSC Performance',
+            route('manage-keywords.index') => 'Manage Keywords',
+            route('manage-keywords.create') => 'Manage Keywords',
             route('seo-issues.index') => 'SEO Issues',
             route('seo-issues.show', $issue) => 'SEO Issues',
             route('reports.index') => 'Reports',
