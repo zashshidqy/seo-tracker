@@ -5,6 +5,7 @@ namespace App\Services\Dashboard;
 use App\Enums\AuditStatus;
 use App\Enums\IssueSeverity;
 use App\Enums\IssueStatus;
+use App\Enums\SerpDevice;
 use App\Enums\SyncStatus;
 use App\Models\ApplicationSetting;
 use App\Models\Article;
@@ -12,7 +13,9 @@ use App\Models\Audit;
 use App\Models\GscConnection;
 use App\Models\GscPerformanceRow;
 use App\Models\GscSyncRun;
+use App\Models\ManagedKeyword;
 use App\Models\SeoIssue;
+use App\Models\SerpRankSnapshot;
 use Illuminate\Support\Collection;
 
 class DashboardSummaryService
@@ -28,6 +31,7 @@ class DashboardSummaryService
         return [
             'gsc' => $this->buildGscSummary(),
             'audit' => $this->buildAuditSummary(),
+            'serp' => $this->buildSerpManualSummary(),
             'system' => $this->buildSystemSummary(),
         ];
     }
@@ -219,6 +223,36 @@ class DashboardSummaryService
             'open_issues_by_severity' => $openBySeverity,
             'recent_audits' => $recentAudits,
             'has_partial_audits' => $hasPartialAudits,
+        ];
+    }
+
+    /**
+     * Separate manual SERP observation summary (never mixed with GSC or SEO Audit Score).
+     *
+     * @return array<string, mixed>
+     */
+    private function buildSerpManualSummary(): array
+    {
+        $activeKeywords = ManagedKeyword::query()->where('is_active', true)->count();
+        $totalObservations = SerpRankSnapshot::query()
+            ->where('source_type', SerpRankSnapshot::SOURCE_MANUAL_OBSERVATION)
+            ->count();
+
+        $desktopLastChecked = SerpRankSnapshot::query()
+            ->where('source_type', SerpRankSnapshot::SOURCE_MANUAL_OBSERVATION)
+            ->where('device', SerpDevice::Desktop->value)
+            ->max('checked_at');
+
+        $mobileLastChecked = SerpRankSnapshot::query()
+            ->where('source_type', SerpRankSnapshot::SOURCE_MANUAL_OBSERVATION)
+            ->where('device', SerpDevice::Mobile->value)
+            ->max('checked_at');
+
+        return [
+            'active_keywords' => $activeKeywords,
+            'total_observations' => $totalObservations,
+            'desktop_last_checked' => $desktopLastChecked,
+            'mobile_last_checked' => $mobileLastChecked,
         ];
     }
 

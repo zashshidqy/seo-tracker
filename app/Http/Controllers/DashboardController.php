@@ -16,6 +16,7 @@ class DashboardController extends Controller
             'user' => $request->user(),
             'gsc' => $summary['gsc'],
             'audit' => $summary['audit'],
+            'serp' => $summary['serp'],
             'system' => $summary['system'],
         ]);
     }

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Dashboard')
-@section('breadcrumb', 'SEO TRACKER / Menu Utama / Dashboard')
+@section('breadcrumb', 'SEO TRACKER / Dashboard')
 @section('page_title', 'Dashboard')
 
 @php
@@ -35,10 +35,13 @@
     >
         <x-slot:actions>
             <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
-                Kelola Artikel
+                Article Management
             </x-nb.button>
-            <x-nb.button :href="route('keywords.index')" size="sm" variant="primary" icon="bi-binoculars-fill">
+            <x-nb.button :href="route('keywords.index')" size="sm" icon="bi-binoculars-fill">
                 Keyword Monitor
+            </x-nb.button>
+            <x-nb.button :href="route('serp-ranking.index')" size="sm" variant="primary" icon="bi-trophy-fill">
+                SERP Ranking
             </x-nb.button>
         </x-slot:actions>
     </x-nb.page-header>
@@ -264,6 +267,28 @@
                             <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['low'] }}</div>
                         </div>
                     </div>
+                </x-nb.card>
+
+                <x-nb.card title="SERP Ranking (Observasi Manual — Terpisah)">
+                    <div class="small text-muted mb-2">
+                        Sumber: <strong>Hasil Observasi Manual</strong> (Rp0, tidak menggunakan GSC Average Position).
+                    </div>
+                    <dl class="row mb-2 small g-2">
+                        <dt class="col-6 text-muted">Keyword Aktif</dt>
+                        <dd class="col-6 fw-bold mb-0">{{ number_format($serp['active_keywords'] ?? 0) }}</dd>
+
+                        <dt class="col-6 text-muted">Total Observasi</dt>
+                        <dd class="col-6 fw-bold mb-0">{{ number_format($serp['total_observations'] ?? 0) }}</dd>
+
+                        <dt class="col-6 text-muted">Terakhir Desktop</dt>
+                        <dd class="col-6 mb-0">{{ ! empty($serp['desktop_last_checked']) ? \Carbon\CarbonImmutable::parse($serp['desktop_last_checked'])->timezone(config('app.timezone'))->format('d M Y H:i') : 'Belum pernah' }}</dd>
+
+                        <dt class="col-6 text-muted">Terakhir Mobile</dt>
+                        <dd class="col-6 mb-0">{{ ! empty($serp['mobile_last_checked']) ? \Carbon\CarbonImmutable::parse($serp['mobile_last_checked'])->timezone(config('app.timezone'))->format('d M Y H:i') : 'Belum pernah' }}</dd>
+                    </dl>
+                    <x-nb.button :href="route('serp-ranking.index')" size="sm" icon="bi-trophy-fill">
+                        Buka SERP Ranking
+                    </x-nb.button>
                 </x-nb.card>
 
                 <x-nb.card title="Status Konfigurasi Sistem" :accent="true">
