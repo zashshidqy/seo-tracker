@@ -34,6 +34,7 @@ class KeywordMonitorQueryService
         int $currentPage = 1,
         string $path = '/keywords',
         array $queryParams = [],
+        string $searchType = 'web',
     ): array {
         $emptyStats = [
             'total_keywords' => 0,
@@ -83,6 +84,7 @@ class KeywordMonitorQueryService
         $latestDataDate = KeywordDailyMetric::query()
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
             ->max('data_date');
 
         if ($latestDataDate === null) {
@@ -109,17 +111,18 @@ class KeywordMonitorQueryService
             $endDate
         );
 
-        $currentAggregated = $this->aggregateQueriesForRange($connection->id, $propertyHash, $activeStart, $activeEnd);
+        $currentAggregated = $this->aggregateQueriesForRange($connection->id, $propertyHash, $searchType, $activeStart, $activeEnd);
 
         $previousPeriodHasData = KeywordDailyMetric::query()
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
             ->whereDate('data_date', '>=', $prevStart)
             ->whereDate('data_date', '<=', $prevEnd)
             ->exists();
 
         $previousAggregated = $previousPeriodHasData
-            ? $this->aggregateQueriesForRange($connection->id, $propertyHash, $prevStart, $prevEnd)->keyBy('query_hash')
+            ? $this->aggregateQueriesForRange($connection->id, $propertyHash, $searchType, $prevStart, $prevEnd)->keyBy('query_hash')
             : collect();
 
         $stats = $emptyStats;
@@ -193,7 +196,7 @@ class KeywordMonitorQueryService
 
         // Attach matching articles in ONE batch query for the visible page only (zero N+1)
         $visibleHashes = array_column($slice, 'query_hash');
-        $pagesByQuery = $this->fetchPagesForQueries($connection->id, $propertyHash, $visibleHashes, $activeStart, $activeEnd);
+        $pagesByQuery = $this->fetchPagesForQueries($connection->id, $propertyHash, $searchType, $visibleHashes, $activeStart, $activeEnd);
 
         foreach ($slice as &$item) {
             $pages = $pagesByQuery[$item['query_hash']] ?? [];
@@ -241,6 +244,7 @@ class KeywordMonitorQueryService
         string $queryHash,
         ?string $startDate = null,
         ?string $endDate = null,
+        string $searchType = 'web',
     ): ?array {
         $propertyUrl = (string) $connection->property_url;
         $propertyHash = GscPerformanceRow::hashProperty($propertyUrl);
@@ -248,6 +252,7 @@ class KeywordMonitorQueryService
         $latestDateForQuery = KeywordDailyMetric::query()
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
             ->where('query_hash', $queryHash)
             ->max('data_date');
 
@@ -258,10 +263,11 @@ class KeywordMonitorQueryService
         $globalLatestDate = KeywordDailyMetric::query()
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
             ->max('data_date') ?? $latestDateForQuery;
 
         [$activeStart, $activeEnd, $prevStart, $prevEnd] = $this->resolvePeriods(
-            (string) $globalLatestDate,
+            substr((string) $globalLatestDate, 0, 10),
             $startDate,
             $endDate
         );
@@ -269,6 +275,7 @@ class KeywordMonitorQueryService
         $dailyRows = KeywordDailyMetric::query()
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
             ->where('query_hash', $queryHash)
             ->whereDate('data_date', '>=', $activeStart)
             ->whereDate('data_date', '<=', $activeEnd)
@@ -280,6 +287,7 @@ class KeywordMonitorQueryService
             $dailyRows = KeywordDailyMetric::query()
                 ->where('connection_id', $connection->id)
                 ->where('property_hash', $propertyHash)
+                ->where('search_type', $searchType)
                 ->where('query_hash', $queryHash)
                 ->orderBy('data_date')
                 ->limit(30)
@@ -302,6 +310,7 @@ class KeywordMonitorQueryService
         $previousPeriodHasData = KeywordDailyMetric::query()
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
             ->whereDate('data_date', '>=', $prevStart)
             ->whereDate('data_date', '<=', $prevEnd)
             ->exists();
@@ -310,6 +319,7 @@ class KeywordMonitorQueryService
             ? KeywordDailyMetric::query()
                 ->where('connection_id', $connection->id)
                 ->where('property_hash', $propertyHash)
+                ->where('search_type', $searchType)
                 ->where('query_hash', $queryHash)
                 ->whereDate('data_date', '>=', $prevStart)
                 ->whereDate('data_date', '<=', $prevEnd)
@@ -324,7 +334,7 @@ class KeywordMonitorQueryService
             $previousPeriodHasData
         );
 
-        $pagesMap = $this->fetchPagesForQueries($connection->id, $propertyHash, [$queryHash], $activeStart, $activeEnd);
+        $pagesMap = $this->fetchPagesForQueries($connection->id, $propertyHash, $searchType, [$queryHash], $activeStart, $activeEnd);
         $pages = $pagesMap[$queryHash] ?? [];
 
         $trend = [
@@ -418,12 +428,14 @@ class KeywordMonitorQueryService
     private function aggregateQueriesForRange(
         int $connectionId,
         string $propertyHash,
+        string $searchType,
         string $startDate,
         string $endDate,
     ): Collection {
         $rows = KeywordDailyMetric::query()
             ->where('connection_id', $connectionId)
             ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
             ->whereDate('data_date', '>=', $startDate)
             ->whereDate('data_date', '<=', $endDate)
             ->get(['query', 'query_hash', 'data_date', 'clicks', 'impressions', 'avg_position']);
@@ -497,6 +509,7 @@ class KeywordMonitorQueryService
     private function fetchPagesForQueries(
         int $connectionId,
         string $propertyHash,
+        string $searchType,
         array $queryHashes,
         string $startDate,
         string $endDate,
@@ -509,6 +522,7 @@ class KeywordMonitorQueryService
             ->with('article:id,title,url,normalized_url')
             ->where('connection_id', $connectionId)
             ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
             ->whereIn('query_hash', $queryHashes)
             ->whereDate('data_date', '>=', $startDate)
             ->whereDate('data_date', '<=', $endDate)

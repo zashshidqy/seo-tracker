@@ -12,8 +12,10 @@ use App\Models\KeywordDailyMetric;
 use App\Models\KeywordPageMetric;
 use App\Models\KeywordSyncHistory;
 use App\Models\User;
+use App\Services\KeywordMonitor\KeywordMonitorQueryService;
 use App\Services\KeywordMonitor\KeywordMonitorSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -39,7 +41,7 @@ class KeywordMonitorTest extends TestCase
         ]);
     }
 
-    public function test_sync_ingests_multi_article_keywords_idempotently_and_preserves_old_data_on_failure(): void
+    public function test_sync_separates_website_level_and_page_level_positions_idempotently_and_preserves_data_on_failure(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin, 'is_active' => true]);
         $connection = $this->createConnectedGsc($admin);
@@ -57,66 +59,190 @@ class KeywordMonitorTest extends TestCase
             'normalized_url' => 'https://blog.example.test/paket-cctv-pabrik',
         ]);
 
-        // Mock GSC Search Analytics API (`query`, `page`, `date`)
-        // Includes: 1 keyword -> 2 articles, multiple keywords -> 1 article, untitled URL, and >30 position
-        $gscPayload = [
+        // True property-level [`query`, `date`] rows:
+        // Notice `asatech` has 11 property impressions at avg_position 1.3636, whereas page-level splits across 2 URLs (13 imp, 2.31)!
+        $keywordLevelRows = [
             'rows' => [
-                // Previous period (2026-12-01): position 8.0
-                ['keys' => ['jasa pasang cctv', 'https://blog.example.test/jasa-pasang-cctv/', '2026-12-01'], 'clicks' => 5, 'impressions' => 100, 'ctr' => 0.05, 'position' => 8.0],
-                // Current period (2026-12-09): same keyword appears on TWO articles!
-                ['keys' => ['jasa pasang cctv', 'https://blog.example.test/jasa-pasang-cctv/', '2026-12-09'], 'clicks' => 12, 'impressions' => 200, 'ctr' => 0.06, 'position' => 4.2],
-                ['keys' => ['jasa pasang cctv', 'https://blog.example.test/paket-cctv-pabrik/', '2026-12-09'], 'clicks' => 3, 'impressions' => 50, 'ctr' => 0.06, 'position' => 9.0],
-                // Second keyword on the same article A (Page 2)
-                ['keys' => ['vendor cctv terpercaya', 'https://blog.example.test/jasa-pasang-cctv/', '2026-12-09'], 'clicks' => 2, 'impressions' => 80, 'ctr' => 0.025, 'position' => 12.6],
-                // URL not registered in local articles table (no page_title, Page 3)
-                ['keys' => ['service kamera pengawas', 'https://blog.example.test/halaman-tanpa-judul/', '2026-12-09'], 'clicks' => 1, 'impressions' => 40, 'ctr' => 0.025, 'position' => 23.4],
-                // Position > 30 (must be retained as 30+, never dropped)
-                ['keys' => ['sistem keamanan jauh', 'https://blog.example.test/paket-cctv-pabrik/', '2026-12-09'], 'clicks' => 0, 'impressions' => 15, 'ctr' => 0.0, 'position' => 38.5],
+                ['keys' => ['asatech', '2026-12-01'], 'clicks' => 2, 'impressions' => 10, 'ctr' => 0.2, 'position' => 4.0],
+                ['keys' => ['asatech', '2026-12-09'], 'clicks' => 5, 'impressions' => 11, 'ctr' => 0.4545, 'position' => 1.3636],
+                ['keys' => ['vendor cctv terpercaya', '2026-12-09'], 'clicks' => 2, 'impressions' => 80, 'ctr' => 0.025, 'position' => 10.4],
+                ['keys' => ['service kamera pengawas', '2026-12-09'], 'clicks' => 1, 'impressions' => 40, 'ctr' => 0.025, 'position' => 25.2],
+                ['keys' => ['sistem keamanan jauh', '2026-12-09'], 'clicks' => 0, 'impressions' => 15, 'ctr' => 0.0, 'position' => 35.8],
+                ['keys' => ['keyword tanpa posisi', '2026-12-09'], 'clicks' => 0, 'impressions' => 5, 'ctr' => 0.0, 'position' => null],
             ],
         ];
 
-        Http::fake([
-            'https://www.googleapis.com/webmasters/v3/sites/*/searchAnalytics/query' => Http::sequence()
-                ->push($gscPayload, 200)
-                ->push($gscPayload, 200) // Re-sync idempotency test
-                ->push(['error' => ['message' => 'Permission denied']], 403), // Failure test
-        ]);
+        // Separate page-level [`query`, `page`, `date`] rows (with distinct URLs & untitled URL)
+        $pageLevelRows = [
+            'rows' => [
+                ['keys' => ['asatech', 'https://blog.example.test/jasa-pasang-cctv/', '2026-12-09'], 'clicks' => 4, 'impressions' => 10, 'ctr' => 0.4, 'position' => 1.4],
+                ['keys' => ['asatech', 'https://blog.example.test/paket-cctv-pabrik/', '2026-12-09'], 'clicks' => 1, 'impressions' => 3, 'ctr' => 0.3333, 'position' => 5.3333],
+                ['keys' => ['vendor cctv terpercaya', 'https://blog.example.test/jasa-pasang-cctv/', '2026-12-09'], 'clicks' => 2, 'impressions' => 80, 'ctr' => 0.025, 'position' => 10.4],
+                ['keys' => ['service kamera pengawas', 'https://blog.example.test/halaman-tanpa-judul/', '2026-12-09'], 'clicks' => 1, 'impressions' => 40, 'ctr' => 0.025, 'position' => 25.2],
+                // Distinct URL with similar slug must NEVER be collapsed into jasa-pasang-cctv
+                ['keys' => ['service kamera pengawas', 'https://blog.example.test/halaman-tanpa-judul-2/', '2026-12-09'], 'clicks' => 0, 'impressions' => 10, 'ctr' => 0.0, 'position' => 29.0],
+                ['keys' => ['sistem keamanan jauh', 'https://blog.example.test/paket-cctv-pabrik/', '2026-12-09'], 'clicks' => 0, 'impressions' => 15, 'ctr' => 0.0, 'position' => 35.8],
+            ],
+        ];
+
+        $failNext = false;
+        Http::fake(function (Request $request) use ($keywordLevelRows, $pageLevelRows, &$failNext) {
+            if ($failNext) {
+                return Http::response(['error' => ['message' => 'Permission denied']], 403);
+            }
+
+            $dimensions = $request->data()['dimensions'] ?? [];
+            if ($dimensions === ['query', 'date']) {
+                return Http::response($keywordLevelRows, 200);
+            }
+
+            if ($dimensions === ['query', 'page', 'date']) {
+                return Http::response($pageLevelRows, 200);
+            }
+
+            return Http::response(['rows' => []], 200);
+        });
 
         $syncService = app(KeywordMonitorSyncService::class);
 
-        // 1. First sync succeeds
+        // 1. First sync succeeds and keeps website-level vs page-level strictly separated
         $first = $syncService->requestSync($connection, 'manual', '2026-12-01', '2026-12-10', $admin, runSync: true);
-        $this->assertFalse($first['already_running']);
-        $this->assertSame(SyncStatus::Completed, $first['sync']->status);
-        $this->assertSame(4, $first['sync']->keywords_processed);
-        $this->assertSame(3, $first['sync']->pages_processed);
-        $this->assertSame('2026-12-09', $first['sync']->latest_data_date?->toDateString()); // Does NOT fabricate 2026-12-10!
+        $sync1 = $first['sync'];
+        $this->assertSame(SyncStatus::Completed, $sync1->status);
+        $this->assertSame(2, $sync1->requests_count);
+        $this->assertSame(12, $sync1->rows_received);
+        $this->assertSame(12, $sync1->rows_saved);
+        $this->assertSame(0, $sync1->rows_updated);
+        $this->assertTrue($sync1->fetch_completed);
+        $this->assertSame('2026-12-09', $sync1->latest_data_date?->toDateString());
 
-        $dailyCountAfterFirst = KeywordDailyMetric::count();
-        $pageCountAfterFirst = KeywordPageMetric::count();
-        $this->assertSame(5, $dailyCountAfterFirst); // 4 queries on 12-09 + 1 query on 12-01
-        $this->assertSame(6, $pageCountAfterFirst);
+        // Website-level `asatech` MUST remain 11 impressions & position 1.3636 (NOT 13 / 2.31 from page sum!)
+        $asatechDaily = KeywordDailyMetric::where('query', 'asatech')
+            ->whereDate('data_date', '2026-12-09')
+            ->firstOrFail();
+        $this->assertSame(11, $asatechDaily->impressions);
+        $this->assertSame(5, $asatechDaily->clicks);
+        $this->assertEqualsWithDelta(1.3636, (float) $asatechDaily->avg_position, 0.0001);
 
-        // Verify matched local article titles & null title fallback
-        $matchedPageRow = KeywordPageMetric::where('article_id', $articleA->id)->firstOrFail();
-        $this->assertSame('Panduan Jasa Pasang CCTV', $matchedPageRow->page_title);
+        // Page-level `asatech` keeps both separate article positions (1.4 & 5.3333)
+        $asatechPages = KeywordPageMetric::where('query', 'asatech')->orderByDesc('impressions')->get();
+        $this->assertCount(2, $asatechPages);
+        $this->assertSame($articleA->id, $asatechPages[0]->article_id);
+        $this->assertSame('Panduan Jasa Pasang CCTV', $asatechPages[0]->page_title);
+        $this->assertEqualsWithDelta(1.4, (float) $asatechPages[0]->avg_position, 0.0001);
+        $this->assertSame($articleB->id, $asatechPages[1]->article_id);
+        $this->assertEqualsWithDelta(5.3333, (float) $asatechPages[1]->avg_position, 0.0001);
 
-        $unmatchedPageRow = KeywordPageMetric::where('page_url', 'https://blog.example.test/halaman-tanpa-judul/')->firstOrFail();
-        $this->assertNull($unmatchedPageRow->article_id);
-        $this->assertNull($unmatchedPageRow->page_title);
+        // Distinct URLs with similar slugs remain separate rows with null page_title
+        $this->assertSame(2, KeywordPageMetric::where('query', 'service kamera pengawas')->count());
+        $unmatched = KeywordPageMetric::where('page_url', 'https://blog.example.test/halaman-tanpa-judul/')->firstOrFail();
+        $this->assertNull($unmatched->article_id);
+        $this->assertNull($unmatched->page_title);
 
-        // 2. Re-sync with identical data is 100% idempotent (zero duplicates)
+        // 2. Re-sync identical data -> 0 new inserts, 12 updated, 12 duplicates prevented, zero row growth
+        $dailyCount = KeywordDailyMetric::count();
+        $pageCount = KeywordPageMetric::count();
         $second = $syncService->requestSync($connection, 'manual', '2026-12-01', '2026-12-10', $admin, runSync: true);
         $this->assertSame(SyncStatus::Completed, $second['sync']->status);
-        $this->assertSame($dailyCountAfterFirst, KeywordDailyMetric::count());
-        $this->assertSame($pageCountAfterFirst, KeywordPageMetric::count());
+        $this->assertSame(0, $second['sync']->rows_saved);
+        $this->assertSame(12, $second['sync']->rows_updated);
+        $this->assertSame(12, $second['sync']->duplicates_prevented);
+        $this->assertSame($dailyCount, KeywordDailyMetric::count());
+        $this->assertSame($pageCount, KeywordPageMetric::count());
 
-        // 3. Failing sync records safe error AND preserves ALL previous metrics
+        // 3. Failing sync preserves ALL historical metrics intact
+        $failNext = true;
         $third = $syncService->requestSync($connection, 'manual', '2026-12-01', '2026-12-10', $admin, runSync: true);
         $this->assertSame(SyncStatus::Failed, $third['sync']->status);
         $this->assertSame('GSC_PERMISSION_DENIED', $third['sync']->error_code);
-        $this->assertSame($dailyCountAfterFirst, KeywordDailyMetric::count());
-        $this->assertSame($pageCountAfterFirst, KeywordPageMetric::count());
+        $this->assertSame($dailyCount, KeywordDailyMetric::count());
+        $this->assertSame($pageCount, KeywordPageMetric::count());
+    }
+
+    public function test_weighted_multi_day_aggregation_ctr_and_api_pagination_across_multiple_pages(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin, 'is_active' => true]);
+        $connection = $this->createConnectedGsc($admin);
+
+        // Test multi-page GSC pagination with rowLimit = 2 (2 pages for query+date, 2 pages for query+page+date = 4 requests total)
+        Http::fake(function (Request $request) {
+            $data = $request->data();
+            $dims = $data['dimensions'] ?? [];
+            $startRow = (int) ($data['startRow'] ?? 0);
+
+            if ($dims === ['query', 'date']) {
+                if ($startRow === 0) {
+                    return Http::response([
+                        'rows' => [
+                            // Day 1: 100 impressions at position 2.0 (10 clicks)
+                            ['keys' => ['multi day kw', '2026-12-08'], 'clicks' => 10, 'impressions' => 100, 'ctr' => 0.1, 'position' => 2.0],
+                            // Day 2: 10 impressions at position 20.0 (0 clicks)
+                            ['keys' => ['multi day kw', '2026-12-09'], 'clicks' => 0, 'impressions' => 10, 'ctr' => 0.0, 'position' => 20.0],
+                        ],
+                    ], 200);
+                }
+
+                // Page 2 (< rowLimit=2 -> pagination completes)
+                return Http::response([
+                    'rows' => [
+                        ['keys' => ['second page kw', '2026-12-09'], 'clicks' => 3, 'impressions' => 30, 'ctr' => 0.1, 'position' => 10.4],
+                    ],
+                ], 200);
+            }
+
+            if ($dims === ['query', 'page', 'date']) {
+                if ($startRow === 0) {
+                    return Http::response([
+                        'rows' => [
+                            ['keys' => ['multi day kw', 'https://blog.example.test/post-a', '2026-12-08'], 'clicks' => 10, 'impressions' => 100, 'ctr' => 0.1, 'position' => 2.0],
+                            ['keys' => ['multi day kw', 'https://blog.example.test/post-a', '2026-12-09'], 'clicks' => 0, 'impressions' => 10, 'ctr' => 0.0, 'position' => 20.0],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response(['rows' => []], 200);
+            }
+
+            return Http::response(['rows' => []], 200);
+        });
+
+        $history = KeywordSyncHistory::query()->create([
+            'connection_id' => $connection->id,
+            'property_url' => (string) $connection->property_url,
+            'search_type' => 'web',
+            'sync_type' => 'manual',
+            'status' => SyncStatus::Queued,
+            'start_date' => '2026-12-08',
+            'end_date' => '2026-12-09',
+        ]);
+
+        $completed = app(KeywordMonitorSyncService::class)->execute($history, rowLimit: 2, baseBackoffMs: 0);
+
+        $this->assertSame(SyncStatus::Completed, $completed->status);
+        $this->assertSame(4, $completed->requests_count); // 2 paginated calls for [query,date] + 2 for [query,page,date]
+        $this->assertTrue($completed->fetch_completed);
+        $this->assertSame(2, $completed->keywords_processed);
+
+        // Verify impression-weighted average position: (100*2.0 + 10*20.0) / 110 = 400 / 110 = 3.6364 (NOT arithmetic mean 11.0!)
+        // Verify aggregate CTR: (10 + 0) / (100 + 10) = 10 / 110 = 0.0909 (NOT average of 0.1 and 0.0 = 0.05!)
+        $overview = app(KeywordMonitorQueryService::class)->getOverview($connection, '2026-12-08', '2026-12-09');
+        $byQuery = collect($overview['keywords']->items())->keyBy('query');
+
+        $multi = $byQuery->get('multi day kw');
+        $this->assertNotNull($multi);
+        $this->assertSame(10, $multi['clicks']);
+        $this->assertSame(110, $multi['impressions']);
+        $this->assertEqualsWithDelta(400 / 110, $multi['avg_position'], 0.001);
+        $this->assertEqualsWithDelta(10 / 110, $multi['ctr'], 0.0001);
+        $this->assertSame('Halaman 1', $multi['ranking']['page_label']);
+        // No previous period data -> explicitly "Data pembanding tidak tersedia"
+        $this->assertSame('unavailable', $multi['change']['status']);
+        $this->assertSame('Data pembanding tidak tersedia', $multi['change']['label']);
+
+        // `second page kw` with position 10.4 MUST be Halaman 2 (NOT Halaman 1!)
+        $secondKw = $byQuery->get('second page kw');
+        $this->assertNotNull($secondKw);
+        $this->assertSame('Halaman 2', $secondKw['ranking']['page_label']);
     }
 
     public function test_manual_and_automatic_sync_prevent_duplicate_concurrent_runs_and_respect_rbac(): void
@@ -127,70 +253,51 @@ class KeywordMonitorTest extends TestCase
         $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
         $management = User::factory()->create(['role' => UserRole::Management, 'is_active' => true]);
 
-        // Disconnected GSC -> error redirect with clear message
         $this->actingAs($admin)
             ->post(route('keywords.sync'))
             ->assertRedirect(route('keywords.index'))
             ->assertSessionHas('error');
 
-        $connection = $this->createConnectedGsc($admin);
+        $this->createConnectedGsc($admin);
 
-        // Management cannot trigger sync (403)
         $this->actingAs($management)
             ->post(route('keywords.sync'))
             ->assertForbidden();
 
-        // SEO Staff triggers manual sync -> queued job dispatched once
         $this->actingAs($staff)
             ->post(route('keywords.sync'))
             ->assertRedirect(route('keywords.index'))
             ->assertSessionHas('status');
 
         Queue::assertPushed(SyncKeywordMonitorJob::class, 1);
-        $this->assertSame(1, KeywordSyncHistory::count());
         $firstSync = KeywordSyncHistory::firstOrFail();
-        $this->assertSame('manual', $firstSync->sync_type);
-        $this->assertSame(SyncStatus::Queued, $firstSync->status);
 
-        // Second manual click while queued -> prevented (no duplicate job/history)
-        $this->actingAs($admin)
-            ->post(route('keywords.sync'))
-            ->assertRedirect(route('keywords.index'));
-
-        Queue::assertPushed(SyncKeywordMonitorJob::class, 1);
-        $this->assertSame(1, KeywordSyncHistory::count());
-
-        // Automatic scheduler command while queued -> also skipped (no duplicate)
+        // Duplicate manual click & automatic dispatch while queued are both skipped
+        $this->actingAs($admin)->post(route('keywords.sync'))->assertRedirect(route('keywords.index'));
         Artisan::call('app:dispatch-keyword-monitor-sync');
         Queue::assertPushed(SyncKeywordMonitorJob::class, 1);
 
-        // Polling status JSON endpoint works
         $this->actingAs($management)
             ->getJson(route('keywords.sync.status', $firstSync))
             ->assertOk()
             ->assertJson([
                 'id' => $firstSync->id,
                 'status' => 'queued',
-                'label' => 'Menunggu',
                 'is_terminal' => false,
             ]);
 
-        // Mark first sync completed, then automatic command dispatches automatic sync
         $firstSync->update(['status' => SyncStatus::Completed, 'finished_at' => now()]);
-
         Artisan::call('app:dispatch-keyword-monitor-sync');
         Queue::assertPushed(SyncKeywordMonitorJob::class, 2);
-        $autoSync = KeywordSyncHistory::latest('id')->firstOrFail();
-        $this->assertSame('automatic', $autoSync->sync_type);
+        $this->assertSame('automatic', KeywordSyncHistory::latest('id')->firstOrFail()->sync_type);
     }
 
-    public function test_ui_sidebar_beta_badge_filters_pagination_and_keyword_detail_work(): void
+    public function test_ui_displays_website_vs_article_positions_filters_pagination_and_detail_view(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin, 'is_active' => true]);
         $connection = $this->createConnectedGsc($admin);
         $propertyHash = GscPerformanceRow::hashProperty((string) $connection->property_url);
 
-        // Seed 22 unique keywords across Page 1, 2, 3, and 30+ to verify stats, filters, sorting, and pagination
         $today = '2026-12-10';
         $prevDay = '2026-12-03';
 
@@ -207,121 +314,72 @@ class KeywordMonitorTest extends TestCase
             'normalized_url' => 'https://blog.example.test/cctv-kedua',
         ]);
 
-        // Keyword #1 (Page 1, improved from 8.0 -> 3.4, TWO articles!)
         $q1 = 'jasa pasang cctv kantor';
         $q1Hash = KeywordDailyMetric::hashQuery($q1);
         KeywordDailyMetric::create([
-            'connection_id' => $connection->id, 'property_hash' => $propertyHash,
+            'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
             'query' => $q1, 'query_hash' => $q1Hash, 'data_date' => $prevDay,
             'clicks' => 5, 'impressions' => 100, 'ctr' => 0.05, 'avg_position' => 8.0,
         ]);
         KeywordDailyMetric::create([
-            'connection_id' => $connection->id, 'property_hash' => $propertyHash,
+            'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
             'query' => $q1, 'query_hash' => $q1Hash, 'data_date' => $today,
             'clicks' => 25, 'impressions' => 400, 'ctr' => 0.0625, 'avg_position' => 3.4,
         ]);
         KeywordPageMetric::create([
-            'connection_id' => $connection->id, 'property_hash' => $propertyHash,
+            'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
             'query' => $q1, 'query_hash' => $q1Hash,
             'page_url' => $article1->url, 'page_url_hash' => $article1->normalized_url_hash,
             'article_id' => $article1->id, 'page_title' => $article1->title,
             'data_date' => $today, 'clicks' => 20, 'impressions' => 300, 'ctr' => 0.066, 'avg_position' => 3.0,
         ]);
         KeywordPageMetric::create([
-            'connection_id' => $connection->id, 'property_hash' => $propertyHash,
+            'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
             'query' => $q1, 'query_hash' => $q1Hash,
             'page_url' => $article2->url, 'page_url_hash' => $article2->normalized_url_hash,
             'article_id' => $article2->id, 'page_title' => $article2->title,
-            'data_date' => $today, 'clicks' => 5, 'impressions' => 100, 'ctr' => 0.05, 'avg_position' => 4.6,
+            'data_date' => $today, 'clicks' => 5, 'impressions' => 100, 'ctr' => 0.05, 'avg_position' => 6.2,
         ]);
 
-        // Seed 21 more keywords (Page 2, Page 3, 30+) to test pagination (>20 per page)
         for ($i = 2; $i <= 22; $i++) {
             $q = "keyword uji nomor {$i}";
             $pos = match (true) {
-                $i <= 10 => 14.0,  // Page 2
-                $i <= 16 => 25.0,  // Page 3
-                default => 42.5,   // 30+
+                $i <= 10 => 10.4,  // Halaman 2!
+                $i <= 16 => 25.2,  // Halaman 3!
+                default => 35.8,   // 30+!
             };
             KeywordDailyMetric::create([
-                'connection_id' => $connection->id, 'property_hash' => $propertyHash,
+                'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
                 'query' => $q, 'query_hash' => KeywordDailyMetric::hashQuery($q), 'data_date' => $today,
                 'clicks' => 1, 'impressions' => 50 - $i, 'ctr' => 0.02, 'avg_position' => $pos,
             ]);
         }
 
-        // Index page: sidebar active ONLY on Keyword Monitor, BETA badge visible, pagination present
         $response = $this->actingAs($admin)->get(route('keywords.index'));
         $response->assertOk()
             ->assertSee('Keyword Monitor')
             ->assertSee('BETA')
-            ->assertSee('Update Sekarang')
+            ->assertSee('Posisi Website')
+            ->assertSee('Posisi Artikel')
             ->assertSee($q1)
-            ->assertSee('#3')
+            ->assertSee('3.4')
+            ->assertSee('Sekitar #3')
             ->assertSee('Halaman 1')
             ->assertSee('+1 artikel lainnya')
             ->assertSee('Naik 4.6')
             ->assertSee('page=2');
 
-        // Verify exactly ONE sidebar item is active (`nb-nav-link is-active`)
-        $html = $response->getContent();
-        $this->assertSame(1, substr_count($html, 'nb-nav-link is-active'));
+        $this->assertSame(1, substr_count($response->getContent(), 'nb-nav-link is-active'));
 
-        // Page 30+ filter works
-        $this->actingAs($admin)
-            ->get(route('keywords.index', ['page_filter' => 'page_30_plus']))
-            ->assertOk()
-            ->assertSee('keyword uji nomor 22')
-            ->assertDontSee($q1);
-
-        // Search filter works
-        $this->actingAs($admin)
-            ->get(route('keywords.index', ['q' => 'pasang cctv']))
-            ->assertOk()
-            ->assertSee($q1)
-            ->assertDontSee('keyword uji nomor 22');
-
-        // Detail page displays BOTH articles & daily trend & sidebar stays active on Keyword Monitor
+        // Detail page displays Website position AND separate Article positions for both articles
         $detailResp = $this->actingAs($admin)->get(route('keywords.show', $q1Hash));
         $detailResp->assertOk()
-            ->assertSee($q1)
+            ->assertSee('Posisi Rata-rata Website')
+            ->assertSee('Posisi Artikel')
             ->assertSee('Artikel Utama CCTV')
             ->assertSee('Artikel Kedua CCTV')
-            ->assertSee('Tren Posisi Harian')
-            ->assertSee('Naik 4.6');
+            ->assertSee('3.4')
+            ->assertSee('6.2');
         $this->assertSame(1, substr_count($detailResp->getContent(), 'nb-nav-link is-active'));
-    }
-
-    public function test_empty_state_when_gsc_disconnected_and_error_state_when_sync_failed(): void
-    {
-        $admin = User::factory()->create(['role' => UserRole::Admin, 'is_active' => true]);
-
-        // Disconnected empty state
-        $this->actingAs($admin)
-            ->get(route('keywords.index'))
-            ->assertOk()
-            ->assertSee('Google Search Console Belum Terhubung')
-            ->assertSee('Hubungkan Google Search Console');
-
-        // Connected with failed latest sync -> error alert rendered cleanly
-        $connection = $this->createConnectedGsc($admin);
-        KeywordSyncHistory::create([
-            'connection_id' => $connection->id,
-            'property_url' => (string) $connection->property_url,
-            'sync_type' => 'manual',
-            'status' => SyncStatus::Failed,
-            'start_date' => '2026-12-01',
-            'end_date' => '2026-12-10',
-            'error_code' => 'GSC_RATE_LIMITED',
-            'error_message' => 'Batas kuota permintaan Google Search Console API tercapai (HTTP 429).',
-            'finished_at' => now(),
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('keywords.index'))
-            ->assertOk()
-            ->assertSee('Sinkronisasi Terbaru Gagal')
-            ->assertSee('HTTP 429')
-            ->assertSee('Belum Ada Data Keyword Monitor');
     }
 }

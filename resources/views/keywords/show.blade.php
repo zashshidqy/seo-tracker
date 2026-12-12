@@ -38,12 +38,12 @@
     <div class="row g-3 mb-4">
         <div class="col-12 col-sm-6 col-xl-3">
             <x-nb.metric-card
-                label="Posisi Rata-rata"
-                :value="$ranking['raw_position'] !== null ? $ranking['position_display'] : '—'"
+                label="Posisi Rata-rata Website"
+                :value="$ranking['raw_position'] !== null ? $ranking['position_display'] : 'Tidak tersedia'"
                 icon="bi-bullseye"
                 accent="primary"
-                :meta="'Ranking: '.$ranking['rank_display'].' · '.$ranking['page_label']"
-                source="GSC Average Position"
+                :meta="$ranking['approx_rank_display'].' · '.$ranking['page_label'].' ('.$detail['active_start_date'].' s/d '.$detail['active_end_date'].')'"
+                source="GSC query + date"
             />
         </div>
         <div class="col-12 col-sm-6 col-xl-3">
@@ -81,15 +81,15 @@
     <x-nb.table caption="Seluruh artikel atau URL yang muncul di Google untuk keyword ini" class="mb-4">
         <x-slot:toolbar>
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div class="fw-bold">Artikel / URL yang Muncul ({{ count($pages) }})</div>
-                <span class="small text-muted">Menampilkan seluruh kombinasi query + page yang dikembalikan Google Search Console</span>
+                <div class="fw-bold">Artikel / URL yang Muncul — Posisi Artikel ({{ count($pages) }})</div>
+                <span class="small text-muted">Diambil terpisah dari dimensi <code>query, page, date</code> (bukan pengganti Posisi Website; sebagian data dapat dibatasi oleh GSC)</span>
             </div>
         </x-slot:toolbar>
 
         <x-slot:head>
             <tr>
                 <th>Artikel &amp; URL</th>
-                <th>Ranking Artikel</th>
+                <th>Posisi Artikel</th>
                 <th>Halaman</th>
                 <th class="text-end">Clicks</th>
                 <th class="text-end">Impressions</th>
@@ -105,6 +105,8 @@
                 <td>
                     @if ($page['page_title'])
                         <div class="fw-bold">{{ $page['page_title'] }}</div>
+                    @else
+                        <div class="small text-muted">Judul artikel tidak tersedia</div>
                     @endif
                     <div class="small text-break">
                         <a href="{{ $page['page_url'] }}" target="_blank" rel="noopener noreferrer" class="text-decoration-underline text-dark">
@@ -114,9 +116,11 @@
                     </div>
                 </td>
                 <td>
-                    <div class="fw-bold">{{ $pRank['rank_display'] }}</div>
+                    <div class="fw-bold">
+                        {{ $pRank['raw_position'] !== null ? $pRank['position_display'] : 'Tidak tersedia' }}
+                    </div>
                     <div class="small text-muted">
-                        {{ $pRank['raw_position'] !== null ? 'Rata-rata '.$pRank['position_display'] : 'Tidak tersedia' }}
+                        {{ $pRank['raw_position'] !== null ? $pRank['approx_rank_display'] : '—' }}
                     </div>
                 </td>
                 <td>
@@ -191,6 +195,6 @@
 
     <p class="small text-muted mt-3 mb-0">
         <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-        Keyword Monitor saat ini menggunakan data performa Google Search Console. Posisi yang ditampilkan merupakan posisi rata-rata berdasarkan periode data, bukan posisi real-time.
+        Posisi merupakan average position dari Google Search Console. Hasil pencarian aktual dapat berbeda berdasarkan lokasi, perangkat, waktu, dan konteks pencarian.
     </p>
 @endsection

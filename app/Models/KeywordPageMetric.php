@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'connection_id',
     'sync_history_id',
     'property_hash',
+    'search_type',
     'query',
     'query_hash',
     'page_url',

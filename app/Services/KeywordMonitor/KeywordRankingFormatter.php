@@ -9,14 +9,21 @@ class KeywordRankingFormatter
     public const STABLE_DELTA_THRESHOLD = 0.2;
 
     /**
-     * Format raw GSC average position into consistent rank and Google SERP page display.
-     * Raw position is kept unmodified for storage and calculations; rounding applies to display only.
+     * Classify Google SERP page strictly using the raw unrounded average position:
+     * - 1..10.0        => Halaman 1
+     * - >10.0..20.0    => Halaman 2 (e.g. 10.4 => Halaman 2)
+     * - >20.0..30.0    => Halaman 3 (e.g. 25.2 => Halaman 3)
+     * - >30.0          => 30+ (e.g. 35.8 => 30+)
+     * - null / <= 0    => Tidak tersedia (never 30+)
+     *
+     * Raw position is never altered for storage/calculations; rounding applies to approximate display only.
      *
      * @return array{
      *     raw_position: ?float,
      *     position_display: string,
      *     rounded_rank: ?int,
      *     rank_display: string,
+     *     approx_rank_display: string,
      *     page_bucket: 'page_1'|'page_2'|'page_3'|'page_30_plus'|'unavailable',
      *     page_label: string,
      *     badge_variant: string
@@ -30,6 +37,7 @@ class KeywordRankingFormatter
                 'position_display' => '—',
                 'rounded_rank' => null,
                 'rank_display' => '—',
+                'approx_rank_display' => 'Tidak tersedia',
                 'page_bucket' => 'unavailable',
                 'page_label' => 'Tidak tersedia',
                 'badge_variant' => 'neutral',
@@ -39,36 +47,39 @@ class KeywordRankingFormatter
         $rounded = max(1, (int) round($avgPosition, 0, PHP_ROUND_HALF_UP));
         $positionDisplay = number_format($avgPosition, 1);
 
-        if ($rounded <= 10) {
+        if ($avgPosition <= 10.0) {
             return [
                 'raw_position' => $avgPosition,
                 'position_display' => $positionDisplay,
                 'rounded_rank' => $rounded,
                 'rank_display' => "#{$rounded}",
+                'approx_rank_display' => "Sekitar #{$rounded}",
                 'page_bucket' => 'page_1',
                 'page_label' => 'Halaman 1',
                 'badge_variant' => 'pass',
             ];
         }
 
-        if ($rounded <= 20) {
+        if ($avgPosition <= 20.0) {
             return [
                 'raw_position' => $avgPosition,
                 'position_display' => $positionDisplay,
                 'rounded_rank' => $rounded,
                 'rank_display' => "#{$rounded}",
+                'approx_rank_display' => "Sekitar #{$rounded}",
                 'page_bucket' => 'page_2',
                 'page_label' => 'Halaman 2',
                 'badge_variant' => 'info',
             ];
         }
 
-        if ($rounded <= self::MAX_DISPLAYED_RANK) {
+        if ($avgPosition <= 30.0) {
             return [
                 'raw_position' => $avgPosition,
                 'position_display' => $positionDisplay,
                 'rounded_rank' => $rounded,
                 'rank_display' => "#{$rounded}",
+                'approx_rank_display' => "Sekitar #{$rounded}",
                 'page_bucket' => 'page_3',
                 'page_label' => 'Halaman 3',
                 'badge_variant' => 'warning',
@@ -80,6 +91,7 @@ class KeywordRankingFormatter
             'position_display' => $positionDisplay,
             'rounded_rank' => $rounded,
             'rank_display' => '30+',
+            'approx_rank_display' => '30+',
             'page_bucket' => 'page_30_plus',
             'page_label' => '30+',
             'badge_variant' => 'neutral',
@@ -87,8 +99,8 @@ class KeywordRankingFormatter
     }
 
     /**
-     * Compare two equivalent-length periods (smaller GSC position = better ranking).
-     * Never labels a keyword without comparison data as "Stabil".
+     * Compare two equivalent-length non-overlapping periods (smaller GSC position = better ranking).
+     * Never labels a keyword without comparison data as "Stabil" or rising from 30+.
      *
      * @return array{
      *     status: 'up'|'down'|'stable'|'new'|'unavailable',
@@ -106,7 +118,7 @@ class KeywordRankingFormatter
         if ($currentPosition === null || $currentPosition <= 0.0) {
             return [
                 'status' => 'unavailable',
-                'label' => 'Tidak tersedia',
+                'label' => 'Data pembanding tidak tersedia',
                 'delta' => null,
                 'previous_position' => null,
                 'badge_variant' => 'neutral',
@@ -116,7 +128,7 @@ class KeywordRankingFormatter
         if (! $previousPeriodHasData) {
             return [
                 'status' => 'unavailable',
-                'label' => 'Tidak tersedia',
+                'label' => 'Data pembanding tidak tersedia',
                 'delta' => null,
                 'previous_position' => null,
                 'badge_variant' => 'neutral',

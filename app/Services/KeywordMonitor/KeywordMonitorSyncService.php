@@ -46,6 +46,7 @@ class KeywordMonitorSyncService
         ?User $actor = null,
         bool $runSync = false,
         ?string $ipAddress = null,
+        GscReportType $reportType = GscReportType::Web,
     ): array {
         $normalizedType = $syncType === 'automatic' ? 'automatic' : 'manual';
 
@@ -74,11 +75,18 @@ class KeywordMonitorSyncService
             'connection_id' => $connection->id,
             'triggered_by' => $actor?->id,
             'property_url' => (string) $connection->property_url,
+            'search_type' => $reportType->value,
+            'dimensions_used' => [['query', 'date'], ['query', 'page', 'date']],
             'sync_type' => $normalizedType,
             'status' => SyncStatus::Queued,
             'start_date' => $resolvedStart,
             'end_date' => $resolvedEnd,
             'rows_received' => 0,
+            'requests_count' => 0,
+            'rows_saved' => 0,
+            'rows_updated' => 0,
+            'duplicates_prevented' => 0,
+            'fetch_completed' => false,
             'keywords_processed' => 0,
             'pages_processed' => 0,
         ]);
@@ -89,6 +97,7 @@ class KeywordMonitorSyncService
             subject: $history,
             metadata: [
                 'sync_type' => $normalizedType,
+                'search_type' => $reportType->value,
                 'start_date' => $resolvedStart,
                 'end_date' => $resolvedEnd,
                 'run_sync' => $runSync,
@@ -114,8 +123,12 @@ class KeywordMonitorSyncService
     }
 
     /**
-     * Execute GSC query (`query`, `page`, `date`) and idempotently upsert daily & page metrics.
-     * Never deletes existing historical metrics when the latest sync fails.
+     * Execute TWO separate GSC queries so website-level keyword metrics and article/page-level
+     * metrics are NEVER mixed:
+     * 1. Keyword-level (`['query', 'date']`) -> `keyword_daily_metrics` (true property-level metrics)
+     * 2. Page-level (`['query', 'page', 'date']`) -> `keyword_page_metrics` (article-level mapping)
+     *
+     * Never deletes historical metrics when a sync fails.
      */
     public function execute(KeywordSyncHistory $history, ?int $rowLimit = null, int $baseBackoffMs = 200): KeywordSyncHistory
     {
@@ -145,6 +158,8 @@ class KeywordMonitorSyncService
             return $history->fresh();
         }
 
+        $startedAtMicro = microtime(true);
+
         try {
             $history->update([
                 'status' => SyncStatus::Running,
@@ -153,14 +168,30 @@ class KeywordMonitorSyncService
                 'error_message' => null,
             ]);
 
+            $reportType = GscReportType::tryFrom((string) ($history->search_type ?: 'web')) ?? GscReportType::Web;
+            $searchType = $reportType->value;
             $startDate = $history->start_date?->toDateString() ?? now('America/Los_Angeles')->subDays(self::DEFAULT_WINDOW_DAYS + 1)->toDateString();
             $endDate = $history->end_date?->toDateString() ?? now('America/Los_Angeles')->subDays(2)->toDateString();
 
             try {
-                $rows = $this->analyticsClient->queryAll(
+                // 1. Property/Website-level keyword performance (`query`, `date`)
+                $keywordQueryResult = $this->analyticsClient->queryAllWithMetadata(
                     connection: $connection,
                     propertyUrl: $history->property_url,
-                    reportType: GscReportType::Web,
+                    reportType: $reportType,
+                    startDate: $startDate,
+                    endDate: $endDate,
+                    dimensions: ['query', 'date'],
+                    dataState: GscDataState::Final,
+                    rowLimit: $rowLimit,
+                    baseBackoffMs: $baseBackoffMs,
+                );
+
+                // 2. Article/Page-level keyword performance (`query`, `page`, `date`)
+                $pageQueryResult = $this->analyticsClient->queryAllWithMetadata(
+                    connection: $connection,
+                    propertyUrl: $history->property_url,
+                    reportType: $reportType,
                     startDate: $startDate,
                     endDate: $endDate,
                     dimensions: ['query', 'page', 'date'],
@@ -173,6 +204,7 @@ class KeywordMonitorSyncService
                     'status' => SyncStatus::Failed,
                     'error_code' => $exception->errorCode,
                     'error_message' => $exception->getMessage(),
+                    'duration_ms' => (int) round((microtime(true) - $startedAtMicro) * 1000),
                     'finished_at' => now(),
                 ]);
 
@@ -182,13 +214,54 @@ class KeywordMonitorSyncService
             $propertyHash = GscPerformanceRow::hashProperty($history->property_url);
             $now = now();
 
-            $pageAggregates = [];
             $dailyAggregates = [];
+            $pageAggregates = [];
             $uniqueQueryHashes = [];
             $uniquePageHashes = [];
             $latestDataDate = null;
+            $inBatchDuplicates = 0;
 
-            foreach ($rows as $row) {
+            // Parse Query A: Website/Keyword-level (`keys[0] = query`, `keys[1] = date`)
+            foreach ($keywordQueryResult['rows'] as $row) {
+                $query = trim((string) ($row['keys'][0] ?? ''));
+                $dataDate = trim((string) ($row['keys'][1] ?? ''));
+
+                if ($query === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $dataDate) !== 1) {
+                    continue;
+                }
+
+                $queryHash = KeywordDailyMetric::hashQuery($query);
+                $clicks = max(0, (int) $row['clicks']);
+                $impressions = max(0, (int) $row['impressions']);
+                $position = $row['position'] !== null ? (float) $row['position'] : null;
+
+                $uniqueQueryHashes[$queryHash] = true;
+                if ($latestDataDate === null || $dataDate > $latestDataDate) {
+                    $latestDataDate = $dataDate;
+                }
+
+                $dailyKey = "{$queryHash}|{$dataDate}";
+                if (isset($dailyAggregates[$dailyKey])) {
+                    $inBatchDuplicates++;
+                } else {
+                    $dailyAggregates[$dailyKey] = [
+                        'query' => mb_substr($query, 0, 500),
+                        'query_hash' => $queryHash,
+                        'data_date' => $dataDate,
+                        'clicks' => 0,
+                        'impressions' => 0,
+                        'weighted_pos_sum' => 0.0,
+                        'weighted_impressions' => 0,
+                        'unweighted_pos_sum' => 0.0,
+                        'unweighted_count' => 0,
+                    ];
+                }
+
+                $this->accumulateMetric($dailyAggregates[$dailyKey], $clicks, $impressions, $position);
+            }
+
+            // Parse Query B: Article/Page-level (`keys[0] = query`, `keys[1] = page`, `keys[2] = date`)
+            foreach ($pageQueryResult['rows'] as $row) {
                 $query = trim((string) ($row['keys'][0] ?? ''));
                 $pageUrl = trim((string) ($row['keys'][1] ?? ''));
                 $dataDate = trim((string) ($row['keys'][2] ?? ''));
@@ -203,16 +276,15 @@ class KeywordMonitorSyncService
                 $impressions = max(0, (int) $row['impressions']);
                 $position = $row['position'] !== null ? (float) $row['position'] : null;
 
-                $uniqueQueryHashes[$queryHash] = true;
                 $uniquePageHashes[$pageUrlHash] = true;
-
                 if ($latestDataDate === null || $dataDate > $latestDataDate) {
                     $latestDataDate = $dataDate;
                 }
 
-                // Aggregate per (query, page, date) in case normalized page URLs collapse trailing slash variants
                 $pageKey = "{$queryHash}|{$pageUrlHash}|{$dataDate}";
-                if (! isset($pageAggregates[$pageKey])) {
+                if (isset($pageAggregates[$pageKey])) {
+                    $inBatchDuplicates++;
+                } else {
                     $pageAggregates[$pageKey] = [
                         'query' => mb_substr($query, 0, 500),
                         'query_hash' => $queryHash,
@@ -227,27 +299,15 @@ class KeywordMonitorSyncService
                         'unweighted_count' => 0,
                     ];
                 }
-                $this->accumulateMetric($pageAggregates[$pageKey], $clicks, $impressions, $position);
 
-                // Aggregate per (query, date) using impression-weighted average position
-                $dailyKey = "{$queryHash}|{$dataDate}";
-                if (! isset($dailyAggregates[$dailyKey])) {
-                    $dailyAggregates[$dailyKey] = [
-                        'query' => mb_substr($query, 0, 500),
-                        'query_hash' => $queryHash,
-                        'data_date' => $dataDate,
-                        'clicks' => 0,
-                        'impressions' => 0,
-                        'weighted_pos_sum' => 0.0,
-                        'weighted_impressions' => 0,
-                        'unweighted_pos_sum' => 0.0,
-                        'unweighted_count' => 0,
-                    ];
-                }
-                $this->accumulateMetric($dailyAggregates[$dailyKey], $clicks, $impressions, $position);
+                $this->accumulateMetric($pageAggregates[$pageKey], $clicks, $impressions, $position);
             }
 
-            // Batch match local Articles by normalized_url_hash (ZERO N+1)
+            // Determine existing keys in range to accurately report inserted vs updated audit counts
+            $existingDailyLookup = $this->loadExistingDailyKeys($connection->id, $propertyHash, $searchType, $startDate, $endDate);
+            $existingPageLookup = $this->loadExistingPageKeys($connection->id, $propertyHash, $searchType, $startDate, $endDate);
+
+            // Batch match local Articles strictly by normalized_url_hash (never by title or fallback)
             $articlesByHash = $uniquePageHashes !== []
                 ? Article::withTrashed()
                     ->whereIn('normalized_url_hash', array_keys($uniquePageHashes))
@@ -255,16 +315,54 @@ class KeywordMonitorSyncService
                     ->keyBy('normalized_url_hash')
                 : collect();
 
+            $rowsSaved = 0;
+            $rowsUpdated = 0;
+
+            $dailyPayload = [];
+            foreach ($dailyAggregates as $dailyKey => $agg) {
+                $avgPos = $this->finalizePosition($agg);
+                $ctr = $agg['impressions'] > 0 ? $agg['clicks'] / $agg['impressions'] : 0.0;
+
+                if (isset($existingDailyLookup[$dailyKey])) {
+                    $rowsUpdated++;
+                } else {
+                    $rowsSaved++;
+                }
+
+                $dailyPayload[] = [
+                    'connection_id' => $connection->id,
+                    'sync_history_id' => $history->id,
+                    'property_hash' => $propertyHash,
+                    'search_type' => $searchType,
+                    'query' => $agg['query'],
+                    'query_hash' => $agg['query_hash'],
+                    'data_date' => $agg['data_date'],
+                    'clicks' => $agg['clicks'],
+                    'impressions' => $agg['impressions'],
+                    'ctr' => $ctr,
+                    'avg_position' => $avgPos,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
             $pagePayload = [];
-            foreach ($pageAggregates as $agg) {
+            foreach ($pageAggregates as $pageKey => $agg) {
                 $matchedArticle = $articlesByHash->get($agg['page_url_hash']);
                 $avgPos = $this->finalizePosition($agg);
                 $ctr = $agg['impressions'] > 0 ? $agg['clicks'] / $agg['impressions'] : 0.0;
+
+                if (isset($existingPageLookup[$pageKey])) {
+                    $rowsUpdated++;
+                } else {
+                    $rowsSaved++;
+                }
 
                 $pagePayload[] = [
                     'connection_id' => $connection->id,
                     'sync_history_id' => $history->id,
                     'property_hash' => $propertyHash,
+                    'search_type' => $searchType,
                     'query' => $agg['query'],
                     'query_hash' => $agg['query_hash'],
                     'page_url' => $agg['page_url'],
@@ -281,49 +379,57 @@ class KeywordMonitorSyncService
                 ];
             }
 
-            $dailyPayload = [];
-            foreach ($dailyAggregates as $agg) {
-                $avgPos = $this->finalizePosition($agg);
-                $ctr = $agg['impressions'] > 0 ? $agg['clicks'] / $agg['impressions'] : 0.0;
-
-                $dailyPayload[] = [
-                    'connection_id' => $connection->id,
-                    'sync_history_id' => $history->id,
-                    'property_hash' => $propertyHash,
-                    'query' => $agg['query'],
-                    'query_hash' => $agg['query_hash'],
-                    'data_date' => $agg['data_date'],
-                    'clicks' => $agg['clicks'],
-                    'impressions' => $agg['impressions'],
-                    'ctr' => $ctr,
-                    'avg_position' => $avgPos,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
+            foreach (array_chunk($dailyPayload, 500) as $chunk) {
+                KeywordDailyMetric::query()->upsert(
+                    $chunk,
+                    ['connection_id', 'property_hash', 'search_type', 'query_hash', 'data_date'],
+                    ['sync_history_id', 'query', 'clicks', 'impressions', 'ctr', 'avg_position', 'updated_at']
+                );
             }
 
             foreach (array_chunk($pagePayload, 500) as $chunk) {
                 KeywordPageMetric::query()->upsert(
                     $chunk,
-                    ['connection_id', 'property_hash', 'query_hash', 'page_url_hash', 'data_date'],
+                    ['connection_id', 'property_hash', 'search_type', 'query_hash', 'page_url_hash', 'data_date'],
                     ['sync_history_id', 'page_url', 'article_id', 'page_title', 'clicks', 'impressions', 'ctr', 'avg_position', 'updated_at']
                 );
             }
 
-            foreach (array_chunk($dailyPayload, 500) as $chunk) {
-                KeywordDailyMetric::query()->upsert(
-                    $chunk,
-                    ['connection_id', 'property_hash', 'query_hash', 'data_date'],
-                    ['sync_history_id', 'query', 'clicks', 'impressions', 'ctr', 'avg_position', 'updated_at']
-                );
-            }
+            $totalReceived = count($keywordQueryResult['rows']) + count($pageQueryResult['rows']);
+            $totalRequests = $keywordQueryResult['requests_count'] + $pageQueryResult['requests_count'];
+            $fetchCompleted = $keywordQueryResult['completed'] && $pageQueryResult['completed'];
+            $durationMs = (int) round((microtime(true) - $startedAtMicro) * 1000);
 
             $history->update([
                 'status' => SyncStatus::Completed,
                 'latest_data_date' => $latestDataDate,
-                'rows_received' => count($rows),
+                'rows_received' => $totalReceived,
+                'requests_count' => $totalRequests,
+                'rows_saved' => $rowsSaved,
+                'rows_updated' => $rowsUpdated,
+                'duplicates_prevented' => $rowsUpdated + $inBatchDuplicates,
+                'fetch_completed' => $fetchCompleted,
+                'duration_ms' => $durationMs,
                 'keywords_processed' => count($uniqueQueryHashes),
                 'pages_processed' => count($uniquePageHashes),
+                'audit_metadata' => [
+                    'search_type' => $searchType,
+                    'data_state' => GscDataState::Final->value,
+                    'keyword_query' => [
+                        'dimensions' => ['query', 'date'],
+                        'requests_count' => $keywordQueryResult['requests_count'],
+                        'rows_per_request' => $keywordQueryResult['rows_per_request'],
+                        'rows_received' => count($keywordQueryResult['rows']),
+                        'completed' => $keywordQueryResult['completed'],
+                    ],
+                    'page_query' => [
+                        'dimensions' => ['query', 'page', 'date'],
+                        'requests_count' => $pageQueryResult['requests_count'],
+                        'rows_per_request' => $pageQueryResult['rows_per_request'],
+                        'rows_received' => count($pageQueryResult['rows']),
+                        'completed' => $pageQueryResult['completed'],
+                    ],
+                ],
                 'finished_at' => now(),
             ]);
 
@@ -331,6 +437,58 @@ class KeywordMonitorSyncService
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function loadExistingDailyKeys(
+        int $connectionId,
+        string $propertyHash,
+        string $searchType,
+        string $startDate,
+        string $endDate,
+    ): array {
+        $rows = KeywordDailyMetric::query()
+            ->where('connection_id', $connectionId)
+            ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
+            ->whereDate('data_date', '>=', $startDate)
+            ->whereDate('data_date', '<=', $endDate)
+            ->get(['query_hash', 'data_date']);
+
+        $lookup = [];
+        foreach ($rows as $row) {
+            $lookup["{$row->query_hash}|{$row->data_date->toDateString()}"] = true;
+        }
+
+        return $lookup;
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function loadExistingPageKeys(
+        int $connectionId,
+        string $propertyHash,
+        string $searchType,
+        string $startDate,
+        string $endDate,
+    ): array {
+        $rows = KeywordPageMetric::query()
+            ->where('connection_id', $connectionId)
+            ->where('property_hash', $propertyHash)
+            ->where('search_type', $searchType)
+            ->whereDate('data_date', '>=', $startDate)
+            ->whereDate('data_date', '<=', $endDate)
+            ->get(['query_hash', 'page_url_hash', 'data_date']);
+
+        $lookup = [];
+        foreach ($rows as $row) {
+            $lookup["{$row->query_hash}|{$row->page_url_hash}|{$row->data_date->toDateString()}"] = true;
+        }
+
+        return $lookup;
     }
 
     /**

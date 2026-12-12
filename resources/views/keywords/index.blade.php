@@ -76,8 +76,11 @@
 
         <div class="small text-muted border-top pt-2 mt-3">
             <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-            Keyword Monitor saat ini menggunakan data performa Google Search Console. Posisi yang ditampilkan merupakan <strong>posisi rata-rata</strong> berdasarkan periode data, bukan posisi real-time, dan dapat berubah tergantung periode, perangkat, negara, serta kondisi pencarian.
-            Sinkronisasi otomatis dijadwalkan setiap <strong>Senin pukul 03:00 {{ config('app.timezone') }}</strong>.
+            Posisi merupakan <strong>average position</strong> dari Google Search Console. Hasil pencarian aktual dapat berbeda berdasarkan lokasi, perangkat, waktu, dan konteks pencarian.
+            <span class="d-block mt-1">
+                <strong>Posisi Website</strong> dihitung dari query GSC tingkat properti (<code>query, date</code>), sedangkan <strong>Posisi Artikel</strong> diambil terpisah dari kombinasi <code>query, page, date</code> (sebagian data detail halaman dapat dibatasi oleh Google Search Console).
+                Sinkronisasi otomatis dijadwalkan setiap <strong>Senin pukul 03:00 {{ config('app.timezone') }}</strong>.
+            </span>
         </div>
     </x-nb.card>
 
@@ -261,9 +264,9 @@
             <x-slot:head>
                 <tr>
                     <th>Keyword</th>
-                    <th>Ranking</th>
+                    <th>Posisi Website</th>
                     <th>Halaman</th>
-                    <th>Artikel</th>
+                    <th>Artikel &amp; Posisi Artikel</th>
                     <th class="text-end">Clicks</th>
                     <th class="text-end">Impressions</th>
                     <th class="text-end">CTR</th>
@@ -290,13 +293,16 @@
                         </a>
                     </td>
                     <td>
-                        <div class="fw-bold">{{ $ranking['rank_display'] }}</div>
-                        <div class="small text-muted">
+                        <div class="fw-bold">
                             @if ($ranking['raw_position'] !== null)
-                                Rata-rata {{ $ranking['position_display'] }}
+                                {{ $ranking['position_display'] }}
+                                <span class="small fw-normal text-muted">({{ $ranking['approx_rank_display'] }})</span>
                             @else
-                                Posisi belum tersedia
+                                Tidak tersedia
                             @endif
+                        </div>
+                        <div class="small text-muted">
+                            Periode {{ $overview['active_start_date'] }} s/d {{ $overview['active_end_date'] }}
                         </div>
                     </td>
                     <td>
@@ -314,7 +320,14 @@
                             </div>
                             @if ($primaryPage['page_title'])
                                 <div class="small text-muted text-break">{{ \Illuminate\Support\Str::limit($primaryPage['page_url'], 65) }}</div>
+                            @else
+                                <div class="small text-muted">Judul artikel tidak tersedia</div>
                             @endif
+                            <div class="small text-muted mt-1">
+                                Posisi Artikel:
+                                <strong>{{ $primaryPage['ranking']['raw_position'] !== null ? $primaryPage['ranking']['position_display'] : 'Tidak tersedia' }}</strong>
+                                ({{ $primaryPage['ranking']['page_label'] }})
+                            </div>
                             @if ($item['articles_count'] > 1)
                                 <div class="mt-1">
                                     <a href="{{ $detailUrl }}" class="text-decoration-none">
@@ -323,7 +336,7 @@
                                 </div>
                             @endif
                         @else
-                            <span class="small text-muted">URL tidak tersedia</span>
+                            <span class="small text-muted">URL artikel tidak dikembalikan GSC</span>
                         @endif
                     </td>
                     <td class="text-end fw-bold">{{ number_format($item['clicks']) }}</td>
@@ -416,7 +429,20 @@
                         @if ($run->error_message)
                             <span class="text-danger fw-semibold">{{ $run->error_message }}</span>
                         @else
-                            <span class="text-muted">{{ number_format($run->rows_received) }} baris GSC</span>
+                            <div class="text-muted">
+                                {{ number_format($run->rows_received) }} baris · {{ $run->requests_count }} req · {{ $run->search_type ?? 'web' }}
+                                @if ($run->duration_ms !== null)
+                                    · {{ number_format($run->duration_ms) }}ms
+                                @endif
+                            </div>
+                            @if (auth()->user()?->isAdmin())
+                                <div class="text-muted">
+                                    Simpan: {{ number_format($run->rows_saved) }} · Update: {{ number_format($run->rows_updated) }} · Duplikat dicegah: {{ number_format($run->duplicates_prevented) }}
+                                    @if (! $run->fetch_completed && $run->status?->value === 'completed')
+                                        <span class="text-warning fw-semibold">(batas halaman API tercapai)</span>
+                                    @endif
+                                </div>
+                            @endif
                         @endif
                     </td>
                 </tr>

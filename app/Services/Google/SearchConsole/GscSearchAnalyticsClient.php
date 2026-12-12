@@ -37,11 +37,53 @@ class GscSearchAnalyticsClient
         ?int $rowLimit = null,
         int $baseBackoffMs = 200,
     ): array {
+        return $this->queryAllWithMetadata(
+            connection: $connection,
+            propertyUrl: $propertyUrl,
+            reportType: $reportType,
+            startDate: $startDate,
+            endDate: $endDate,
+            dimensions: $dimensions,
+            dataState: $dataState,
+            rowLimit: $rowLimit,
+            baseBackoffMs: $baseBackoffMs,
+        )['rows'];
+    }
+
+    /**
+     * Query Search Analytics API across paginated `startRow` requests and return rows
+     * alongside safe pagination diagnostics (requests count, rows per request, completion flag).
+     *
+     * @param  list<string>  $dimensions
+     * @return array{
+     *     rows: list<array{keys: list<string>, clicks: int, impressions: int, ctr: float, position: ?float}>,
+     *     requests_count: int,
+     *     rows_per_request: list<int>,
+     *     completed: bool,
+     *     row_limit: int
+     * }
+     *
+     * @throws GscApiException
+     */
+    public function queryAllWithMetadata(
+        GscConnection $connection,
+        string $propertyUrl,
+        GscReportType $reportType,
+        string $startDate,
+        string $endDate,
+        array $dimensions,
+        GscDataState $dataState = GscDataState::Final,
+        ?int $rowLimit = null,
+        int $baseBackoffMs = 200,
+    ): array {
         $accessToken = $this->oauthService->getValidAccessToken($connection);
         $limit = min(max($rowLimit ?? (int) config('seo.gsc.max_rows_per_request', 25000), 1), 25000);
         $endpoint = GscSitesClient::SITES_ENDPOINT.'/'.rawurlencode($propertyUrl).'/searchAnalytics/query';
 
         $allRows = [];
+        $rowsPerRequest = [];
+        $requestsCount = 0;
+        $completed = false;
         $startRow = 0;
 
         for ($page = 0; $page < self::MAX_PAGES; $page++) {
@@ -56,19 +98,28 @@ class GscSearchAnalyticsClient
             ];
 
             $responseRows = $this->requestPageWithRetry($endpoint, $accessToken, $payload, $baseBackoffMs);
+            $requestsCount++;
+            $rowsPerRequest[] = count($responseRows);
 
             foreach ($responseRows as $row) {
                 $allRows[] = $row;
             }
 
             if (count($responseRows) < $limit) {
+                $completed = true;
                 break;
             }
 
             $startRow += $limit;
         }
 
-        return $allRows;
+        return [
+            'rows' => $allRows,
+            'requests_count' => $requestsCount,
+            'rows_per_request' => $rowsPerRequest,
+            'completed' => $completed,
+            'row_limit' => $limit,
+        ];
     }
 
     /**

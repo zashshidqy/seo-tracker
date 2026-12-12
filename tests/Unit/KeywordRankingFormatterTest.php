@@ -7,26 +7,31 @@ use PHPUnit\Framework\TestCase;
 
 class KeywordRankingFormatterTest extends TestCase
 {
-    public function test_formats_exact_boundaries_decimals_over_30_and_null_positions(): void
+    public function test_classifies_pages_using_raw_unrounded_position_boundaries_and_handles_null(): void
     {
         $cases = [
-            [1.0, 'Halaman 1', '#1', 'page_1', '1.0'],
-            [4.2, 'Halaman 1', '#4', 'page_1', '4.2'],
-            [10.0, 'Halaman 1', '#10', 'page_1', '10.0'],
-            [11.0, 'Halaman 2', '#11', 'page_2', '11.0'],
-            [12.6, 'Halaman 2', '#13', 'page_2', '12.6'],
-            [20.0, 'Halaman 2', '#20', 'page_2', '20.0'],
-            [21.0, 'Halaman 3', '#21', 'page_3', '21.0'],
-            [23.4, 'Halaman 3', '#23', 'page_3', '23.4'],
-            [30.0, 'Halaman 3', '#30', 'page_3', '30.0'],
-            [30.5, '30+', '30+', 'page_30_plus', '30.5'],
-            [38.5, '30+', '30+', 'page_30_plus', '38.5'],
+            [1.0, 'Halaman 1', '#1', 'Sekitar #1', 'page_1', '1.0'],
+            [3.4, 'Halaman 1', '#3', 'Sekitar #3', 'page_1', '3.4'],
+            [10.0, 'Halaman 1', '#10', 'Sekitar #10', 'page_1', '10.0'],
+            // > 10.0 to 20.0 MUST be Halaman 2 (including 10.4!)
+            [10.4, 'Halaman 2', '#10', 'Sekitar #10', 'page_2', '10.4'],
+            [12.6, 'Halaman 2', '#13', 'Sekitar #13', 'page_2', '12.6'],
+            [19.6, 'Halaman 2', '#20', 'Sekitar #20', 'page_2', '19.6'],
+            [20.0, 'Halaman 2', '#20', 'Sekitar #20', 'page_2', '20.0'],
+            // > 20.0 to 30.0 MUST be Halaman 3 (including 20.4!)
+            [20.4, 'Halaman 3', '#20', 'Sekitar #20', 'page_3', '20.4'],
+            [25.2, 'Halaman 3', '#25', 'Sekitar #25', 'page_3', '25.2'],
+            [30.0, 'Halaman 3', '#30', 'Sekitar #30', 'page_3', '30.0'],
+            // > 30.0 MUST be 30+ (including 30.4!)
+            [30.4, '30+', '30+', '30+', 'page_30_plus', '30.4'],
+            [35.8, '30+', '30+', '30+', 'page_30_plus', '35.8'],
         ];
 
-        foreach ($cases as [$pos, $expectedPage, $expectedRank, $expectedBucket, $expectedDisplay]) {
+        foreach ($cases as [$pos, $expectedPage, $expectedRank, $expectedApprox, $expectedBucket, $expectedDisplay]) {
             $res = KeywordRankingFormatter::formatPosition($pos);
             $this->assertSame($expectedPage, $res['page_label'], "Page mismatch for {$pos}");
             $this->assertSame($expectedRank, $res['rank_display'], "Rank mismatch for {$pos}");
+            $this->assertSame($expectedApprox, $res['approx_rank_display'], "Approx rank mismatch for {$pos}");
             $this->assertSame($expectedBucket, $res['page_bucket'], "Bucket mismatch for {$pos}");
             $this->assertSame($expectedDisplay, $res['position_display'], "Display mismatch for {$pos}");
             $this->assertSame($pos, $res['raw_position']);
@@ -37,6 +42,7 @@ class KeywordRankingFormatterTest extends TestCase
         $this->assertSame('unavailable', $nullRes['page_bucket']);
         $this->assertSame('Tidak tersedia', $nullRes['page_label']);
         $this->assertSame('—', $nullRes['rank_display']);
+        $this->assertSame('Tidak tersedia', $nullRes['approx_rank_display']);
         $this->assertNotSame('30+', $nullRes['rank_display']);
         $this->assertNotSame('30+', $nullRes['page_label']);
     }
@@ -64,9 +70,9 @@ class KeywordRankingFormatterTest extends TestCase
         $this->assertSame('Data baru', $new['label']);
         $this->assertNotSame('stable', $new['status']);
 
-        // Previous period has no data at all -> Tidak tersedia (never Stabil)
+        // Previous period has no data at all -> Data pembanding tidak tersedia
         $unavail = KeywordRankingFormatter::comparePosition(4.5, null, false);
         $this->assertSame('unavailable', $unavail['status']);
-        $this->assertSame('Tidak tersedia', $unavail['label']);
+        $this->assertSame('Data pembanding tidak tersedia', $unavail['label']);
     }
 }
