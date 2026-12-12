@@ -199,6 +199,20 @@
                 </td>
                 <td>
                     <div class="fw-semibold">{{ $check->message }}</div>
+                    @if (! empty($check->details['skips']) && is_array($check->details['skips']))
+                        <ul class="small mb-1 mt-1 ps-3">
+                            @foreach ($check->details['skips'] as $skip)
+                                <li>
+                                    @if (isset($skip['from_position'], $skip['to_position']) && (int) $skip['from_position'] > 0)
+                                        <span class="text-muted">[Urutan #{{ $skip['from_position'] }} → #{{ $skip['to_position'] }}]</span>
+                                    @elseif (isset($skip['to_position']))
+                                        <span class="text-muted">[Judul H1 → Urutan #{{ $skip['to_position'] }}]</span>
+                                    @endif
+                                    {{ $skip['summary'] ?? '' }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                     @if ($check->recommendation)
                         <div class="small text-muted mt-1">{{ $check->recommendation }}</div>
                     @endif

@@ -11,6 +11,102 @@ use DOMXPath;
 
 class HtmlDocumentParser
 {
+    /**
+     * Exact CSS class tokens identifying hidden elements (never matched as arbitrary substrings
+     * so wrapper classes like `page-header-hidden` are not falsely excluded).
+     *
+     * @var list<string>
+     */
+    private const HIDDEN_CLASS_TOKENS = [
+        'hidden',
+        'd-none',
+        'sr-only',
+        'visually-hidden',
+        'screen-reader-text',
+        'elementor-hidden-desktop',
+        'elementor-screen-only',
+    ];
+
+    /**
+     * Exact CSS class/id tokens identifying non-article chrome (navigation, sidebar, footer,
+     * widgets, breadcrumbs, related posts, comments, popups, modals, ads, share boxes).
+     *
+     * @var list<string>
+     */
+    private const EXCLUDED_CONTAINER_TOKENS = [
+        'site-header',
+        'masthead',
+        'main-header',
+        'top-header',
+        'global-header',
+        'main-navigation',
+        'site-navigation',
+        'navbar',
+        'offcanvas',
+        'offcanvas-header',
+        'site-footer',
+        'entry-footer',
+        'footer-wrapper',
+        'footer-elementor',
+        'footer-elementor-wrapper',
+        'footer-widgets',
+        'sidebar',
+        'secondary',
+        'widget',
+        'widget-area',
+        'widgets',
+        'textwidget',
+        'breadcrumb',
+        'breadcrumbs',
+        'yoast-breadcrumb',
+        'related-posts',
+        'related-articles',
+        'related-post',
+        'recommended-articles',
+        'recommended-posts',
+        'yarpp-related',
+        'jp-relatedposts',
+        'comments',
+        'comments-area',
+        'comment-respond',
+        'comment-list',
+        'post-navigation',
+        'nav-links',
+        'pagination',
+        'popup',
+        'modal',
+        'modal-header',
+        'modal-content',
+        'modal-dialog',
+        'elementor-popup-modal',
+        'ad',
+        'ads',
+        'adsense',
+        'advertisement',
+        'ad-container',
+        'sponsored',
+        'share-buttons',
+        'sharedaddy',
+        'social-share',
+        'author-box',
+        'author-bio',
+    ];
+
+    /**
+     * ARIA roles that never belong to main article prose.
+     *
+     * @var list<string>
+     */
+    private const EXCLUDED_ROLES = [
+        'navigation',
+        'complementary',
+        'contentinfo',
+        'banner',
+        'dialog',
+        'alertdialog',
+        'search',
+    ];
+
     public function __construct(private readonly DomainAllowlistService $allowlistService) {}
 
     public function parseFromCrawlResult(CrawlResult $result): ParsedHtmlDocument
@@ -62,13 +158,17 @@ class HtmlDocumentParser
                 'image' => $this->extractMetaContents($xpath, 'property', 'og:image')[0] ?? null,
             ];
 
-            [$mainNode, $confidence] = $this->locateMainContentNode($xpath);
+            [$mainNode, $confidence, $mainContentSelector, $mainContentIdentified] = $this->locateMainContentNode($xpath);
             $mainContentText = $mainNode !== null ? $this->extractCleanText($mainNode) : '';
             $wordCount = $mainContentText !== ''
                 ? count(preg_split('/\s+/u', $mainContentText, -1, PREG_SPLIT_NO_EMPTY) ?: [])
                 : 0;
 
-            [$h1, $h2, $h3, $headingSequence] = $this->extractHeadings($xpath);
+            [$h1, $h2, $h3, $headingSequence, $h1Context] = $this->extractHeadings(
+                $xpath,
+                $mainNode,
+                $mainContentIdentified
+            );
 
             $pageHost = strtolower((string) (parse_url($finalUrl, PHP_URL_HOST) ?? ''));
             $allowedHosts = $this->allowlistService->getAllowedHosts();
@@ -96,6 +196,9 @@ class HtmlDocumentParser
                 mainContentConfidence: $confidence,
                 images: $images,
                 links: $links,
+                mainContentIdentified: $mainContentIdentified,
+                mainContentSelector: $mainContentSelector,
+                h1Context: $h1Context,
             );
         } finally {
             libxml_clear_errors();
@@ -198,50 +301,57 @@ class HtmlDocumentParser
     }
 
     /**
-     * @return array{0: ?DOMNode, 1: 'high'|'medium'|'low'}
+     * @return array{0: ?DOMNode, 1: 'high'|'medium'|'low', 2: ?string, 3: bool}
      */
     private function locateMainContentNode(DOMXPath $xpath): array
     {
         $highConfidenceQueries = [
-            '//*[contains(concat(" ", normalize-space(@class), " "), " entry-content ")]',
-            '//*[contains(concat(" ", normalize-space(@class), " "), " post-content ")]',
-            '//*[contains(concat(" ", normalize-space(@class), " "), " wp-block-post-content ")]',
-            '//main//article',
-            '//article',
+            '.entry-content' => '//*[contains(concat(" ", normalize-space(@class), " "), " entry-content ")]',
+            '.post-content' => '//*[contains(concat(" ", normalize-space(@class), " "), " post-content ")]',
+            '.article-content' => '//*[contains(concat(" ", normalize-space(@class), " "), " article-content ")]',
+            '.wp-block-post-content' => '//*[contains(concat(" ", normalize-space(@class), " "), " wp-block-post-content ")]',
+            '[itemprop="articleBody"]' => '//*[@itemprop="articleBody"]',
+            '.elementor-widget-theme-post-content' => '//*[contains(concat(" ", normalize-space(@class), " "), " elementor-widget-theme-post-content ")]',
+            'main article' => '//main//article',
+            'article' => '//article',
         ];
 
-        foreach ($highConfidenceQueries as $query) {
+        foreach ($highConfidenceQueries as $selectorLabel => $query) {
             $nodes = $xpath->query($query);
             if ($nodes !== false && $nodes->length > 0) {
-                $bestNode = $this->pickLargestTextNode($nodes);
+                $bestNode = $this->pickLargestValidContentNode($nodes);
                 if ($bestNode !== null && $this->extractCleanText($bestNode) !== '') {
-                    return [$bestNode, 'high'];
+                    return [$bestNode, 'high', $selectorLabel, true];
                 }
             }
         }
 
         $mainNodes = $xpath->query('//main');
         if ($mainNodes !== false && $mainNodes->length > 0) {
-            $bestMain = $this->pickLargestTextNode($mainNodes);
+            $bestMain = $this->pickLargestValidContentNode($mainNodes);
             if ($bestMain !== null && $this->extractCleanText($bestMain) !== '') {
-                return [$bestMain, 'medium'];
+                return [$bestMain, 'medium', 'main', true];
             }
         }
 
         $bodyNodes = $xpath->query('//body');
         if ($bodyNodes !== false && $bodyNodes->length > 0) {
-            return [$bodyNodes->item(0), 'low'];
+            return [$bodyNodes->item(0), 'low', null, false];
         }
 
-        return [null, 'low'];
+        return [null, 'low', null, false];
     }
 
-    private function pickLargestTextNode(\DOMNodeList $nodes): ?DOMNode
+    private function pickLargestValidContentNode(\DOMNodeList $nodes): ?DOMNode
     {
         $best = null;
         $bestLength = -1;
 
         foreach ($nodes as $node) {
+            if ($node instanceof DOMElement && ($this->isHiddenElement($node) || $this->isInsideExcludedContainer($node, null, true))) {
+                continue;
+            }
+
             $len = strlen($this->extractCleanText($node));
             if ($len > $bestLength) {
                 $best = $node;
@@ -280,44 +390,287 @@ class HtmlDocumentParser
     }
 
     /**
-     * @return array{0: list<string>, 1: list<string>, 2: list<string>, 3: list<array{level: int, text: string}>}
+     * Extract article headings strictly from the identified main content container (never global nav/sidebar/footer),
+     * while resolving the WordPress article title H1 context when rendered outside `.entry-content`.
+     *
+     * @return array{
+     *     0: list<string>,
+     *     1: list<string>,
+     *     2: list<string>,
+     *     3: list<array{level: int, text: string, position: int}>,
+     *     4: 'in_content'|'outside_content'|'unavailable'
+     * }
      */
-    private function extractHeadings(DOMXPath $xpath): array
+    private function extractHeadings(DOMXPath $xpath, ?DOMNode $mainNode, bool $mainContentIdentified): array
     {
         $h1 = [];
         $h2 = [];
         $h3 = [];
         $sequence = [];
+        $seenNodeIds = [];
+        $h1Context = 'unavailable';
 
-        $nodes = $xpath->query('//h1|//h2|//h3|//h4|//h5|//h6');
-        if ($nodes === false) {
-            return [$h1, $h2, $h3, $sequence];
+        if ($mainContentIdentified && $mainNode !== null) {
+            $nodes = $xpath->query('.//h1|.//h2|.//h3|.//h4|.//h5|.//h6', $mainNode);
+            if ($nodes !== false) {
+                $position = 0;
+
+                foreach ($nodes as $node) {
+                    if (! $node instanceof DOMElement) {
+                        continue;
+                    }
+
+                    $nodeId = spl_object_id($node);
+                    if (isset($seenNodeIds[$nodeId])) {
+                        continue;
+                    }
+                    $seenNodeIds[$nodeId] = true;
+
+                    if ($this->isExcludedHeadingNode($node, $mainNode)) {
+                        continue;
+                    }
+
+                    $level = (int) substr(strtolower($node->tagName), 1);
+                    $text = $this->normalizeWhitespace($node->textContent);
+
+                    if (! $this->isMeaningfulHeadingText($text)) {
+                        continue;
+                    }
+
+                    $position++;
+                    $sequence[] = [
+                        'level' => $level,
+                        'text' => $text,
+                        'position' => $position,
+                    ];
+
+                    if ($level === 1) {
+                        $h1[] = $text;
+                    } elseif ($level === 2) {
+                        $h2[] = $text;
+                    } elseif ($level === 3) {
+                        $h3[] = $text;
+                    }
+                }
+            }
         }
 
-        foreach ($nodes as $node) {
-            if (! $node instanceof DOMElement) {
+        if ($h1 !== []) {
+            $h1Context = 'in_content';
+        } else {
+            $externalH1 = $this->extractArticleHeaderH1($xpath, $mainNode, $seenNodeIds);
+            if ($externalH1 !== []) {
+                $h1 = $externalH1;
+                $h1Context = 'outside_content';
+            }
+        }
+
+        return [$h1, $h2, $h3, $sequence, $h1Context];
+    }
+
+    /**
+     * Resolve authentic article title H1 rendered by WordPress themes outside `.entry-content`
+     * (e.g., `<article><header class="entry-header"><h1>...</h1></header></article>` or `.pageheader-title`),
+     * strictly excluding global header/nav/sidebar/footer/widget/modal H1s.
+     *
+     * @param  array<int, bool>  $seenNodeIds
+     * @return list<string>
+     */
+    private function extractArticleHeaderH1(DOMXPath $xpath, ?DOMNode $mainNode, array $seenNodeIds): array
+    {
+        $scopes = [];
+
+        if ($mainNode !== null) {
+            $articleAncestor = $this->findAncestorByTag($mainNode, 'article');
+            if ($articleAncestor !== null) {
+                $scopes[] = $articleAncestor;
+            }
+
+            $mainAncestor = $this->findAncestorByTag($mainNode, 'main');
+            if ($mainAncestor !== null) {
+                $scopes[] = $mainAncestor;
+            }
+        }
+
+        // Document fallback for WordPress themes that render `.page-header > .pageheader-title > h1` outside `<article>`
+        $scopes[] = null;
+
+        foreach ($scopes as $scope) {
+            $nodes = $scope !== null
+                ? $xpath->query('.//h1', $scope)
+                : $xpath->query('//h1');
+
+            if ($nodes === false || $nodes->length === 0) {
                 continue;
             }
 
-            $level = (int) substr(strtolower($node->tagName), 1);
-            $text = $this->normalizeWhitespace($node->textContent);
+            $found = [];
+            foreach ($nodes as $node) {
+                if (! $node instanceof DOMElement) {
+                    continue;
+                }
 
-            if ($text === '') {
-                continue;
+                $nodeId = spl_object_id($node);
+                if (isset($seenNodeIds[$nodeId])) {
+                    continue;
+                }
+
+                if ($this->isExcludedHeadingNode($node, $scope)) {
+                    continue;
+                }
+
+                $text = $this->normalizeWhitespace($node->textContent);
+                if (! $this->isMeaningfulHeadingText($text)) {
+                    continue;
+                }
+
+                $seenNodeIds[$nodeId] = true;
+                $found[] = $text;
             }
 
-            $sequence[] = ['level' => $level, 'text' => $text];
-
-            if ($level === 1) {
-                $h1[] = $text;
-            } elseif ($level === 2) {
-                $h2[] = $text;
-            } elseif ($level === 3) {
-                $h3[] = $text;
+            if ($found !== []) {
+                return $found;
             }
         }
 
-        return [$h1, $h2, $h3, $sequence];
+        return [];
+    }
+
+    private function isExcludedHeadingNode(DOMElement $node, ?DOMNode $stopBoundary): bool
+    {
+        if ($this->isHiddenElement($node)) {
+            return true;
+        }
+
+        return $this->isInsideExcludedContainer($node, $stopBoundary, false);
+    }
+
+    private function isHiddenElement(DOMElement $node): bool
+    {
+        $current = $node;
+
+        while ($current instanceof DOMElement) {
+            if ($current->hasAttribute('hidden')) {
+                return true;
+            }
+
+            if (strtolower(trim($current->getAttribute('aria-hidden'))) === 'true') {
+                return true;
+            }
+
+            $style = strtolower($current->getAttribute('style'));
+            if ($style !== '' && preg_match('/(?:display\s*:\s*none|visibility\s*:\s*hidden)/i', $style) === 1) {
+                return true;
+            }
+
+            foreach ($this->extractTokens($current->getAttribute('class')) as $token) {
+                if (in_array($token, self::HIDDEN_CLASS_TOKENS, true)) {
+                    return true;
+                }
+            }
+
+            $current = $current->parentNode;
+        }
+
+        return false;
+    }
+
+    private function isInsideExcludedContainer(DOMElement $node, ?DOMNode $stopBoundary, bool $checkAncestorsOnly): bool
+    {
+        $current = $checkAncestorsOnly ? $node->parentNode : $node;
+
+        while ($current instanceof DOMElement) {
+            if ($stopBoundary !== null && $current->isSameNode($stopBoundary)) {
+                break;
+            }
+
+            $tag = strtolower($current->tagName);
+
+            if (in_array($tag, ['nav', 'aside', 'footer', 'form', 'dialog', 'template', 'noscript'], true)) {
+                return true;
+            }
+
+            // Exclude global site <header>, but preserve article-level <header> inside <article> (e.g. entry-header)
+            if ($tag === 'header' && $this->isGlobalSiteHeader($current)) {
+                return true;
+            }
+
+            $role = strtolower(trim($current->getAttribute('role')));
+            if ($role !== '' && in_array($role, self::EXCLUDED_ROLES, true)) {
+                return true;
+            }
+
+            $tokens = array_merge(
+                $this->extractTokens($current->getAttribute('class')),
+                $this->extractTokens($current->getAttribute('id'))
+            );
+
+            foreach ($tokens as $token) {
+                if (in_array($token, self::EXCLUDED_CONTAINER_TOKENS, true)) {
+                    return true;
+                }
+            }
+
+            $current = $current->parentNode;
+        }
+
+        return false;
+    }
+
+    private function isGlobalSiteHeader(DOMElement $header): bool
+    {
+        // If <header> is inside <article>, treat it as article header unless explicitly marked as global nav/site header.
+        $insideArticle = $this->findAncestorByTag($header, 'article') !== null;
+        $tokens = array_merge(
+            $this->extractTokens($header->getAttribute('class')),
+            $this->extractTokens($header->getAttribute('id'))
+        );
+
+        foreach ($tokens as $token) {
+            if (in_array($token, ['site-header', 'masthead', 'main-header', 'top-header', 'global-header', 'navbar', 'offcanvas-header'], true)) {
+                return true;
+            }
+        }
+
+        if ($insideArticle) {
+            return false;
+        }
+
+        // Any <header> outside <article> is treated as site-level header chrome.
+        return true;
+    }
+
+    private function findAncestorByTag(DOMNode $node, string $targetTag): ?DOMElement
+    {
+        $target = strtolower($targetTag);
+        $current = $node->parentNode;
+
+        while ($current instanceof DOMElement) {
+            if (strtolower($current->tagName) === $target) {
+                return $current;
+            }
+            $current = $current->parentNode;
+        }
+
+        return null;
+    }
+
+    private function isMeaningfulHeadingText(string $text): bool
+    {
+        return $text !== '' && preg_match('/[\p{L}\p{N}]/u', $text) === 1;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extractTokens(string $raw): array
+    {
+        $trimmed = strtolower(trim($raw));
+        if ($trimmed === '') {
+            return [];
+        }
+
+        return array_values(array_filter(preg_split('/\s+/', $trimmed) ?: [], static fn (string $t): bool => $t !== ''));
     }
 
     /**

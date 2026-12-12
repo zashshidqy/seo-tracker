@@ -14,7 +14,7 @@ readonly class ParsedHtmlDocument
      * @param  list<string>  $h1
      * @param  list<string>  $h2
      * @param  list<string>  $h3
-     * @param  list<array{level: int, text: string}>  $headingSequence
+     * @param  list<array{level: int, text: string, position?: int}>  $headingSequence
      * @param  list<array{src: string, alt: ?string, has_alt: bool, is_decorative: bool, width: ?int, height: ?int}>  $images
      * @param  list<array{href: string, text: string, is_internal: bool, is_valid_syntax: bool, host: ?string}>  $links
      * @param  list<string>  $redirectChain
@@ -39,6 +39,9 @@ readonly class ParsedHtmlDocument
         public string $mainContentConfidence,
         public array $images,
         public array $links,
+        public bool $mainContentIdentified = true,
+        public ?string $mainContentSelector = null,
+        public string $h1Context = 'unavailable',
     ) {}
 
     public function primaryTitle(): ?string
