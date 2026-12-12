@@ -21,9 +21,12 @@
         'ai_assistant' => request()->routeIs('ai.assistant.index', 'ai.assistant.show'),
         'ai_usage' => request()->routeIs('ai.usage.index'),
         'gsc_performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
-        'keyword_monitor' => request()->routeIs(
-            'keywords.index',
-            'keywords.show',
+        'keyword_monitor' => request()->routeIs('keywords.index', 'keywords.show'),
+        'serp_ranking' => request()->routeIs(
+            'serp-ranking.index',
+            'serp-ranking.create',
+            'serp-ranking.show',
+            'serp-ranking.edit',
             'manage-keywords.index',
             'manage-keywords.create',
             'manage-keywords.show',
@@ -66,9 +69,9 @@
     </div>
 
     <div class="nb-sidebar-scroll">
-        {{-- MENU UTAMA --}}
-        <nav class="nb-nav-section" aria-label="Menu Utama">
-            <p class="nb-nav-heading">Menu Utama</p>
+        {{-- DASHBOARD --}}
+        <nav class="nb-nav-section" aria-label="Dashboard">
+            <p class="nb-nav-heading">Dashboard</p>
             <ul class="nb-nav-list">
                 <li>
                     <a
@@ -99,7 +102,7 @@
                     >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">Articles</span>
+                            <span class="nb-sidebar-text">Article Management</span>
                         </span>
                     </a>
                 </li>
@@ -199,12 +202,25 @@
                     <a
                         href="{{ route('keywords.index') }}"
                         class="nb-nav-link {{ $navActive['keyword_monitor'] ? 'is-active' : '' }}"
-                        title="Keyword Monitor (Beta)"
+                        title="Keyword Monitor (GSC)"
                         @if($navActive['keyword_monitor']) aria-current="page" @endif
                     >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-binoculars-fill" aria-hidden="true"></i>
                             <span class="nb-sidebar-text">Keyword Monitor</span>
+                        </span>
+                    </a>
+                </li>
+                <li>
+                    <a
+                        href="{{ route('serp-ranking.index') }}"
+                        class="nb-nav-link {{ $navActive['serp_ranking'] ? 'is-active' : '' }}"
+                        title="SERP Ranking (Beta)"
+                        @if($navActive['serp_ranking']) aria-current="page" @endif
+                    >
+                        <span class="nb-nav-link-left">
+                            <i class="bi bi-trophy-fill" aria-hidden="true"></i>
+                            <span class="nb-sidebar-text">SERP Ranking</span>
                         </span>
                         <span class="nb-badge nb-badge-warning nb-sidebar-badge ms-auto">BETA</span>
                     </a>
@@ -220,12 +236,12 @@
                     <a
                         href="{{ route('reports.index') }}"
                         class="nb-nav-link {{ $navActive['reports'] ? 'is-active' : '' }}"
-                        title="SEO Reports"
+                        title="Reports"
                         @if($navActive['reports']) aria-current="page" @endif
                     >
                         <span class="nb-nav-link-left">
                             <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">SEO Reports</span>
+                            <span class="nb-sidebar-text">Reports</span>
                         </span>
                     </a>
                 </li>
