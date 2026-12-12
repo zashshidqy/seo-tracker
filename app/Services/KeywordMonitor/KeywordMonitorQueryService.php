@@ -8,6 +8,7 @@ use App\Models\GscPerformanceRow;
 use App\Models\KeywordDailyMetric;
 use App\Models\KeywordPageMetric;
 use App\Models\KeywordSyncHistory;
+use App\Models\ManagedKeyword;
 use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -16,7 +17,7 @@ class KeywordMonitorQueryService
 {
     public const VALID_PAGE_FILTERS = ['page_1', 'page_2', 'page_3', 'page_30_plus'];
 
-    public const VALID_SORTS = ['rank_asc', 'rank_desc', 'impressions_desc', 'clicks_desc'];
+    public const VALID_SORTS = ['impressions_desc', 'clicks_desc', 'ctr_desc', 'keyword_asc', 'rank_asc', 'rank_desc'];
 
     /**
      * Build overview dataset, statistics, sync metadata, and paginated keyword rows.
@@ -188,12 +189,15 @@ class KeywordMonitorQueryService
         $effectiveSort = in_array($sort, self::VALID_SORTS, true) ? $sort : 'impressions_desc';
         usort($filtered, static function (array $a, array $b) use ($effectiveSort): int {
             return match ($effectiveSort) {
-                'rank_asc' => ($a['avg_position'] ?? 999999.0) <=> ($b['avg_position'] ?? 999999.0)
-                    ?: ($b['impressions'] <=> $a['impressions']),
-                'rank_desc' => ($b['avg_position'] ?? -1.0) <=> ($a['avg_position'] ?? -1.0)
-                    ?: ($b['impressions'] <=> $a['impressions']),
                 'clicks_desc' => ($b['clicks'] <=> $a['clicks'])
                     ?: ($b['impressions'] <=> $a['impressions']),
+                'ctr_desc' => ($b['ctr'] <=> $a['ctr'])
+                    ?: ($b['impressions'] <=> $a['impressions']),
+                'keyword_asc' => strcasecmp((string) $a['query'], (string) $b['query']),
+                'rank_asc' => ($b['clicks'] <=> $a['clicks'])
+                    ?: ($b['impressions'] <=> $a['impressions']),
+                'rank_desc' => ($b['impressions'] <=> $a['impressions'])
+                    ?: ($b['clicks'] <=> $a['clicks']),
                 default => ($b['impressions'] <=> $a['impressions'])
                     ?: ($b['clicks'] <=> $a['clicks']),
             };
@@ -203,15 +207,22 @@ class KeywordMonitorQueryService
         $safePage = max(1, $currentPage);
         $slice = array_slice($filtered, ($safePage - 1) * $perPage, $perPage);
 
-        // Attach matching articles in ONE batch query for the visible page only (zero N+1)
+        // Attach matching articles and optional SERP Ranking navigation ID (navigation only, no data mixing)
         $visibleHashes = array_column($slice, 'query_hash');
         $pagesByQuery = $this->fetchPagesForQueries($connection->id, $propertyHash, $searchType, $visibleHashes, $activeStart, $activeEnd);
+        $managedIdByHash = $visibleHashes !== []
+            ? ManagedKeyword::query()
+                ->whereIn('keyword_hash', $visibleHashes)
+                ->pluck('id', 'keyword_hash')
+                ->all()
+            : [];
 
         foreach ($slice as &$item) {
             $pages = $pagesByQuery[$item['query_hash']] ?? [];
             $item['pages'] = $pages;
             $item['articles_count'] = count($pages);
             $item['primary_page'] = $pages[0] ?? null;
+            $item['serp_managed_keyword_id'] = $managedIdByHash[$item['query_hash']] ?? null;
         }
         unset($item);
 
@@ -370,10 +381,15 @@ class KeywordMonitorQueryService
             ];
         }
 
+        $serpManagedKeywordId = ManagedKeyword::query()
+            ->where('keyword_hash', $queryHash)
+            ->value('id');
+
         return [
             'query' => $queryText,
             'query_hash' => $queryHash,
             'property_url' => $propertyUrl,
+            'serp_managed_keyword_id' => $serpManagedKeywordId,
             'clicks' => $summary['clicks'],
             'impressions' => $summary['impressions'],
             'ctr' => $summary['ctr'],

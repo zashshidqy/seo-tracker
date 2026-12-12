@@ -21,7 +21,8 @@ class ManualSerpCheckController extends Controller
         $validated = $request->validate([
             'managed_keyword_id' => ['required', 'integer', 'exists:managed_keywords,id'],
             'device' => ['required', 'in:desktop,mobile'],
-            'status' => ['required', 'in:found,not_found_within_limit'],
+            'status' => ['required', 'in:found,not_found_within_limit,incomplete_check,failed'],
+            'organic_results_checked' => ['nullable', 'integer', 'min:0', 'max:30'],
             'checked_at' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'results' => ['nullable', 'array', 'max:10'],
@@ -43,6 +44,7 @@ class ManualSerpCheckController extends Controller
             data: [
                 'device' => $validated['device'],
                 'status' => $validated['status'],
+                'organic_results_checked' => $validated['organic_results_checked'] ?? null,
                 'checked_at' => $validated['checked_at'] ?? null,
                 'notes' => $validated['notes'] ?? null,
                 'results' => $validated['results'] ?? [],
@@ -52,9 +54,12 @@ class ManualSerpCheckController extends Controller
         );
 
         $deviceLabel = $snapshot->device->label();
-        $rankText = $snapshot->domain_rank !== null
-            ? "posisi #{$snapshot->domain_rank}"
-            : 'tidak ditemukan dalam 30 hasil';
+        $rankText = match ($snapshot->status->value) {
+            'found' => "Organic Ranking #{$snapshot->domain_rank}",
+            'not_found_within_limit' => '30+ (tidak ditemukan setelah 30 hasil organik)',
+            'incomplete_check' => 'Belum diperiksa lengkap',
+            default => 'Gagal diperiksa',
+        };
 
         $message = "Hasil observasi manual ({$deviceLabel}) untuk \"{$keyword->keyword}\" berhasil dicatat ({$rankText}).";
 

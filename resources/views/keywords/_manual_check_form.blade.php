@@ -66,13 +66,20 @@
         <div class="col-12 col-md-2">
             <label for="manualSerpStatus" class="form-label fw-bold">Status <span class="text-danger">*</span></label>
             <select id="manualSerpStatus" name="status" class="form-select nb-input" required>
-                <option value="found" @selected($prefillStatus === 'found')>Ditemukan (1–30)</option>
-                <option value="not_found_within_limit" @selected($prefillStatus === 'not_found_within_limit')>Tidak ditemukan (30 hasil)</option>
+                <option value="found" @selected($prefillStatus === 'found')>Ditemukan (#1–#30)</option>
+                <option value="not_found_within_limit" @selected($prefillStatus === 'not_found_within_limit')>30+ (30 hasil diperiksa)</option>
+                <option value="incomplete_check" @selected($prefillStatus === 'incomplete_check')>Belum diperiksa lengkap</option>
+                <option value="failed" @selected($prefillStatus === 'failed')>Gagal diperiksa</option>
             </select>
             @error('status')
                 <div class="text-danger small mt-1">{{ $message }}</div>
             @enderror
         </div>
+    </div>
+
+    <div class="small text-muted mt-2">
+        <i class="bi bi-funnel me-1" aria-hidden="true"></i>
+        <strong>Aturan Organic Ranking:</strong> Hitung hanya hasil organik standar (#1–#30). Abaikan iklan/Sponsored, People Also Ask, Knowledge Panel, Local Pack/Maps, Carousel, dan AI Overview.
     </div>
 
     <div id="manualSerpFoundSection" class="mt-3 pt-3 border-top">

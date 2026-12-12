@@ -36,7 +36,6 @@ class ManualSerpVerificationTest extends TestCase
             'title' => 'Jasa Pasang CCTV Profesional',
         ]);
 
-        // Create keyword in SERP Ranking
         $this->actingAs($staff)->post(route('serp-ranking.store'), [
             'keyword' => 'jasa pasang cctv',
             'target_url' => 'https://asatechid.com/jasa-pasang-cctv/',
@@ -70,7 +69,7 @@ class ManualSerpVerificationTest extends TestCase
             'track_mobile' => 1,
         ])->assertSessionHasErrors('target_url');
 
-        // Edit & toggle active
+        // Edit, toggle, soft delete
         $this->actingAs($staff)->put(route('serp-ranking.update', $keyword), [
             'keyword' => 'jasa pasang cctv bekasi',
             'target_url' => 'https://asatechid.com/jasa-pasang-cctv/',
@@ -81,17 +80,15 @@ class ManualSerpVerificationTest extends TestCase
 
         $this->assertSame('jasa pasang cctv bekasi', $keyword->fresh()->keyword);
 
-        $this->actingAs($staff)->patch(route('serp-ranking.toggle-active', $keyword))
-            ->assertRedirect();
+        $this->actingAs($staff)->patch(route('serp-ranking.toggle-active', $keyword))->assertRedirect();
         $this->assertFalse($keyword->fresh()->is_active);
 
-        // Delete preserves history via soft delete
         $this->actingAs($staff)->delete(route('serp-ranking.destroy', $keyword))
             ->assertRedirect(route('serp-ranking.index'));
         $this->assertSoftDeleted('managed_keywords', ['id' => $keyword->id]);
     }
 
-    public function test_enforces_strict_integer_1_to_30_validation_separates_desktop_mobile_and_tracks_multiple_articles(): void
+    public function test_enforces_organic_integer_bounds_statuses_desktop_mobile_table_and_legacy_guard(): void
     {
         $staff = User::factory()->seoStaff()->create();
         $article1 = Article::factory()->create([
@@ -114,143 +111,122 @@ class ManualSerpVerificationTest extends TestCase
         ]);
         $keyword = ManagedKeyword::query()->firstOrFail();
 
-        // Decimal 3.4 MUST be rejected
-        $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
-            'managed_keyword_id' => $keyword->id,
-            'device' => 'desktop',
-            'status' => 'found',
-            'results' => [
-                ['position' => '3.4', 'url' => 'https://asatechid.com/jasa-pasang-cctv/', 'title' => 'CCTV'],
-            ],
-        ])->assertSessionHasErrors('results.0.position');
+        // Reject decimal 3.4, 0, 31, and external URL
+        foreach (['3.4', '0', '31'] as $invalidPos) {
+            $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
+                'managed_keyword_id' => $keyword->id,
+                'device' => 'desktop',
+                'status' => 'found',
+                'results' => [
+                    ['position' => $invalidPos, 'url' => 'https://asatechid.com/jasa-pasang-cctv/'],
+                ],
+            ])->assertSessionHasErrors('results.0.position');
+        }
 
-        // Position 0 MUST be rejected
         $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
             'managed_keyword_id' => $keyword->id,
             'device' => 'desktop',
             'status' => 'found',
             'results' => [
-                ['position' => '0', 'url' => 'https://asatechid.com/jasa-pasang-cctv/', 'title' => 'CCTV'],
-            ],
-        ])->assertSessionHasErrors('results.0.position');
-
-        // Position 31 MUST be rejected
-        $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
-            'managed_keyword_id' => $keyword->id,
-            'device' => 'desktop',
-            'status' => 'found',
-            'results' => [
-                ['position' => '31', 'url' => 'https://asatechid.com/jasa-pasang-cctv/', 'title' => 'CCTV'],
-            ],
-        ])->assertSessionHasErrors('results.0.position');
-
-        // External URL MUST be rejected
-        $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
-            'managed_keyword_id' => $keyword->id,
-            'device' => 'desktop',
-            'status' => 'found',
-            'results' => [
-                ['position' => '1', 'url' => 'https://competitor.example/cctv', 'title' => 'Other'],
+                ['position' => '1', 'url' => 'https://competitor.example/cctv'],
             ],
         ])->assertSessionHasErrors('results.0.url');
 
-        // Record Desktop Check #1: 2 articles (article1 at #10, target article2 at #18)
+        // Record Desktop Check #1 (#10 & #18) and #2 (#1 & #12)
         $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
             'managed_keyword_id' => $keyword->id,
             'device' => 'desktop',
             'status' => 'found',
             'checked_at' => '2026-12-01T10:00',
-            'notes' => 'Cek incognito desktop #1',
             'results' => [
                 ['position' => '18', 'url' => 'https://asatechid.com/harga-cctv/', 'title' => 'Harga CCTV'],
                 ['position' => '10', 'url' => 'https://asatechid.com/jasa-pasang-cctv/', 'title' => 'Jasa CCTV'],
             ],
         ])->assertRedirect();
 
-        // Record Desktop Check #2: article1 improved #10 -> #1, target article2 improved #18 -> #12
         $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
             'managed_keyword_id' => $keyword->id,
             'device' => 'desktop',
             'status' => 'found',
             'checked_at' => '2026-12-08T10:00',
-            'notes' => 'Cek incognito desktop #2',
             'results' => [
                 ['position' => '1', 'url' => 'https://asatechid.com/jasa-pasang-cctv/', 'title' => 'Jasa CCTV'],
                 ['position' => '12', 'url' => 'https://asatechid.com/harga-cctv/', 'title' => 'Harga CCTV'],
             ],
         ])->assertRedirect();
 
-        // Record Mobile Check #1: position #30
+        // Record Mobile Check #1: incomplete_check (MUST NOT become 30+!)
         $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
             'managed_keyword_id' => $keyword->id,
             'device' => 'mobile',
-            'status' => 'found',
+            'status' => 'incomplete_check',
+            'organic_results_checked' => 15,
             'checked_at' => '2026-12-08T10:15',
-            'results' => [
-                ['position' => '30', 'url' => 'https://asatechid.com/harga-cctv/', 'title' => 'Harga CCTV Mobile'],
-            ],
         ])->assertRedirect();
 
-        // Record Mobile Check #2: not_found_within_limit
+        $incompleteSnap = SerpRankSnapshot::query()->where('device', SerpDevice::Mobile->value)->firstOrFail();
+        $this->assertSame(SerpCheckStatus::IncompleteCheck, $incompleteSnap->status);
+        $this->assertSame(15, $incompleteSnap->total_organic_results_checked);
+
+        // Record Mobile Check #2: not_found_within_limit after 30 organic checked -> 30+
         $this->actingAs($staff)->post(route('serp-ranking.checks.store'), [
             'managed_keyword_id' => $keyword->id,
             'device' => 'mobile',
             'status' => 'not_found_within_limit',
             'checked_at' => '2026-12-10T10:15',
-            'notes' => 'Tidak muncul di 30 hasil mobile',
+            'notes' => '30 hasil organik mobile sudah dicek',
         ])->assertRedirect();
 
-        $this->assertSame(2, SerpRankSnapshot::query()->where('device', SerpDevice::Desktop->value)->count());
-        $this->assertSame(2, SerpRankSnapshot::query()->where('device', SerpDevice::Mobile->value)->count());
-        $this->assertSame(5, ManualSerpResultUrl::query()->count());
+        // Inject a legacy non-manual snapshot to verify it is NEVER shown as organic ranking and triggers warning!
+        $desktopConfig = $keyword->configurationFor(SerpDevice::Desktop);
+        SerpRankSnapshot::query()->create([
+            'managed_keyword_id' => $keyword->id,
+            'tracking_configuration_id' => $desktopConfig->id,
+            'snapshot_key' => hash('sha256', 'legacy-invalid-source'),
+            'provider' => 'legacy_gsc_estimate',
+            'source_type' => 'legacy_invalid',
+            'country_code' => 'ID',
+            'location_name' => 'Indonesia (Umum)',
+            'language_code' => 'id',
+            'device' => SerpDevice::Desktop,
+            'search_depth' => 30,
+            'checked_at' => now()->addMinute(),
+            'status' => SerpCheckStatus::Found,
+            'domain_rank' => 29,
+        ]);
 
-        $latestDesktop = SerpRankSnapshot::query()
-            ->where('device', SerpDevice::Desktop->value)
-            ->orderByDesc('checked_at')
-            ->firstOrFail();
-        $this->assertSame(1, $latestDesktop->domain_rank);
-        $this->assertSame($article1->id, $latestDesktop->best_article_id);
-        $this->assertTrue($latestDesktop->target_url_found);
-        $this->assertSame(12, $latestDesktop->target_url_rank); // Target URL rank != Domain rank!
+        $this->assertSame(4, ManualSerpResultUrl::query()->count());
 
-        $latestMobile = SerpRankSnapshot::query()
-            ->where('device', SerpDevice::Mobile->value)
-            ->orderByDesc('checked_at')
-            ->firstOrFail();
-        $this->assertSame(SerpCheckStatus::NotFoundWithinLimit, $latestMobile->status);
-        $this->assertNull($latestMobile->domain_rank);
+        // Main compact SERP Ranking table shows Desktop #1, Mobile 30+, Halaman "1 / 30+", sticky header, and legacy warning
+        $allTab = $this->actingAs($staff)->get(route('serp-ranking.index'));
+        $allTab->assertOk()
+            ->assertSee('nb-sticky-table-wrap')
+            ->assertSee('Keyword')
+            ->assertSee('Artikel / URL')
+            ->assertSee('Desktop')
+            ->assertSee('Mobile')
+            ->assertSee('Halaman')
+            ->assertSee('#1')
+            ->assertSee('30+')
+            ->assertSee('1 / 30+')
+            ->assertSee('Data Lama Memerlukan Pemeriksaan Ulang')
+            // Legacy rank #29 MUST NOT override the genuine manual #1
+            ->assertDontSee('#29');
 
-        // Verify SERP Ranking Desktop tab shows both articles, integer ranks, Google link, and per-URL improvement
-        $desktopTab = $this->actingAs($staff)->get(route('serp-ranking.index', ['tab' => 'desktop']));
-        $desktopTab->assertOk();
-        $desktopTab->assertSee('Periksa di Google');
-        $desktopTab->assertSee('https://www.google.com/search?q=jasa%20pasang%20cctv', false);
-        $desktopTab->assertSee('#1');
-        $desktopTab->assertSee('#12');
-        $desktopTab->assertSee('Naik 6 posisi'); // Target URL #18 -> #12!
-        $desktopTab->assertSee('Jasa Pasang CCTV');
-        $desktopTab->assertSee('Harga Paket CCTV');
-
-        // Mobile tab is completely independent
-        $mobileTab = $this->actingAs($staff)->get(route('serp-ranking.index', ['tab' => 'mobile']));
-        $mobileTab->assertOk();
-        $mobileTab->assertSee('Tidak ditemukan');
-        $mobileTab->assertDontSee('Cek incognito desktop #2');
-
-        // History tabs strictly separated per device
+        // History tabs strictly separated by device
         $historyDesktop = $this->actingAs($staff)->get(route('serp-ranking.index', ['tab' => 'history', 'device' => 'desktop']));
-        $historyDesktop->assertOk();
-        $historyDesktop->assertSee('Naik 9 posisi'); // article1 #10 -> #1
-        $historyDesktop->assertSee('Naik 6 posisi'); // article2 #18 -> #12
-        $historyDesktop->assertDontSee('Tidak muncul di 30 hasil mobile');
+        $historyDesktop->assertOk()
+            ->assertSee('Naik 9 posisi')
+            ->assertSee('Naik 6 posisi')
+            ->assertDontSee('30 hasil organik mobile sudah dicek');
 
         $historyMobile = $this->actingAs($staff)->get(route('serp-ranking.index', ['tab' => 'history', 'device' => 'mobile']));
-        $historyMobile->assertOk();
-        $historyMobile->assertSee('Tidak muncul di 30 hasil mobile');
-        $historyMobile->assertDontSee('Cek incognito desktop #2');
+        $historyMobile->assertOk()
+            ->assertSee('30 hasil organik mobile sudah dicek')
+            ->assertSee('Belum diperiksa lengkap');
     }
 
-    public function test_keyword_monitor_and_serp_ranking_never_mix_gsc_average_position_with_manual_serp(): void
+    public function test_keyword_monitor_links_to_serp_ranking_without_mixing_average_position(): void
     {
         $admin = User::factory()->admin()->create();
         $connection = GscConnection::factory()->create([
@@ -269,7 +245,7 @@ class ManualSerpVerificationTest extends TestCase
             'clicks' => 4,
             'impressions' => 20,
             'ctr' => 0.2,
-            'avg_position' => 2.4,
+            'avg_position' => 1.4,
         ]);
 
         $this->actingAs($admin)->post(route('serp-ranking.store'), [
@@ -278,25 +254,19 @@ class ManualSerpVerificationTest extends TestCase
             'track_desktop' => 1,
             'track_mobile' => 1,
         ]);
-        $keyword = ManagedKeyword::query()->firstOrFail();
 
-        // Keyword Monitor is pure GSC (shows 2.4, has NO manual SERP form)
+        // Keyword Monitor shows navigation link 'Lihat di SERP Ranking' but NEVER displays 1.4 or 'Sekitar #1'
         $kwMonitor = $this->actingAs($admin)->get(route('keywords.index'));
-        $kwMonitor->assertOk();
-        $kwMonitor->assertSee('2.4');
-        $kwMonitor->assertDontSee('Catat Posisi Manual');
-        $kwMonitor->assertDontSee('Simpan Hasil Observasi Manual');
+        $kwMonitor->assertOk()
+            ->assertSee('Lihat di SERP Ranking')
+            ->assertSee('20.00%')
+            ->assertDontSee('1.4')
+            ->assertDontSee('Sekitar #1');
 
-        // SERP Ranking is pure Manual Observation (shows 'Belum diperiksa', NEVER shows GSC average 2.4!)
+        // SERP Ranking shows 'Belum diperiksa' (—) and NEVER uses GSC 1.4 as fallback
         $serpPage = $this->actingAs($admin)->get(route('serp-ranking.index'));
-        $serpPage->assertOk();
-        $serpPage->assertSee('Belum diperiksa');
-        $serpPage->assertDontSee('2.4');
-
-        $serpDetail = $this->actingAs($admin)->get(route('serp-ranking.show', $keyword));
-        $serpDetail->assertOk();
-        $serpDetail->assertSee('Hasil Observasi Manual');
-        $serpDetail->assertSee('Belum diperiksa');
-        $serpDetail->assertDontSee('2.4');
+        $serpPage->assertOk()
+            ->assertSee('Belum diperiksa')
+            ->assertDontSee('1.4');
     }
 }

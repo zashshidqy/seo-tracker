@@ -1,59 +1,64 @@
-# Navigasi Global, Keyword Monitor (GSC), & SERP Ranking (Beta) — SEO TRACKER
+# Keyword Monitor (GSC) & SERP Ranking (Organic Ranking) — SEO TRACKER
 
-**Biaya Tambahan:** **`Rp0` (100% Gratis — Tanpa SERP API Berbayar, Tanpa Free Trial Berbayar, Tanpa Scraping Google)**
-
----
-
-## 1. Struktur Navigasi Global
-
-Sidebar SEO TRACKER dikelompokkan berdasarkan alur kerja pengguna. Hanya menu **SERP Ranking** yang menyandang badge `BETA`:
-
-| Grup Menu | Menu | Fungsi Utama |
-|---|---|---|
-| **Dashboard** | Dashboard | Ringkasan terpisah dari Google Search Console, Audit SEO Internal, dan aktivitas SERP Manual. |
-| **Konten** | Article Management | Pengelolaan daftar artikel, Focus Keyword Yoast, dan pemicu audit SEO. |
-| **SEO Tools** | SEO Checker | Daftar snapshot audit SEO on-page (21 aturan, coverage, detail isu). |
-| **SEO Tools** | Audit History | Perbandingan dua snapshot audit artikel untuk memverifikasi progres perbaikan. |
-| **SEO Tools** | SEO Issues | Daftar dan tindak lanjut isu SEO berdasarkan tingkat keparahan. |
-| **SEO Tools** | AI SEO Assistant / AI Usage & Credits | Optimasi konten berbantuan AI dan pemakaian kuota pribadi. |
-| **Search Performance** | GSC Performance | Analisis performa Google Search Console berdasarkan preset dimensi. |
-| **Search Performance** | **Keyword Monitor** | Menu mandiri performa search query Google Search Console (Average Position, Clicks, Impressions, CTR, artikel terkait, sync mingguan). |
-| **Search Performance** | **SERP Ranking** **[BETA]** | Menu mandiri pengelolaan keyword manual & pencatatan posisi organik artikel Google (angka bulat 1–30, Desktop & Mobile terpisah, Rp0). |
-| **Reports** | Reports | Pratinjau dan ekspor laporan SEO & GSC (PDF / Excel). |
-| **Configuration** | Google Connection / Settings / Users / Operations / AI Admin / Profil Saya | Integrasi OAuth, allowlist/sitemap, manajemen user, queue monitor, dan profil. |
+**Biaya Tambahan:** **`Rp0` (100% Gratis — Tanpa SERP API Berbayar, Tanpa Free Trial, Tanpa Scraping Google)**
 
 ---
 
-## 2. Perbedaan Keyword Monitor vs SERP Ranking
-
-Kedua menu **dipisahkan sepenuhnya** agar data agregat Google Search Console tidak pernah tercampur dengan observasi posisi artikel:
+## 1. Perbedaan Keyword Monitor vs SERP Ranking
 
 | Aspek | Keyword Monitor (`/keywords`) | SERP Ranking (`/serp-ranking`) **[BETA]** |
 |---|---|---|
-| **Sumber Data** | Google Search Console API (gratis, read-only) | Observasi Manual oleh pengguna (Rp0, tanpa scraping & tanpa API berbayar) |
-| **Jenis Posisi** | **Average Position** (desimal rata-rata impresi, *bukan ranking real-time*) | **Posisi Organik Integer** (`#1` s.d. `#30` per artikel/URL) |
-| **Pembaruan** | Manual (`Update Sekarang`) & Otomatis Mingguan (Senin 03:00 `Asia/Jakarta`) | Pemeriksaan Manual oleh pengguna + pengingat berkala |
-| **Perangkat** | Agregat properti web GSC | **Desktop** dan **Mobile** terpisah penuh (snapshot & histori masing-masing) |
-| **Pemetaan Artikel** | `query, date` (Posisi Website) terpisah dari `query, page, date` (Posisi Artikel) | Pencocokan URL eksak/canonical (`UrlNormalizer`); Target URL tidak pernah diganti ranking domain |
+| **Tujuan** | Memantau performa pencarian resmi dari Google Search Console | Mengelola keyword manual & mencatat **Organic Ranking** artikel |
+| **Metrik Utama** | `Clicks`, `Impressions`, `CTR`, `Artikel terdeteksi` | `Organic Ranking` integer (`#1`–`#30`, `30+`) per artikel/URL |
+| **Average Position** | **Tidak ditampilkan sebagai ranking** (kolom histori GSC tetap aman di DB) | **Tidak pernah digunakan** (tidak ada fallback ke GSC) |
+| **Pembaruan** | Manual (`Update Sekarang`) & Otomatis Mingguan (Senin 03:00 `Asia/Jakarta`) | Observasi Manual oleh pengguna (`Periksa di Google` → `Catat`) |
+| **Perangkat** | Agregat properti web GSC | **Desktop** dan **Mobile** terpisah penuh (tidak pernah dirata-ratakan) |
+
+Jika sebuah query GSC juga terdaftar di SERP Ranking, Keyword Monitor menyediakan tombol navigasi **`Lihat di SERP Ranking`** (hanya navigasi, bukan pencampuran data).
 
 ---
 
-## 3. Panduan Menggunakan SERP Ranking (Manual & Gratis)
+## 2. Definisi Organic Ranking & Pengecualian Iklan (Sponsored)
 
-1. **Kelola Keyword:** Buka **SERP Ranking** → klik **`+ Tambah Keyword`**. Isi Keyword (wajib), Target URL (opsional, wajib domain perusahaan pada *Allowed Hosts*), aktifkan Desktop & Mobile, catatan opsional. Konfigurasi default: **Google · Indonesia (Umum) · Bahasa `id` · Batas 30 hasil organik · Rp0**.
-2. **Periksa di Google:** Klik **`Periksa di Google`** pada perangkat yang sesuai (Desktop di komputer, Mobile di ponsel; disarankan mode penyamaran / incognito).
-3. **Aturan Penghitungan Organik (1–30):**
-   - Hitung **hanya hasil organik standar** urutan `#1` sampai `#30`.
-   - **Jangan menghitung** iklan (*Sponsored/Ads*), *People Also Ask*, *Knowledge Panel*, atau *Related Searches*.
-   - Posisi wajib **integer 1–30** (desimal seperti `3.4`, `0`, atau `31` ditolak sistem).
-   - Jika beberapa URL website muncul, catat masing-masing URL dengan posisinya sendiri.
-   - Jika tidak muncul dalam 30 hasil organik, pilih status **`Tidak ditemukan dalam 30 hasil`** (bukan `#31` atau `30+`).
-4. **Histori & Perbandingan:** Setiap observasi disimpan sebagai snapshot permanen (`Hasil Observasi Manual`) tanpa menimpa histori lama. Perubahan posisi hanya dibandingkan terhadap **keyword, URL artikel, perangkat, negara, bahasa, dan metode yang identik**. Tab **Bandingkan Desktop vs Mobile** hanya menampilkan keduanya berdampingan tanpa merata-ratakan posisi.
+**Organic Ranking** adalah urutan listing organik standar website perusahaan pada hasil pencarian Google Indonesia (`gl=id`, `hl=id`, Indonesia umum).
+
+### Elemen yang WAJIB Diabaikan (Tidak Dihitung):
+- **Iklan / Sponsored / Sponsored Results / Ads / Advertisement**
+- **People Also Ask** & **Related Searches**
+- **Knowledge Panel** & **Navigasi Google**
+- **Google Maps / Local Pack**
+- **Image Carousel**, **Video Carousel**, & **AI Overview**
+
+> Rich result organik yang merupakan listing halaman website standar tetap dihitung sebagai listing organik sesuai URL tujuannya.
+
+### Contoh Penghitungan:
+- Sponsored Result #1 → *diabaikan*
+- Organic website lain → **#1**
+- Organic website lain → **#2**
+- Organic artikel perusahaan → **#3** *(bukan #4!)*
 
 ---
 
-## 4. Batasan Akurasi & Database
+## 3. Aturan Batas 30 Hasil & Klasifikasi Halaman
 
-- **Batasan:** Pengaturan *Indonesia umum* bukan jaminan urutan identik di seluruh kota di Indonesia; hasil observasi manual mencerminkan sesi browser pengguna saat diperiksa. *Average Position* di GSC adalah rata-rata historis impresi.
-- **Konfirmasi Biaya:** Tidak ada integrasi SERP API berbayar, tidak ada free trial berbayar, tidak ada saldo tersembunyi, dan tidak ada scraping otomatis ke Google.
-- **Database Aman:** Menggunakan tabel `managed_keywords`, `keyword_tracking_configurations`, `serp_rank_snapshots`, `manual_serp_result_urls`, serta tabel GSC (`keyword_daily_metrics`, `keyword_page_metrics`, `keyword_sync_histories`) tanpa migration destruktif (`migrate:fresh`/`db:wipe` tidak pernah digunakan).
+Klasifikasi halaman menggunakan blok **10 listing organik per halaman**:
+
+| Organic Ranking | Tampilan | Halaman |
+|---|---|---|
+| `1 – 10` | `#1` – `#10` | Halaman 1 (`1`) |
+| `11 – 20` | `#11` – `#20` | Halaman 2 (`2`) |
+| `21 – 30` | `#21` – `#30` | Halaman 3 (`3`) |
+| Tidak ditemukan setelah **30 hasil organik** diperiksa | `30+` (`not_found_within_limit`) | `30+` |
+| Pemeriksaan belum mencapai 30 hasil | `Belum diperiksa lengkap` (`incomplete_check`) | `—` *(tidak dianggap `30+`)* |
+| Pemeriksaan gagal | `Gagal diperiksa` (`failed`) | `—` *(tidak dianggap `30+`)* |
+| Belum pernah diperiksa | `Belum diperiksa` | `—` |
+
+Nilai desimal (`3.4`), `0`, atau `31` ditolak oleh validasi server.
+
+---
+
+## 4. Pemetaan URL Artikel, Data Lama, & Batasan
+
+- **Pemetaan URL (`OrganicSerpRankingCalculator` & `ManualSerpCheckService`):** Mencocokkan berdasarkan **Exact URL → Canonical URL terverifikasi → Normalisasi URL aman (`UrlNormalizer`)** pada domain perusahaan (*Allowed Hosts*). Tidak pernah mencocokkan berdasarkan kemiripan judul atau slug. Setiap artikel memiliki posisinya sendiri; posisi Target URL tidak pernah diganti ranking domain.
+- **Data Lama:** Seluruh histori GSC (`keyword_daily_metrics`, `keyword_page_metrics`) tetap tersimpan aman di database tanpa `migrate:fresh`/`db:wipe`, tetapi tidak pernah dikonversi atau dibulatkan menjadi Organic Ranking. Snapshot lama dengan `source_type != manual_observation` otomatis diabaikan dan ditandai untuk pemeriksaan ulang manual.
+- **Batasan:** Satu sesi observasi mencerminkan kondisi pencarian Google saat diperiksa, bukan jaminan urutan identik di seluruh kota/daerah di Indonesia.

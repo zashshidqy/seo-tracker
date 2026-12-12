@@ -359,30 +359,30 @@ class KeywordMonitorTest extends TestCase
         $response->assertOk()
             ->assertSee('Keyword Monitor')
             ->assertSee('Total Clicks')
+            ->assertSee('Total Impressions')
             ->assertSee('Average CTR')
-            ->assertSee('Posisi Website')
-            ->assertSee('Posisi Artikel')
+            ->assertSee('Artikel terdeteksi')
+            ->assertSee('nb-sticky-table-wrap')
             ->assertSee($q1)
-            ->assertSee('3.4')
-            ->assertSee('Sekitar #3')
-            ->assertSee('Halaman 1')
-            ->assertSee('+1 artikel lainnya')
-            ->assertSee('Naik 4.6')
+            ->assertSee('2 artikel')
             ->assertSee('page=2')
-            ->assertDontSee('Catat Posisi Manual')
-            ->assertDontSee('Simpan Hasil Observasi Manual');
+            // Average Position / fake ranking labels MUST NEVER appear as ranking in Keyword Monitor
+            ->assertDontSee('Sekitar #3')
+            ->assertDontSee('Posisi Website')
+            ->assertDontSee('Posisi Artikel:')
+            ->assertDontSee('Catat Organic Ranking');
 
         $this->assertSame(1, substr_count($response->getContent(), 'nb-nav-link is-active'));
 
-        // Detail page displays Website position AND separate Article positions for both articles
+        // Detail page displays GSC clicks/impressions/CTR and both articles WITHOUT decimal ranking positions
         $detailResp = $this->actingAs($admin)->get(route('keywords.show', $q1Hash));
         $detailResp->assertOk()
-            ->assertSee('Posisi Rata-rata Website')
-            ->assertSee('Posisi Artikel')
+            ->assertSee('Total Clicks')
+            ->assertSee('Total Impressions')
             ->assertSee('Artikel Utama CCTV')
             ->assertSee('Artikel Kedua CCTV')
-            ->assertSee('3.4')
-            ->assertSee('6.2');
+            ->assertDontSee('Posisi Rata-rata Website')
+            ->assertDontSee('Posisi Artikel:');
         $this->assertSame(1, substr_count($detailResp->getContent(), 'nb-nav-link is-active'));
     }
 }

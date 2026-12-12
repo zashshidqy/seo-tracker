@@ -25,7 +25,7 @@ class SerpMonitorQueryService
      * @return array<string, mixed>
      */
     public function getSerpRankingData(
-        string $tab = 'desktop',
+        string $tab = 'all',
         string $search = '',
         string $pageFilter = '',
         string $statusFilter = '',
@@ -36,8 +36,16 @@ class SerpMonitorQueryService
         string $path = '/serp-ranking',
         array $queryParams = [],
     ): array {
-        $activeTab = in_array($tab, ['desktop', 'mobile', 'compare', 'history'], true) ? $tab : 'desktop';
+        $activeTab = in_array($tab, ['all', 'desktop', 'mobile', 'history'], true) ? $tab : 'all';
         $normalizedHistDevice = in_array($historyDevice, ['desktop', 'mobile'], true) ? $historyDevice : 'desktop';
+
+        // Audit any legacy non-manual snapshots so they are NEVER shown as organic ranking
+        $legacyInvalidCount = SerpRankSnapshot::query()
+            ->where(function ($q): void {
+                $q->whereNull('source_type')
+                    ->orWhere('source_type', '!=', SerpRankSnapshot::SOURCE_MANUAL_OBSERVATION);
+            })
+            ->count();
 
         $allManaged = ManagedKeyword::query()
             ->with(['article:id,title,url', 'trackingConfigurations'])
@@ -141,21 +149,50 @@ class SerpMonitorQueryService
             if ($statusFilter === 'inactive' && $kw->is_active) {
                 continue;
             }
-            if ($statusFilter === '' && ! $kw->is_active && $activeTab !== 'compare') {
-                // Default view shows active monitored keywords; user can filter 'inactive' to view paused keywords
+            if ($statusFilter === '' && ! $kw->is_active) {
                 continue;
             }
 
-            if (in_array($activeTab, ['desktop', 'mobile'], true)) {
-                if ($pageFilter !== '' && $ranking['page_bucket'] !== $pageFilter) {
+            $desktopRanking = SerpRankFormatter::format($desktopLatest?->domain_rank, $desktopLatest?->status);
+            $mobileRanking = SerpRankFormatter::format($mobileLatest?->domain_rank, $mobileLatest?->status);
+            $desktopUrls = $this->extractUrlsWithChange($desktopLatest, $desktopPrev);
+            $mobileUrls = $this->extractUrlsWithChange($mobileLatest, $mobilePrev);
+
+            // Filter by page / status against active tab's device (or either device on 'all' tab)
+            if ($pageFilter !== '') {
+                $matchesPage = match ($activeTab) {
+                    'desktop' => $desktopRanking['page_bucket'] === $pageFilter,
+                    'mobile' => $mobileRanking['page_bucket'] === $pageFilter,
+                    default => $desktopRanking['page_bucket'] === $pageFilter || $mobileRanking['page_bucket'] === $pageFilter,
+                };
+                if (! $matchesPage) {
                     continue;
                 }
-                if (in_array($statusFilter, ['found', 'not_found_within_limit', 'unchecked'], true) && $ranking['status_code'] !== $statusFilter) {
+            }
+
+            if (in_array($statusFilter, ['found', 'not_found_within_limit', 'incomplete_check', 'failed', 'unchecked'], true)) {
+                $matchesStatus = match ($activeTab) {
+                    'desktop' => $desktopRanking['status_code'] === $statusFilter,
+                    'mobile' => $mobileRanking['status_code'] === $statusFilter,
+                    default => $desktopRanking['status_code'] === $statusFilter || $mobileRanking['status_code'] === $statusFilter,
+                };
+                if (! $matchesStatus) {
                     continue;
                 }
             }
 
             $googleUrl = GoogleSearchUrlBuilder::build($kw->keyword, $kw->country_code, $kw->language_code);
+
+            // Pick primary displayed article URL (target URL if set, else best URL from desktop or mobile)
+            $primaryUrl = $kw->target_url
+                ?: ($desktopLatest?->best_url ?: $mobileLatest?->best_url);
+            $primaryTitle = $kw->article?->title
+                ?: ($desktopLatest?->best_title ?: $mobileLatest?->best_title);
+            $primaryArticleId = $kw->article_id
+                ?: ($desktopLatest?->best_article_id ?: $mobileLatest?->best_article_id);
+            $latestAnyCheckedAt = $desktopLatest?->checked_at && $mobileLatest?->checked_at
+                ? ($desktopLatest->checked_at->gt($mobileLatest->checked_at) ? $desktopLatest->checked_at : $mobileLatest->checked_at)
+                : ($desktopLatest?->checked_at ?? $mobileLatest?->checked_at);
 
             $deviceRows[] = [
                 'keyword_model' => $kw,
@@ -163,23 +200,24 @@ class SerpMonitorQueryService
                 'config' => $activeCfg,
                 'latest_snapshot' => $activeLatest,
                 'ranking' => $ranking,
-                'urls' => $urls,
-                'change' => $primaryChange,
-                'checked_at' => $activeLatest?->checked_at,
-            ];
-
-            $compareRows[] = [
-                'keyword_model' => $kw,
-                'google_search_url' => $googleUrl,
                 'desktop_snapshot' => $desktopLatest,
                 'mobile_snapshot' => $mobileLatest,
-                'desktop_ranking' => SerpRankFormatter::format($desktopLatest?->domain_rank, $desktopLatest?->status),
-                'mobile_ranking' => SerpRankFormatter::format($mobileLatest?->domain_rank, $mobileLatest?->status),
+                'desktop_ranking' => $desktopRanking,
+                'mobile_ranking' => $mobileRanking,
+                'combined_page_label' => SerpRankFormatter::formatCombinedPageLabel($desktopRanking, $mobileRanking),
                 'comparison' => SerpRankFormatter::compareDesktopVsMobile($desktopLatest, $mobileLatest),
+                'primary_url' => $primaryUrl,
+                'primary_title' => $primaryTitle,
+                'primary_article_id' => $primaryArticleId,
+                'desktop_urls' => $desktopUrls,
+                'mobile_urls' => $mobileUrls,
+                'urls' => $urls,
+                'change' => $primaryChange,
+                'checked_at' => $activeTab === 'all' ? $latestAnyCheckedAt : $activeLatest?->checked_at,
             ];
         }
 
-        $sourceCollection = collect($activeTab === 'compare' ? $compareRows : $deviceRows);
+        $sourceCollection = collect($deviceRows);
         $rowsPaginator = new LengthAwarePaginator(
             items: $sourceCollection->slice(($currentPage - 1) * $perPage, $perPage)->values(),
             total: $sourceCollection->count(),
@@ -232,6 +270,7 @@ class SerpMonitorQueryService
                 'mobile_last_checked' => $mobileLastChecked,
                 'gsc_last_sync' => $latestGscSyncAt,
                 'needs_manual_reminder' => $needsManualReminder,
+                'legacy_invalid_count' => $legacyInvalidCount,
             ],
             'rows' => $rowsPaginator,
             'history_rows' => $historyPaginator,

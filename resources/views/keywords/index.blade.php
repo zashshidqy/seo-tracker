@@ -37,11 +37,11 @@
                 <span>Properti: <strong class="text-dark">{{ $propertyUrl }}</strong></span>
             @endif
             <span>
-                Status sinkronisasi terakhir:
+                Sinkronisasi terakhir:
                 <strong class="text-dark">{{ $latestSync?->finished_at?->timezone($tz)->format('d M Y H:i') ?? ($latestSync ? $latestSync->statusLabelIndonesian() : 'Belum pernah') }}</strong>
             </span>
             <span>
-                Tanggal data GSC terbaru:
+                Data GSC terbaru:
                 <strong class="text-dark">{{ $latestDataDate ?: 'Belum tersedia' }}</strong>
             </span>
             <span>Jadwal otomatis: <strong class="text-dark">Setiap Senin 03:00 {{ $tz }}</strong></span>
@@ -49,7 +49,7 @@
 
         <x-slot:actions>
             <x-nb.button :href="route('serp-ranking.index')" size="sm" icon="bi-trophy-fill">
-                Buka SERP Ranking
+                SERP Ranking
             </x-nb.button>
             @if (! $connected)
                 @can('connect', App\Models\GscConnection::class)
@@ -78,9 +78,9 @@
 
         <div class="small text-muted">
             <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-            Posisi yang ditampilkan adalah <strong>Average Position (Posisi Rata-rata)</strong> dari Google Search Console, bukan posisi ranking aktual real-time.
-            <strong>Posisi Website</strong> (<code>query, date</code>) dan <strong>Posisi Artikel</strong> (<code>query, page, date</code>) dipisahkan secara tegas.
-            Untuk mencatat posisi organik aktual per artikel secara manual (angka bulat 1–30), gunakan menu terpisah <a href="{{ route('serp-ranking.index') }}" class="fw-bold text-dark text-decoration-underline">SERP Ranking</a>.
+            Halaman ini menampilkan performa pencarian resmi Google Search Console (<strong>Clicks</strong>, <strong>Impressions</strong>, <strong>CTR</strong>, dan artikel yang memperoleh impresi).
+            Data GSC tidak digunakan sebagai nomor posisi ranking; untuk memantau <strong>Organic Ranking</strong> aktual per artikel (angka bulat 1–30), gunakan menu terpisah
+            <a href="{{ route('serp-ranking.index') }}" class="fw-bold text-dark text-decoration-underline">SERP Ranking</a>.
         </div>
     </x-nb.page-header>
 
@@ -106,7 +106,7 @@
             variant="empty"
             icon="bi-google"
             title="Google Search Console Belum Terhubung"
-            description="Hubungkan akun Google Search Console melalui menu Google Connection untuk melihat performa search query dan mengaktifkan sinkronisasi otomatis mingguan."
+            description="Hubungkan akun Google Search Console melalui menu Google Connection untuk memantau performa klik, impresi, dan CTR query pencarian."
             class="mb-4"
         >
             @can('connect', App\Models\GscConnection::class)
@@ -125,8 +125,8 @@
             </x-nb.alert>
         @endif
 
-        {{-- Primary Performance Stats --}}
-        <div class="row g-3 mb-3">
+        {{-- 4 Clean Performance Summary Cards (GSC Metrics Only) --}}
+        <div class="row g-3 mb-4">
             <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="Total Keyword"
@@ -168,63 +168,34 @@
             </div>
         </div>
 
-        {{-- Average Position Page Distribution --}}
-        <div class="row g-3 mb-4">
-            <div class="col-6 col-md-3">
-                <x-nb.metric-card label="Halaman 1 (Avg 1–10)" :value="number_format($stats['page_1'])" icon="bi-1-circle-fill" meta="Berdasarkan average position" source="GSC" />
-            </div>
-            <div class="col-6 col-md-3">
-                <x-nb.metric-card label="Halaman 2 (Avg >10–20)" :value="number_format($stats['page_2'])" icon="bi-2-circle-fill" meta="Berdasarkan average position" source="GSC" />
-            </div>
-            <div class="col-6 col-md-3">
-                <x-nb.metric-card label="Halaman 3 (Avg >20–30)" :value="number_format($stats['page_3'])" icon="bi-3-circle-fill" meta="Berdasarkan average position" source="GSC" />
-            </div>
-            <div class="col-6 col-md-3">
-                <x-nb.metric-card label="Di Luar 30 (Avg >30)" :value="number_format($stats['page_30_plus'])" icon="bi-three-dots" meta="Berdasarkan average position" source="GSC" />
-            </div>
-        </div>
-
         {{-- Filter & Search --}}
         <x-nb.card title="Filter &amp; Pencarian Query GSC" class="mb-4">
             <form method="GET" action="{{ route('keywords.index') }}" class="row g-3 align-items-end">
-                <div class="col-12 col-md-4 col-lg-3">
+                <div class="col-12 col-md-4 col-lg-4">
                     <x-nb.input name="q" label="Cari Keyword" :value="$filters['q']" placeholder="Contoh: jasa pasang cctv..." />
                 </div>
-                <div class="col-6 col-md-4 col-lg-2">
-                    <x-nb.select
-                        name="page_filter"
-                        label="Klasifikasi Avg Position"
-                        :options="[
-                            '' => 'Semua Halaman',
-                            'page_1' => 'Halaman 1 (1–10)',
-                            'page_2' => 'Halaman 2 (>10–20)',
-                            'page_3' => 'Halaman 3 (>20–30)',
-                            'page_30_plus' => 'Di luar 30 (>30)',
-                        ]"
-                        :selected="$filters['page_filter']"
-                    />
-                </div>
-                <div class="col-6 col-md-4 col-lg-2">
+                <div class="col-6 col-md-3 col-lg-2">
                     <x-nb.select
                         name="sort"
                         label="Urutkan"
                         :options="[
                             'impressions_desc' => 'Impressions Tertinggi',
                             'clicks_desc' => 'Clicks Tertinggi',
-                            'rank_asc' => 'Avg Position Terbaik',
-                            'rank_desc' => 'Avg Position Terendah',
+                            'ctr_desc' => 'CTR Tertinggi',
+                            'keyword_asc' => 'Keyword (A–Z)',
                         ]"
                         :selected="$filters['sort']"
                     />
                 </div>
-                <div class="col-6 col-md-6 col-lg-2">
+                <div class="col-6 col-md-3 col-lg-2">
                     <x-nb.input type="date" name="start_date" label="Tanggal Mulai" :value="$filters['start_date'] ?: ($overview['active_start_date'] ?? '')" />
                 </div>
-                <div class="col-6 col-md-6 col-lg-2">
+                <div class="col-6 col-md-3 col-lg-2">
                     <x-nb.input type="date" name="end_date" label="Tanggal Akhir" :value="$filters['end_date'] ?: ($overview['active_end_date'] ?? '')" />
                 </div>
-                <div class="col-12 col-lg-1 d-flex gap-2">
-                    <x-nb.button type="submit" variant="primary" size="sm" class="w-100">Terapkan</x-nb.button>
+                <div class="col-6 col-md-3 col-lg-2 d-flex gap-2">
+                    <x-nb.button type="submit" variant="primary" size="sm" icon="bi-funnel-fill" class="flex-grow-1">Terapkan</x-nb.button>
+                    <x-nb.button :href="route('keywords.index')" size="sm" icon="bi-arrow-counterclockwise" title="Reset filter">Reset</x-nb.button>
                 </div>
             </form>
         </x-nb.card>
@@ -238,88 +209,138 @@
                 class="mb-4"
             />
         @else
-            <x-nb.table caption="Daftar performa query Google Search Console" class="mb-4">
-                <x-slot:toolbar>
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <span class="fw-bold">Daftar Search Query GSC ({{ number_format($keywords->total()) }})</span>
-                        @if ($overview['active_start_date'] && $overview['active_end_date'])
-                            <span class="small text-muted">
-                                Periode aktif: <strong>{{ $overview['active_start_date'] }}</strong> s.d. <strong>{{ $overview['active_end_date'] }}</strong>
-                                @if ($overview['previous_start_date'] && $overview['previous_end_date'])
-                                    · Pembanding: <strong>{{ $overview['previous_start_date'] }}</strong> s.d. <strong>{{ $overview['previous_end_date'] }}</strong>
-                                @endif
-                            </span>
-                        @endif
-                    </div>
-                </x-slot:toolbar>
+            {{-- Desktop & Tablet Compact Sticky Table --}}
+            <div class="nb-card mb-4 d-none d-md-block">
+                <div class="nb-table-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span class="fw-bold">Daftar Search Query GSC ({{ number_format($keywords->total()) }})</span>
+                    @if ($overview['active_start_date'] && $overview['active_end_date'])
+                        <span class="small text-muted">
+                            Periode aktif: <strong>{{ $overview['active_start_date'] }}</strong> s.d. <strong>{{ $overview['active_end_date'] }}</strong>
+                        </span>
+                    @endif
+                </div>
 
-                <x-slot:head>
-                    <tr>
-                        <th>Keyword</th>
-                        <th>Average Position <span class="d-block small fw-normal text-muted">Posisi Website (GSC)</span></th>
-                        <th class="text-end">Clicks</th>
-                        <th class="text-end">Impressions</th>
-                        <th class="text-end">CTR</th>
-                        <th>Artikel <span class="d-block small fw-normal text-muted">URL &amp; Posisi Artikel GSC</span></th>
-                        <th>Perubahan</th>
-                        <th>Updated</th>
-                    </tr>
-                </x-slot:head>
+                <div class="table-responsive nb-sticky-table-wrap">
+                    <table class="table nb-table nb-table-compact mb-0">
+                        <caption class="visually-hidden">Daftar performa query Google Search Console</caption>
+                        <thead>
+                            <tr>
+                                <th class="nb-col-keyword">Keyword</th>
+                                <th class="text-end nb-col-num">Clicks</th>
+                                <th class="text-end nb-col-num">Impressions</th>
+                                <th class="text-end nb-col-num">CTR</th>
+                                <th class="nb-col-articles">Artikel terdeteksi</th>
+                                <th class="text-center nb-col-date">Terakhir diperbarui</th>
+                                <th class="text-end nb-col-actions">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($keywords as $item)
+                                @php
+                                    $articlesCount = (int) ($item['articles_count'] ?? 0);
+                                    $detailUrl = route('keywords.show', array_filter([
+                                        'queryHash' => $item['query_hash'],
+                                        'start_date' => $filters['start_date'] ?: null,
+                                        'end_date' => $filters['end_date'] ?: null,
+                                    ]));
+                                    $serpId = $item['serp_managed_keyword_id'] ?? null;
+                                @endphp
+                                <tr>
+                                    <td class="nb-col-keyword">
+                                        <a href="{{ $detailUrl }}" class="fw-bold text-dark text-decoration-underline nb-clamp-2" title="{{ $item['query'] }}">
+                                            {{ $item['query'] }}
+                                        </a>
+                                    </td>
+                                    <td class="text-end fw-bold tabular-nums">{{ number_format($item['clicks']) }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($item['impressions']) }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($item['ctr'] * 100, 2) }}%</td>
+                                    <td class="nb-col-articles">
+                                        @if ($articlesCount > 0)
+                                            <a href="{{ $detailUrl }}" class="nb-badge nb-badge-info text-decoration-none">
+                                                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                                                {{ $articlesCount }} artikel
+                                            </a>
+                                        @else
+                                            <span class="small text-muted">Belum terdeteksi</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-center small text-muted text-nowrap">{{ $item['last_data_date'] }}</td>
+                                    <td class="text-end text-nowrap">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <x-nb.button :href="$detailUrl" size="sm" icon="bi-eye">Detail</x-nb.button>
+                                            @if ($serpId)
+                                                <x-nb.button :href="route('serp-ranking.show', $serpId)" size="sm" variant="support" icon="bi-trophy-fill" title="Buka halaman SERP Ranking (data terpisah)">
+                                                    Lihat di SERP Ranking
+                                                </x-nb.button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="7" class="p-4">
+                                        <x-nb.state variant="empty" icon="bi-search" title="Tidak ada query cocok dengan filter" description="Ubah kata kunci pencarian atau reset filter untuk melihat seluruh data GSC." />
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
 
+                @if ($keywords->hasPages())
+                    <div class="nb-table-footer nb-pagination">{{ $keywords->links() }}</div>
+                @endif
+            </div>
+
+            {{-- Mobile Card Layout (Controlled Responsive) --}}
+            <div class="d-md-none d-flex flex-column gap-3 mb-4">
                 @forelse ($keywords as $item)
                     @php
-                        $rank = $item['ranking'];
-                        $change = $item['change'];
-                        $primaryPage = $item['primary_page'];
-                        $extraPages = max(0, (int) ($item['articles_count'] ?? 0) - 1);
+                        $articlesCount = (int) ($item['articles_count'] ?? 0);
+                        $detailUrl = route('keywords.show', array_filter([
+                            'queryHash' => $item['query_hash'],
+                            'start_date' => $filters['start_date'] ?: null,
+                            'end_date' => $filters['end_date'] ?: null,
+                        ]));
+                        $serpId = $item['serp_managed_keyword_id'] ?? null;
                     @endphp
-                    <tr>
-                        <td>
-                            <a href="{{ route('keywords.show', array_filter(['queryHash' => $item['query_hash'], 'start_date' => $filters['start_date'] ?: null, 'end_date' => $filters['end_date'] ?: null])) }}" class="fw-bold text-decoration-underline text-dark">
-                                {{ $item['query'] }}
-                            </a>
-                        </td>
-                        <td>
-                            <div class="fw-bold">{{ $rank['raw_position'] !== null ? $rank['position_display'] : 'Tidak tersedia' }}</div>
-                            <div class="small text-muted">
-                                {{ $rank['raw_position'] !== null ? $rank['approx_rank_display'] : '—' }} · {{ $rank['page_label'] }}
+                    <div class="nb-card p-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <a href="{{ $detailUrl }}" class="fw-bold text-dark text-decoration-underline">{{ $item['query'] }}</a>
+                            <span class="small text-muted text-nowrap">{{ $item['last_data_date'] }}</span>
+                        </div>
+                        <div class="row g-2 small mb-2">
+                            <div class="col-4">
+                                <div class="text-muted">Clicks</div>
+                                <div class="fw-bold">{{ number_format($item['clicks']) }}</div>
                             </div>
-                        </td>
-                        <td class="text-end fw-bold">{{ number_format($item['clicks']) }}</td>
-                        <td class="text-end">{{ number_format($item['impressions']) }}</td>
-                        <td class="text-end">{{ number_format($item['ctr'] * 100, 2) }}%</td>
-                        <td class="nb-url-cell">
-                            @if ($primaryPage)
-                                @php
-                                    $pageRank = \App\Services\KeywordMonitor\KeywordRankingFormatter::formatPosition($primaryPage['avg_position']);
-                                @endphp
-                                <div class="fw-semibold small">{{ $primaryPage['page_title'] ?: 'Judul artikel tidak tersedia' }}</div>
-                                <a href="{{ $primaryPage['page_url'] }}" target="_blank" rel="noopener noreferrer" class="small text-muted text-decoration-underline">
-                                    {{ \Illuminate\Support\Str::limit($primaryPage['page_url'], 50) }}
-                                </a>
-                                <div class="small text-muted">Posisi Artikel: <strong class="text-dark">{{ $pageRank['position_display'] }}</strong></div>
-                                @if ($extraPages > 0)
-                                    <span class="nb-badge nb-badge-info mt-1">+{{ $extraPages }} artikel lainnya</span>
+                            <div class="col-4">
+                                <div class="text-muted">Impressions</div>
+                                <div class="fw-bold">{{ number_format($item['impressions']) }}</div>
+                            </div>
+                            <div class="col-4">
+                                <div class="text-muted">CTR</div>
+                                <div class="fw-bold">{{ number_format($item['ctr'] * 100, 2) }}%</div>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                            <span class="small text-muted">{{ $articlesCount }} artikel terdeteksi</span>
+                            <div class="d-flex gap-1">
+                                <x-nb.button :href="$detailUrl" size="sm" icon="bi-eye">Detail</x-nb.button>
+                                @if ($serpId)
+                                    <x-nb.button :href="route('serp-ranking.show', $serpId)" size="sm" variant="support" icon="bi-trophy-fill">SERP</x-nb.button>
                                 @endif
-                            @else
-                                <span class="small text-muted">URL artikel belum tersedia</span>
-                            @endif
-                        </td>
-                        <td><x-nb.badge :variant="$change['badge_variant']">{{ $change['label'] }}</x-nb.badge></td>
-                        <td class="small text-muted">{{ $item['last_data_date'] }}</td>
-                    </tr>
+                            </div>
+                        </div>
+                    </div>
                 @empty
-                    <tr>
-                        <td colspan="8" class="p-4">
-                            <x-nb.state variant="empty" icon="bi-search" title="Tidak ada query cocok dengan filter" description="Ubah kata kunci pencarian atau reset filter untuk melihat seluruh data GSC." />
-                        </td>
-                    </tr>
+                    <x-nb.state variant="empty" icon="bi-search" title="Tidak ada query cocok dengan filter" description="Ubah kata kunci pencarian atau reset filter." />
                 @endforelse
 
                 @if ($keywords->hasPages())
-                    <x-slot:pagination>{{ $keywords->links() }}</x-slot:pagination>
+                    <div class="nb-pagination">{{ $keywords->links() }}</div>
                 @endif
-            </x-nb.table>
+            </div>
         @endif
 
         {{-- GSC Sync History --}}
@@ -347,13 +368,13 @@
                         <td class="fw-bold">#{{ $run->id }}</td>
                         <td class="small">{{ $run->syncTypeLabel() }}</td>
                         <td><x-nb.badge :variant="$run->statusBadgeVariant()">{{ $run->statusLabelIndonesian() }}</x-nb.badge></td>
-                        <td class="small">{{ $run->start_date?->toDateString() }} s.d. {{ $run->end_date?->toDateString() }}</td>
-                        <td class="text-end">{{ number_format($run->keywords_processed) }}</td>
-                        <td class="text-end">{{ number_format($run->pages_processed) }}</td>
-                        <td class="small text-muted">
+                        <td class="small text-nowrap">{{ $run->start_date?->toDateString() }} s.d. {{ $run->end_date?->toDateString() }}</td>
+                        <td class="text-end tabular-nums">{{ number_format($run->keywords_processed) }}</td>
+                        <td class="text-end tabular-nums">{{ number_format($run->pages_processed) }}</td>
+                        <td class="small text-muted text-nowrap">
                             {{ $run->finished_at?->timezone($tz)->format('d M Y H:i') ?? '—' }}
                             @if ($run->error_message)
-                                <div class="text-danger">{{ \Illuminate\Support\Str::limit($run->error_message, 80) }}</div>
+                                <div class="text-danger text-wrap">{{ \Illuminate\Support\Str::limit($run->error_message, 80) }}</div>
                             @endif
                         </td>
                     </tr>

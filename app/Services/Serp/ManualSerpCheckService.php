@@ -58,9 +58,15 @@ class ManualSerpCheckService
         }
 
         $rawStatus = strtolower(trim((string) ($data['status'] ?? '')));
-        if (! in_array($rawStatus, [SerpCheckStatus::Found->value, SerpCheckStatus::NotFoundWithinLimit->value], true)) {
+        $validStatuses = [
+            SerpCheckStatus::Found->value,
+            SerpCheckStatus::NotFoundWithinLimit->value,
+            SerpCheckStatus::IncompleteCheck->value,
+            SerpCheckStatus::Failed->value,
+        ];
+        if (! in_array($rawStatus, $validStatuses, true)) {
             throw ValidationException::withMessages([
-                'status' => 'Status hasil pemeriksaan harus Ditemukan atau Tidak ditemukan dalam 30 hasil.',
+                'status' => 'Pilih status pemeriksaan yang valid (Ditemukan, 30+ setelah 30 hasil, Belum diperiksa lengkap, atau Gagal diperiksa).',
             ]);
         }
 
@@ -69,6 +75,12 @@ class ManualSerpCheckService
         $notes = isset($data['notes']) && trim((string) $data['notes']) !== ''
             ? mb_substr(trim((string) $data['notes']), 0, 2000)
             : null;
+
+        $organicCheckedCount = match ($status) {
+            SerpCheckStatus::Found, SerpCheckStatus::NotFoundWithinLimit => self::MAX_ORGANIC_POSITION,
+            SerpCheckStatus::IncompleteCheck => max(0, min((int) ($data['organic_results_checked'] ?? 0), self::MAX_ORGANIC_POSITION - 1)),
+            SerpCheckStatus::Failed => 0,
+        };
 
         $config = $this->ensureTrackingConfiguration($keyword, $device);
         $normalizedTargetUrl = $this->safeNormalizeUrl($keyword->target_url);
@@ -94,6 +106,7 @@ class ManualSerpCheckService
             $validatedRows,
             $bestRow,
             $targetRow,
+            $organicCheckedCount,
             $actor
         ): SerpRankSnapshot {
             $snapshot = SerpRankSnapshot::query()->create([
@@ -126,7 +139,7 @@ class ManualSerpCheckService
                 'target_url_rank' => $targetRow['position'] ?? null,
                 'target_url_found' => $targetRow !== null,
                 'matched_urls' => $validatedRows,
-                'total_organic_results_checked' => self::MAX_ORGANIC_POSITION,
+                'total_organic_results_checked' => $organicCheckedCount,
                 'cost_usd' => 0,
                 'notes' => $notes,
             ]);

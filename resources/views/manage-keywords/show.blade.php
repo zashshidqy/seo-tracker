@@ -116,8 +116,12 @@
                                             Belum diperiksa
                                         @elseif ($d['latest']->target_url_found)
                                             #{{ $d['latest']->target_url_rank }}
+                                        @elseif ($d['latest']->status === \App\Enums\SerpCheckStatus::IncompleteCheck)
+                                            Belum diperiksa lengkap
+                                        @elseif ($d['latest']->status === \App\Enums\SerpCheckStatus::Failed)
+                                            Gagal diperiksa
                                         @else
-                                            Tidak ditemukan dalam 30 hasil
+                                            30+
                                         @endif
                                     </strong>
                                 </div>
@@ -146,7 +150,7 @@
             <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     :label="'Target URL ('.$devLabel.')'"
-                    :value="$kw->target_url ? ($latest === null ? 'Belum diperiksa' : ($latest->target_url_found ? '#'.$latest->target_url_rank : 'Tidak ditemukan')) : 'Tidak diatur'"
+                    :value="$kw->target_url ? ($latest === null ? 'Belum diperiksa' : ($latest->target_url_found ? '#'.$latest->target_url_rank : ($latest->status === \App\Enums\SerpCheckStatus::IncompleteCheck ? 'Belum lengkap' : ($latest->status === \App\Enums\SerpCheckStatus::Failed ? 'Gagal' : '30+')))) : 'Tidak diatur'"
                     :meta="$kw->target_url ? 'Posisi khusus Target URL (tidak diganti ranking domain)' : 'Opsional di Edit Konfigurasi'"
                     icon="bi-bullseye"
                     source="Article Target"
@@ -208,7 +212,11 @@
                     <td><x-nb.badge :variant="$uFmt['badge_variant']">{{ $uFmt['page_label'] }}</x-nb.badge></td>
                     <td><x-nb.badge :variant="$u['change']['badge_variant']">{{ $u['change']['label'] }}</x-nb.badge></td>
                     <td class="nb-url-cell">
-                        <div class="fw-semibold">{{ $u['article_title'] ?: ($u['title'] !== '' ? $u['title'] : 'Judul belum tersedia') }}</div>
+                        @if ($u['article_title'] || $u['title'] !== '')
+                            <div class="fw-semibold">{{ $u['article_title'] ?: $u['title'] }}</div>
+                        @else
+                            <div class="nb-subtle-label">Judul belum tersedia</div>
+                        @endif
                         <a href="{{ $u['url'] }}" target="_blank" rel="noopener noreferrer" class="small text-dark text-decoration-underline">{{ $u['url'] }}</a>
                     </td>
                     <td>
@@ -233,8 +241,8 @@
                         <x-nb.state
                             variant="empty"
                             icon="bi-clipboard-check"
-                            :title="$latest ? 'Tidak ditemukan dalam 30 hasil' : 'Belum ada observasi manual untuk '.$devLabel"
-                            description="Klik 'Periksa di Google' di atas lalu catat posisi organik artikel (1–30) melalui formulir di bawah."
+                            :title="$latest ? $latest->status->label() : 'Belum ada observasi manual untuk '.$devLabel"
+                            description="Klik 'Periksa di Google' di atas lalu catat posisi organik artikel (1–30, abaikan iklan/Sponsored) melalui formulir di bawah."
                         />
                     </td>
                 </tr>
@@ -319,7 +327,7 @@
                                 <div><strong>#{{ $u->position }}</strong> — <a href="{{ $u->url }}" target="_blank" rel="noopener noreferrer" class="text-dark text-decoration-underline">{{ $u->url }}</a></div>
                             @endforeach
                         @else
-                            <span class="text-muted">Tidak ditemukan dalam 30 hasil</span>
+                            <span class="text-muted">{{ $snap->status->label() }}</span>
                         @endif
                     </td>
                     <td class="small">
@@ -340,7 +348,7 @@
 
     <div class="small text-muted">
         <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-        Data performa Google Search Console (Clicks, Impressions, CTR, Average Position) dipisahkan sepenuhnya di menu
+        Data performa Google Search Console (Clicks, Impressions, CTR) dipisahkan sepenuhnya di menu
         <a href="{{ route('keywords.index') }}" class="fw-bold text-dark text-decoration-underline">Keyword Monitor</a>.
     </div>
 @endsection

@@ -21,15 +21,15 @@ class SerpRankingController extends Controller
     {
         Gate::authorize('viewAny', ManagedKeyword::class);
 
-        $rawTab = trim((string) $request->query('tab', 'desktop'));
-        $activeTab = in_array($rawTab, ['desktop', 'mobile', 'compare', 'history'], true) ? $rawTab : 'desktop';
+        $rawTab = trim((string) $request->query('tab', 'all'));
+        $activeTab = in_array($rawTab, ['all', 'desktop', 'mobile', 'history'], true) ? $rawTab : 'all';
 
         $search = trim((string) $request->query('q', ''));
         $rawPageFilter = trim((string) $request->query('page_filter', ''));
-        $pageFilter = in_array($rawPageFilter, ['page_1', 'page_2', 'page_3'], true) ? $rawPageFilter : '';
+        $pageFilter = in_array($rawPageFilter, ['page_1', 'page_2', 'page_3', '30_plus'], true) ? $rawPageFilter : '';
 
         $rawStatusFilter = trim((string) $request->query('status', ''));
-        $statusFilter = in_array($rawStatusFilter, ['found', 'not_found_within_limit', 'unchecked', 'active', 'inactive'], true)
+        $statusFilter = in_array($rawStatusFilter, ['found', 'not_found_within_limit', 'incomplete_check', 'failed', 'unchecked', 'active', 'inactive'], true)
             ? $rawStatusFilter
             : '';
 
