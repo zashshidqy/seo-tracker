@@ -22,6 +22,18 @@
             <i class="bi bi-list fs-6" aria-hidden="true"></i>
         </button>
 
+        <button
+            type="button"
+            id="nbSidebarCollapse"
+            class="btn-nb btn-nb-sm d-none d-lg-inline-flex"
+            aria-controls="nbSidebar"
+            aria-expanded="true"
+            aria-label="Ringkas atau lebarkan sidebar"
+            title="Ringkas / Lebarkan Sidebar"
+        >
+            <i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i>
+        </button>
+
         <div class="min-w-0">
             <nav aria-label="Breadcrumb">
                 <p class="nb-breadcrumb text-truncate">
