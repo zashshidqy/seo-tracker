@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
-@section('title', 'Reports — ' . config('app.name', 'SEO TRACKER'))
-@section('breadcrumb', 'SEO TRACKER / Monitoring / Reports')
-@section('page_title', 'Reports & Export (PDF / Excel)')
+@section('title', 'SEO Reports')
+@section('breadcrumb', 'SEO TRACKER / Reports / SEO Reports')
+@section('page_title', 'SEO Reports & Export')
 
 @section('content')
     @php

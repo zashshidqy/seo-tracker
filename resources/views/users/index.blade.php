@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'User Management')
-@section('breadcrumb', 'SEO TRACKER / Management / Users')
+@section('breadcrumb', 'SEO TRACKER / Configuration / User Management')
 @section('page_title', 'User Management')
 
 @section('content')

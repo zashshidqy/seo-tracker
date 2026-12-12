@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
-@section('title', 'AI Admin & Quotas — ' . config('app.name', 'SEO TRACKER'))
-@section('breadcrumb', 'SEO TRACKER / Management / AI Admin & Quotas')
-@section('page_title', 'AI Usage Governance & Quota Administration')
+@section('title', 'AI Admin & Quotas')
+@section('breadcrumb', 'SEO TRACKER / Configuration / AI Admin & Quotas')
+@section('page_title', 'AI Admin & Quotas')
 
 @section('content')
     @php

@@ -1,10 +1,15 @@
 @extends('layouts.app')
 
 @section('title', 'Settings')
-@section('breadcrumb', 'SEO TRACKER / Management / Settings')
-@section('page_title', 'Pengaturan Aplikasi & Crawler')
+@section('breadcrumb', 'SEO TRACKER / Configuration / Settings')
+@section('page_title', 'Settings')
 
 @section('content')
+    <x-nb.page-header
+        title="Pengaturan Aplikasi &amp; Crawler"
+        description="Atur domain allowlist perusahaan, URL sitemap WordPress terverifikasi, dan parameter batas crawler aman."
+        :accent="true"
+    />
     <div class="row g-4">
         <div class="col-12 col-lg-8">
             <x-nb.card title="Konfigurasi Allowlist, Sitemap & Batas Crawler" :accent="true">

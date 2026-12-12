@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'AI SEO Assistant — ' . config('app.name', 'SEO TRACKER'))
-@section('breadcrumb', 'SEO TRACKER / Monitoring / AI SEO Assistant')
+@section('title', 'AI SEO Assistant')
+@section('breadcrumb', 'SEO TRACKER / SEO Tools / AI SEO Assistant')
 @section('page_title', 'AI SEO Assistant')
 
 @section('content')

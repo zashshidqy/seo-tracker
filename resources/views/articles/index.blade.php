@@ -1,10 +1,22 @@
 @extends('layouts.app')
 
 @section('title', 'Articles')
-@section('breadcrumb', 'SEO TRACKER / Monitoring / Articles')
+@section('breadcrumb', 'SEO TRACKER / Konten / Articles')
 @section('page_title', 'Article Management')
 
 @section('content')
+    <x-nb.page-header
+        title="Article Management"
+        description="Kelola daftar artikel website perusahaan, sinkronkan Focus Keyword dari Yoast SEO WordPress, dan jalankan audit SEO per artikel."
+        :accent="true"
+    >
+        <x-slot:meta>
+            <span>
+                Domain allowlist aktif:
+                <strong class="text-dark">{{ count($allowedHosts) > 0 ? implode(', ', $allowedHosts) : 'Belum diatur' }}</strong>
+            </span>
+        </x-slot:meta>
+    </x-nb.page-header>
     @if (count($allowedHosts) === 0)
         <x-nb.alert variant="warning" title="Domain allowlist belum dikonfigurasi" class="mb-4">
             Penambahan dan import URL artikel dibatasi pada domain allowlist perusahaan.

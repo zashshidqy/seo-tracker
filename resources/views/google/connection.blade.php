@@ -1,10 +1,15 @@
 @extends('layouts.app')
 
 @section('title', 'Google Connection')
-@section('breadcrumb', 'SEO TRACKER / Management / Google Connection')
-@section('page_title', 'Google Search Console Connection (OAuth 2.0)')
+@section('breadcrumb', 'SEO TRACKER / Configuration / Google Connection')
+@section('page_title', 'Google Connection')
 
 @section('content')
+    <x-nb.page-header
+        title="Google Search Console Connection (OAuth 2.0)"
+        description="Hubungkan akun Google dengan izin read-only, pilih properti website terverifikasi, dan uji koneksi API Search Console secara aman."
+        :accent="true"
+    />
     @if (! $oauthConfigured)
         <x-nb.alert variant="warning" title="Kredensial Google OAuth Belum Terkonfigurasi (PENDING COMPANY CONFIGURATION)" class="mb-4">
             Lengkapi <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, dan <code>GOOGLE_REDIRECT_URI</code> pada file <code>.env</code> server sebelum menghubungkan akun Google. Jangan pernah menyimpan secret di Git atau mengirimkannya ke browser.

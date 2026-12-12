@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'GSC Performance — ' . config('app.name', 'SEO TRACKER'))
-@section('breadcrumb', 'SEO TRACKER / Monitoring / GSC Performance')
+@section('title', 'GSC Performance')
+@section('breadcrumb', 'SEO TRACKER / Search Performance / GSC Performance')
 @section('page_title', 'GSC Performance')
 
 @section('content')
@@ -43,8 +43,8 @@
                 </span>
             </div>
             <p class="text-muted small mb-0">
-                Data performa pencarian resmi Google Search Console (Clicks, Impressions, CTR, Average Position)
-                terpisah secara ketat dari Audit SEO Internal.
+                Data performa pencarian resmi Google Search Console (Clicks, Impressions, CTR, dan <strong>Posisi Rata-rata / Average Position</strong> — bukan ranking aktual real-time).
+                Terpisah secara ketat dari Audit SEO Internal dan Observasi SERP Manual di Keyword Monitor.
             </p>
         </div>
 
