@@ -18,7 +18,7 @@ class ManagedKeywordService
 {
     public const DEFAULT_COUNTRY_CODE = 'ID';
 
-    public const DEFAULT_LOCATION_NAME = 'Indonesia (Nationwide)';
+    public const DEFAULT_LOCATION_NAME = 'Indonesia (Umum)';
 
     public const DEFAULT_LANGUAGE_CODE = 'id';
 
@@ -27,13 +27,12 @@ class ManagedKeywordService
     public function __construct(
         private readonly DomainAllowlistService $allowlistService,
         private readonly UrlNormalizer $urlNormalizer,
-        private readonly SerpProviderManager $providerManager,
-        private readonly SerpResultMatcher $resultMatcher,
+        private readonly ManualSerpCheckService $manualCheckService,
         private readonly ActivityLogger $activityLogger,
     ) {}
 
     /**
-     * Create a new manual keyword with separate Desktop and Mobile tracking configurations.
+     * Create a new managed keyword with separate Desktop and Mobile tracking configurations (100% free).
      *
      * @param  array{
      *     keyword: string,
@@ -86,9 +85,8 @@ class ManagedKeywordService
 
         $isActive = (bool) ($data['is_active'] ?? true);
         $notes = isset($data['notes']) && trim((string) $data['notes']) !== ''
-            ? trim((string) $data['notes'])
+            ? mb_substr(trim((string) $data['notes']), 0, 2000)
             : null;
-        $locationCode = $this->providerManager->activeProvider()->indonesiaLocationCode();
 
         $managedKeyword = DB::transaction(function () use (
             $keyword,
@@ -105,7 +103,6 @@ class ManagedKeywordService
             $notes,
             $trackDesktop,
             $trackMobile,
-            $locationCode,
             $actor
         ): ManagedKeyword {
             $record = ManagedKeyword::query()->create([
@@ -132,7 +129,7 @@ class ManagedKeywordService
                     'search_engine' => 'google',
                     'country_code' => $countryCode,
                     'location_name' => $locationName,
-                    'location_code' => $locationCode,
+                    'location_code' => null,
                     'language_code' => $languageCode,
                     'device' => $device,
                     'search_depth' => $searchDepth,
@@ -145,8 +142,8 @@ class ManagedKeywordService
 
         $this->activityLogger->log(
             action: 'serp_keyword.created',
-            subject: $managedKeyword,
             actor: $actor,
+            subject: $managedKeyword,
             metadata: [
                 'keyword' => $managedKeyword->keyword,
                 'country_code' => $countryCode,
@@ -162,7 +159,7 @@ class ManagedKeywordService
     }
 
     /**
-     * Update an existing managed keyword and its Desktop/Mobile tracking configurations.
+     * Update an existing managed keyword and its Desktop/Mobile configurations.
      *
      * @param  array{
      *     keyword: string,
@@ -213,9 +210,8 @@ class ManagedKeywordService
 
         $isActive = (bool) ($data['is_active'] ?? true);
         $notes = isset($data['notes']) && trim((string) $data['notes']) !== ''
-            ? trim((string) $data['notes'])
+            ? mb_substr(trim((string) $data['notes']), 0, 2000)
             : null;
-        $locationCode = $this->providerManager->activeProvider()->indonesiaLocationCode();
 
         $updated = DB::transaction(function () use (
             $managedKeyword,
@@ -231,7 +227,6 @@ class ManagedKeywordService
             $notes,
             $trackDesktop,
             $trackMobile,
-            $locationCode,
             $actor
         ): ManagedKeyword {
             $managedKeyword->update([
@@ -258,7 +253,7 @@ class ManagedKeywordService
                     ],
                     [
                         'location_name' => self::DEFAULT_LOCATION_NAME,
-                        'location_code' => $locationCode,
+                        'location_code' => null,
                         'search_depth' => self::DEFAULT_SEARCH_DEPTH,
                         'is_active' => $deviceActive,
                     ]
@@ -270,8 +265,8 @@ class ManagedKeywordService
 
         $this->activityLogger->log(
             action: 'serp_keyword.updated',
-            subject: $updated,
             actor: $actor,
+            subject: $updated,
             metadata: [
                 'keyword' => $updated->keyword,
                 'track_desktop' => $trackDesktop,
@@ -293,8 +288,8 @@ class ManagedKeywordService
 
         $this->activityLogger->log(
             action: 'serp_keyword.toggled_active',
-            subject: $managedKeyword,
             actor: $actor,
+            subject: $managedKeyword,
             metadata: [
                 'keyword' => $managedKeyword->keyword,
                 'is_active' => $managedKeyword->is_active,
@@ -306,7 +301,7 @@ class ManagedKeywordService
     }
 
     /**
-     * Soft-delete a keyword while preserving historical snapshots and freeing its active uniqueness key.
+     * Soft-delete a keyword while preserving manual observation history and freeing its active uniqueness key.
      */
     public function archive(ManagedKeyword $managedKeyword, ?User $actor = null, ?string $ipAddress = null): void
     {
@@ -321,66 +316,14 @@ class ManagedKeywordService
 
         $this->activityLogger->log(
             action: 'serp_keyword.archived',
-            subject: $managedKeyword,
             actor: $actor,
+            subject: $managedKeyword,
             metadata: [
                 'keyword' => $managedKeyword->keyword,
                 'history_preserved' => true,
             ],
             ipAddress: $ipAddress,
         );
-    }
-
-    /**
-     * Estimate weekly and monthly SERP API requests and cost:
-     * active keywords × enabled devices (max 2: Desktop + Mobile) × check frequency.
-     *
-     * @return array{
-     *     active_keywords: int,
-     *     active_desktop_configs: int,
-     *     active_mobile_configs: int,
-     *     requests_per_full_run: int,
-     *     weekly_requests: int,
-     *     monthly_requests: int,
-     *     unit_cost_usd: float,
-     *     estimated_per_run_cost_usd: float,
-     *     estimated_weekly_cost_usd: float,
-     *     estimated_monthly_cost_usd: float
-     * }
-     */
-    public function estimateUsage(): array
-    {
-        $activeKeywords = ManagedKeyword::query()->where('is_active', true)->count();
-
-        $activeDesktop = KeywordTrackingConfiguration::query()
-            ->where('device', SerpDevice::Desktop->value)
-            ->where('is_active', true)
-            ->whereHas('managedKeyword', static fn ($q) => $q->where('is_active', true))
-            ->count();
-
-        $activeMobile = KeywordTrackingConfiguration::query()
-            ->where('device', SerpDevice::Mobile->value)
-            ->where('is_active', true)
-            ->whereHas('managedKeyword', static fn ($q) => $q->where('is_active', true))
-            ->count();
-
-        $requestsPerRun = $activeDesktop + $activeMobile;
-        $weeklyRequests = $requestsPerRun; // 1x / minggu
-        $monthlyRequests = $requestsPerRun * 4; // ~4x / bulan
-        $unitCost = $this->providerManager->activeProvider()->estimatedCostPerRequestUsd(self::DEFAULT_SEARCH_DEPTH);
-
-        return [
-            'active_keywords' => $activeKeywords,
-            'active_desktop_configs' => $activeDesktop,
-            'active_mobile_configs' => $activeMobile,
-            'requests_per_full_run' => $requestsPerRun,
-            'weekly_requests' => $weeklyRequests,
-            'monthly_requests' => $monthlyRequests,
-            'unit_cost_usd' => $unitCost,
-            'estimated_per_run_cost_usd' => round($requestsPerRun * $unitCost, 4),
-            'estimated_weekly_cost_usd' => round($weeklyRequests * $unitCost, 4),
-            'estimated_monthly_cost_usd' => round($monthlyRequests * $unitCost, 4),
-        ];
     }
 
     private function normalizeKeywordText(string $raw): string
@@ -410,7 +353,7 @@ class ManagedKeywordService
             ]);
         }
 
-        $allowedHosts = $this->resultMatcher->resolveCompanyHosts();
+        $allowedHosts = $this->manualCheckService->resolveCompanyHosts();
         $host = $this->urlNormalizer->extractHost($normalized);
 
         if ($allowedHosts === [] || ! $this->allowlistService->isHostAllowed($host, $allowedHosts)) {

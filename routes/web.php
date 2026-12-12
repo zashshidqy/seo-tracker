@@ -10,11 +10,11 @@ use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
 use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\ManageKeywordController;
+use App\Http\Controllers\ManualSerpCheckController;
 use App\Http\Controllers\OperationsMonitorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeoIssueController;
-use App\Http\Controllers\SerpRankSyncController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -91,16 +91,19 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
     Route::get('/google/sync-runs/{syncRun}/status', [GscPerformanceController::class, 'syncRunStatus'])->name('google.sync-runs.status');
 
-    // Keyword Monitor (Beta) — SERP Rank Tracking & Separate GSC Monitor
+    // Keyword Monitor (Beta) — Free GSC Weekly Sync + Manual SERP Verification
     Route::get('/keywords', [KeywordMonitorController::class, 'index'])->name('keywords.index');
     Route::post('/keywords/sync', [KeywordMonitorController::class, 'sync'])
         ->middleware('throttle:sensitive-mutations')
         ->name('keywords.sync');
     Route::get('/keywords/sync/{syncHistory}/status', [KeywordMonitorController::class, 'syncStatus'])
         ->name('keywords.sync.status');
+    Route::post('/keywords/manual-checks', [ManualSerpCheckController::class, 'store'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keywords.manual-checks.store');
     Route::get('/keywords/{queryHash}', [KeywordMonitorController::class, 'show'])->name('keywords.show');
 
-    // Manage Keywords (Manual SERP Keyword Management) & SERP Sync
+    // Manage Keywords CRUD (Manual Keyword Management)
     Route::get('/manage-keywords', [ManageKeywordController::class, 'index'])->name('manage-keywords.index');
     Route::get('/manage-keywords/create', [ManageKeywordController::class, 'create'])->name('manage-keywords.create');
     Route::post('/manage-keywords', [ManageKeywordController::class, 'store'])
@@ -117,14 +120,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::delete('/manage-keywords/{managedKeyword}', [ManageKeywordController::class, 'destroy'])
         ->middleware('throttle:sensitive-mutations')
         ->name('manage-keywords.destroy');
-    Route::post('/manage-keywords/{managedKeyword}/check', [SerpRankSyncController::class, 'checkSingle'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('serp.sync.single');
-    Route::post('/serp/sync', [SerpRankSyncController::class, 'checkAll'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('serp.sync.all');
-    Route::get('/serp/sync/{syncHistory}/status', [SerpRankSyncController::class, 'status'])
-        ->name('serp.sync.status');
 
     // Reports & Export (PDF / Excel)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');

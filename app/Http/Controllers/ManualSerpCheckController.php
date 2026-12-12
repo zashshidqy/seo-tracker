@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ManagedKeyword;
+use App\Services\Serp\ManualSerpCheckService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+
+class ManualSerpCheckController extends Controller
+{
+    public function __construct(
+        private readonly ManualSerpCheckService $manualCheckService,
+    ) {}
+
+    public function store(Request $request): RedirectResponse
+    {
+        Gate::authorize('sync', ManagedKeyword::class);
+
+        $validated = $request->validate([
+            'managed_keyword_id' => ['required', 'integer', 'exists:managed_keywords,id'],
+            'device' => ['required', 'in:desktop,mobile'],
+            'status' => ['required', 'in:found,not_found_within_limit'],
+            'checked_at' => ['nullable', 'string', 'max:40'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'results' => ['nullable', 'array', 'max:10'],
+            'results.*.position' => ['nullable', 'string', 'max:10'],
+            'results.*.url' => ['nullable', 'string', 'max:2048'],
+            'results.*.title' => ['nullable', 'string', 'max:512'],
+            'redirect_to' => ['nullable', 'in:detail,checks,history'],
+        ], [
+            'managed_keyword_id.required' => 'Pilih keyword yang diperiksa.',
+            'device.required' => 'Pilih perangkat pemeriksaan (Desktop atau Mobile).',
+            'status.required' => 'Pilih status hasil pencarian.',
+        ]);
+
+        /** @var ManagedKeyword $keyword */
+        $keyword = ManagedKeyword::query()->findOrFail((int) $validated['managed_keyword_id']);
+
+        $snapshot = $this->manualCheckService->record(
+            keyword: $keyword,
+            data: [
+                'device' => $validated['device'],
+                'status' => $validated['status'],
+                'checked_at' => $validated['checked_at'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+                'results' => $validated['results'] ?? [],
+            ],
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        $deviceLabel = $snapshot->device->label();
+        $rankText = $snapshot->domain_rank !== null
+            ? "posisi #{$snapshot->domain_rank}"
+            : 'tidak ditemukan dalam 30 hasil';
+
+        $message = "Hasil observasi manual ({$deviceLabel}) untuk \"{$keyword->keyword}\" berhasil dicatat ({$rankText}).";
+
+        $redirectTo = (string) ($validated['redirect_to'] ?? 'history');
+        if ($redirectTo === 'detail') {
+            return redirect()
+                ->route('manage-keywords.show', ['managedKeyword' => $keyword, 'tab' => $snapshot->device->value])
+                ->with('status', $message);
+        }
+
+        return redirect()
+            ->route('keywords.index', [
+                'tab' => $redirectTo === 'checks' ? 'checks' : 'history',
+                'device' => $snapshot->device->value,
+                'keyword_id' => $keyword->id,
+            ])
+            ->with('status', $message);
+    }
+}

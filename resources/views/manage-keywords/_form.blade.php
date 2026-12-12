@@ -15,7 +15,7 @@
             label="Keyword Target"
             :value="old('keyword', $isEdit ? $managedKeyword->keyword : '')"
             placeholder="Contoh: jasa pasang cctv bekasi"
-            helper="Masukkan keyword organik Google yang ingin dipantau posisinya."
+            helper="Masukkan keyword organik Google yang ingin dipantau secara gratis."
             :required="true"
         />
     </div>
@@ -34,11 +34,11 @@
                     @checked((bool) $defaultActive)
                 >
                 <label class="form-check-label fw-semibold" for="is_active">
-                    Aktif (ikut pemeriksaan otomatis mingguan)
+                    Aktif (tampil di Overview &amp; Pemeriksaan Manual)
                 </label>
             </div>
         </div>
-        <div class="form-text">Keyword nonaktif tidak akan diperiksa otomatis oleh scheduler mingguan.</div>
+        <div class="form-text">Keyword nonaktif tidak dimasukkan ke ringkasan aktif.</div>
     </div>
 
     <div class="col-12">
@@ -47,24 +47,24 @@
             label="Target URL Artikel (Opsional)"
             :value="old('target_url', $isEdit ? ($managedKeyword->target_url ?? '') : '')"
             placeholder="https://domainperusahaan.com/artikel-target/"
-            helper="Harus berasal dari domain perusahaan yang diizinkan pada Allowed Hosts. Jika diisi, posisi Target URL dilacak terpisah dari Domain Ranking."
+            helper="Wajib berasal dari domain perusahaan yang diizinkan pada Settings (Allowed Hosts)."
         />
     </div>
 
     <div class="col-12 col-md-4">
         <label class="form-label fw-bold">Negara &amp; Lokasi</label>
-        <input type="text" class="form-control nb-input bg-light" value="Indonesia (Nationwide) — ID" readonly>
-        <div class="form-text">Konfigurasi country-level Indonesia umum (bukan Jakarta).</div>
+        <input type="text" class="form-control nb-input bg-light" value="Indonesia (Umum) — ID" readonly>
+        <div class="form-text">Konfigurasi pencarian Indonesia umum.</div>
     </div>
 
     <div class="col-12 col-md-4">
-        <label class="form-label fw-bold">Bahasa &amp; Kedalaman</label>
-        <input type="text" class="form-control nb-input bg-light" value="Indonesian (id) — 30 hasil organik" readonly>
-        <div class="form-text">Batas pemeriksaan SERP maksimal 30 hasil organik.</div>
+        <label class="form-label fw-bold">Bahasa &amp; Batas</label>
+        <input type="text" class="form-control nb-input bg-light" value="Indonesian (id) — 30 hasil · Gratis" readonly>
+        <div class="form-text">Pemeriksaan manual 1–30 hasil organik tanpa biaya API.</div>
     </div>
 
     <div class="col-12 col-md-4">
-        <label class="form-label fw-bold d-block">Perangkat Pelacakan (Terpisah)</label>
+        <label class="form-label fw-bold d-block">Monitoring Perangkat (Terpisah)</label>
         <div class="border border-2 border-dark p-2 bg-white d-flex gap-4">
             <div>
                 <input type="hidden" name="track_desktop" value="0">
@@ -102,7 +102,7 @@
         @error('track_desktop')
             <div class="text-danger small mt-1">{{ $message }}</div>
         @enderror
-        <div class="form-text">Desktop dan Mobile disimpan dengan snapshot &amp; histori terpisah.</div>
+        <div class="form-text">Histori observasi Desktop dan Mobile selalu dipisahkan.</div>
     </div>
 
     <div class="col-12">
@@ -110,7 +110,7 @@
             name="notes"
             label="Catatan (Opsional)"
             :value="old('notes', $isEdit ? ($managedKeyword->notes ?? '') : '')"
-            placeholder="Contoh: Keyword layanan utama Q4 atau target halaman produk."
+            placeholder="Contoh: Keyword utama halaman layanan."
             rows="3"
         />
     </div>

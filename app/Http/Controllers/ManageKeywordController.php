@@ -6,7 +6,6 @@ use App\Models\ManagedKeyword;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Serp\ManagedKeywordService;
 use App\Services\Serp\SerpMonitorQueryService;
-use App\Services\Serp\SerpProviderManager;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,7 +16,6 @@ class ManageKeywordController extends Controller
     public function __construct(
         private readonly ManagedKeywordService $keywordService,
         private readonly SerpMonitorQueryService $serpQueryService,
-        private readonly SerpProviderManager $providerManager,
         private readonly GscConnectionService $gscConnectionService,
     ) {}
 
@@ -26,7 +24,9 @@ class ManageKeywordController extends Controller
         Gate::authorize('viewAny', ManagedKeyword::class);
 
         $search = trim((string) $request->query('q', ''));
-        $statusFilter = trim((string) $request->query('status', ''));
+        $statusFilter = in_array((string) $request->query('status', ''), ['active', 'inactive'], true)
+            ? (string) $request->query('status')
+            : '';
 
         $query = ManagedKeyword::query()
             ->with(['article:id,title,url', 'trackingConfigurations.latestSnapshot'])
@@ -44,13 +44,9 @@ class ManageKeywordController extends Controller
         }
 
         $keywords = $query->paginate(20)->withQueryString();
-        $provider = $this->providerManager->summary();
-        $usage = $this->keywordService->estimateUsage();
 
         return view('manage-keywords.index', [
             'keywords' => $keywords,
-            'provider' => $provider,
-            'usage' => $usage,
             'filters' => [
                 'q' => $search,
                 'status' => $statusFilter,
@@ -62,9 +58,7 @@ class ManageKeywordController extends Controller
     {
         Gate::authorize('create', ManagedKeyword::class);
 
-        return view('manage-keywords.create', [
-            'provider' => $this->providerManager->summary(),
-        ]);
+        return view('manage-keywords.create');
     }
 
     public function store(Request $request): RedirectResponse
@@ -93,7 +87,7 @@ class ManageKeywordController extends Controller
 
         return redirect()
             ->route('manage-keywords.show', $keyword)
-            ->with('status', "Keyword \"{$keyword->keyword}\" berhasil ditambahkan untuk pemantauan Indonesia (Nationwide).");
+            ->with('status', "Keyword \"{$keyword->keyword}\" berhasil ditambahkan untuk pemantauan Indonesia (Gratis).");
     }
 
     public function show(Request $request, ManagedKeyword $managedKeyword): View
@@ -101,7 +95,7 @@ class ManageKeywordController extends Controller
         Gate::authorize('view', $managedKeyword);
 
         $rawTab = trim((string) $request->query('tab', 'desktop'));
-        $activeTab = in_array($rawTab, SerpMonitorQueryService::VALID_TABS, true) ? $rawTab : 'desktop';
+        $activeTab = in_array($rawTab, ['desktop', 'mobile', 'compare'], true) ? $rawTab : 'desktop';
 
         $detail = $this->serpQueryService->getKeywordDetail(
             keyword: $managedKeyword,
@@ -122,7 +116,6 @@ class ManageKeywordController extends Controller
 
         return view('manage-keywords.edit', [
             'managedKeyword' => $managedKeyword,
-            'provider' => $this->providerManager->summary(),
         ]);
     }
 
@@ -173,7 +166,7 @@ class ManageKeywordController extends Controller
         $this->keywordService->archive($managedKeyword, $request->user(), $request->ip());
 
         return redirect()
-            ->route('manage-keywords.index')
-            ->with('status', "Keyword \"{$label}\" telah dihapus dari daftar aktif. Histori snapshot tetap tersimpan di arsip database.");
+            ->route('keywords.index', ['tab' => 'manage'])
+            ->with('status', "Keyword \"{$label}\" telah dihapus dari daftar aktif. Histori observasi manual tetap tersimpan di arsip database.");
     }
 }

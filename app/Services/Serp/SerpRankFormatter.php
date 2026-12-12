@@ -10,8 +10,8 @@ class SerpRankFormatter
     public const MAX_VISIBLE_RANK = 30;
 
     /**
-     * Format an integer organic SERP rank and check status.
-     * SERP rankings are strictly integers (never decimals, never GSC average position).
+     * Format an integer organic SERP rank recorded via Manual SERP Verification.
+     * Always integer (never decimals, never GSC average position, never #31 when limit is 30).
      *
      * @return array{
      *     rank: ?int,
@@ -27,20 +27,6 @@ class SerpRankFormatter
      */
     public static function format(?int $rank, ?SerpCheckStatus $status = null, int $depth = self::MAX_VISIBLE_RANK): array
     {
-        if ($status === SerpCheckStatus::ProviderUnconfigured) {
-            return [
-                'rank' => null,
-                'rank_display' => '—',
-                'page_number' => null,
-                'page_bucket' => 'unconfigured',
-                'page_label' => 'Belum aktif',
-                'status_code' => $status->value,
-                'status_label' => $status->label(),
-                'detail_note' => 'Provider SERP belum dikonfigurasi pada server.',
-                'badge_variant' => 'warning',
-            ];
-        }
-
         if ($status === SerpCheckStatus::Failed) {
             return [
                 'rank' => null,
@@ -50,7 +36,7 @@ class SerpRankFormatter
                 'page_label' => 'Gagal diperiksa',
                 'status_code' => $status->value,
                 'status_label' => $status->label(),
-                'detail_note' => 'Permintaan ke provider SERP gagal.',
+                'detail_note' => 'Pemeriksaan tidak selesai.',
                 'badge_variant' => 'fail',
             ];
         }
@@ -64,7 +50,7 @@ class SerpRankFormatter
                 'page_label' => 'Tidak ditemukan',
                 'status_code' => $status->value,
                 'status_label' => $status->label(),
-                'detail_note' => "Tidak ditemukan dalam {$depth} hasil organik",
+                'detail_note' => "Tidak ditemukan dalam {$depth} hasil",
                 'badge_variant' => 'neutral',
             ];
         }
@@ -72,27 +58,27 @@ class SerpRankFormatter
         if ($rank === null || $rank < 1) {
             return [
                 'rank' => null,
-                'rank_display' => '—',
+                'rank_display' => 'Belum diperiksa',
                 'page_number' => null,
                 'page_bucket' => 'unchecked',
                 'page_label' => 'Belum diperiksa',
                 'status_code' => 'unchecked',
                 'status_label' => 'Belum diperiksa',
-                'detail_note' => null,
+                'detail_note' => 'Belum ada hasil observasi manual.',
                 'badge_variant' => 'neutral',
             ];
         }
 
         if ($rank > self::MAX_VISIBLE_RANK) {
             return [
-                'rank' => $rank,
-                'rank_display' => '30+',
+                'rank' => null,
+                'rank_display' => 'Tidak ditemukan',
                 'page_number' => null,
-                'page_bucket' => '30_plus',
-                'page_label' => '30+',
-                'status_code' => SerpCheckStatus::Found->value,
-                'status_label' => SerpCheckStatus::Found->label(),
-                'detail_note' => null,
+                'page_bucket' => 'not_found',
+                'page_label' => 'Tidak ditemukan',
+                'status_code' => SerpCheckStatus::NotFoundWithinLimit->value,
+                'status_label' => SerpCheckStatus::NotFoundWithinLimit->label(),
+                'detail_note' => "Tidak ditemukan dalam {$depth} hasil",
                 'badge_variant' => 'neutral',
             ];
         }
@@ -139,7 +125,7 @@ class SerpRankFormatter
     }
 
     /**
-     * Compare two snapshots from the EXACT SAME tracking configuration and device.
+     * Compare two manual snapshots from the EXACT SAME tracking configuration and device.
      * Smaller rank number = better Google position.
      *
      * @return array{
@@ -169,15 +155,6 @@ class SerpRankFormatter
             ];
         }
 
-        if ($current->status === SerpCheckStatus::ProviderUnconfigured) {
-            return [
-                'status' => 'provider_unconfigured',
-                'label' => 'Provider belum dikonfigurasi',
-                'delta' => null,
-                'badge_variant' => 'warning',
-            ];
-        }
-
         if ($current->status === SerpCheckStatus::NotFoundWithinLimit || $current->domain_rank === null) {
             return [
                 'status' => 'not_found',
@@ -187,7 +164,7 @@ class SerpRankFormatter
             ];
         }
 
-        // Never compare snapshots with different configuration, device, country, or language.
+        // Never compare across different configuration, device, country, or language.
         if (
             $previous === null
             || $previous->tracking_configuration_id !== $current->tracking_configuration_id
@@ -197,7 +174,7 @@ class SerpRankFormatter
         ) {
             return [
                 'status' => 'new',
-                'label' => 'Baru ditemukan',
+                'label' => 'Observasi pertama',
                 'delta' => null,
                 'badge_variant' => 'info',
             ];
@@ -212,7 +189,6 @@ class SerpRankFormatter
             ];
         }
 
-        // Positive delta = improved (e.g., prev #8 -> curr #3 => +5)
         $delta = $previous->domain_rank - $current->domain_rank;
 
         if ($delta > 0) {
@@ -242,8 +218,7 @@ class SerpRankFormatter
     }
 
     /**
-     * Compare Desktop and Mobile latest snapshots purely for side-by-side insight
-     * without ever merging or averaging their ranks.
+     * Compare Desktop and Mobile latest snapshots side-by-side without merging or averaging.
      *
      * @return array{
      *     status: string,
@@ -269,7 +244,7 @@ class SerpRankFormatter
         if ($desktopFound && ! $mobileFound) {
             return [
                 'status' => 'desktop_only',
-                'label' => 'Hanya ditemukan di Desktop',
+                'label' => 'Hanya tercatat di Desktop',
                 'gap' => null,
                 'badge_variant' => 'info',
             ];
@@ -278,7 +253,7 @@ class SerpRankFormatter
         if (! $desktopFound && $mobileFound) {
             return [
                 'status' => 'mobile_only',
-                'label' => 'Hanya ditemukan di Mobile',
+                'label' => 'Hanya tercatat di Mobile',
                 'gap' => null,
                 'badge_variant' => 'info',
             ];

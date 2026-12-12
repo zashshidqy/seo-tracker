@@ -27,7 +27,19 @@ class KeywordMonitorController extends Controller
     {
         Gate::authorize('view-performance');
 
+        $rawTab = trim((string) $request->query('tab', 'overview'));
+        $activeTab = in_array($rawTab, SerpMonitorQueryService::VALID_TABS, true) ? $rawTab : 'overview';
+
         $search = trim((string) $request->query('q', ''));
+        $rawDevice = trim((string) $request->query('device', 'all'));
+        $deviceFilter = in_array($rawDevice, SerpMonitorQueryService::VALID_DEVICE_FILTERS, true) ? $rawDevice : 'all';
+        $manageStatus = in_array((string) $request->query('status', ''), ['active', 'inactive'], true)
+            ? (string) $request->query('status')
+            : '';
+        $selectedKeywordId = ctype_digit((string) $request->query('keyword_id', ''))
+            ? (int) $request->query('keyword_id')
+            : null;
+
         $rawPageFilter = trim((string) $request->query('page_filter', ''));
         $pageFilter = in_array($rawPageFilter, KeywordMonitorQueryService::VALID_PAGE_FILTERS, true)
             ? $rawPageFilter
@@ -51,13 +63,14 @@ class KeywordMonitorController extends Controller
         }
 
         $currentPage = max(1, (int) $request->query('page', '1'));
+        $overviewPage = max(1, (int) $request->query('overview_page', '1'));
         $connection = $this->connectionService->activeConnection();
 
         $overview = $this->queryService->getOverview(
             connection: $connection,
             startDate: $startDate !== '' ? $startDate : null,
             endDate: $endDate !== '' ? $endDate : null,
-            search: $search,
+            search: $activeTab === 'overview' ? $search : '',
             pageFilter: $pageFilter,
             sort: $sort,
             perPage: 20,
@@ -66,43 +79,33 @@ class KeywordMonitorController extends Controller
             queryParams: $request->query(),
         );
 
-        $rawTab = trim((string) $request->query('tab', 'desktop'));
-        $serpTab = in_array($rawTab, SerpMonitorQueryService::VALID_TABS, true) ? $rawTab : 'desktop';
-        $serpSearch = trim((string) $request->query('serp_q', ''));
-        $rawSerpPageFilter = trim((string) $request->query('serp_page_filter', ''));
-        $serpPageFilter = in_array($rawSerpPageFilter, SerpMonitorQueryService::VALID_PAGE_FILTERS, true) ? $rawSerpPageFilter : '';
-        $rawSerpStatusFilter = trim((string) $request->query('serp_status', ''));
-        $serpStatusFilter = in_array($rawSerpStatusFilter, SerpMonitorQueryService::VALID_STATUS_FILTERS, true) ? $rawSerpStatusFilter : '';
-        $serpCurrentPage = max(1, (int) $request->query('serp_page', '1'));
-
-        $serpOverview = $this->serpQueryService->getOverview(
-            tab: $serpTab,
-            search: $serpSearch,
-            pageFilter: $serpPageFilter,
-            statusFilter: $serpStatusFilter,
+        $workspace = $this->serpQueryService->getWorkspaceData(
+            gscConnection: $connection,
+            tab: $activeTab,
+            search: $search,
+            deviceFilter: $deviceFilter,
+            manageStatus: $manageStatus,
+            selectedKeywordId: $selectedKeywordId,
             perPage: 20,
-            currentPage: $serpCurrentPage,
+            currentPage: $overviewPage,
             path: $request->url(),
-            queryParams: array_merge($request->query(), ['tab' => $serpTab]),
+            queryParams: array_merge($request->query(), ['tab' => $activeTab]),
         );
-        $serpOverview['rows']->setPageName('serp_page');
 
         return view('keywords.index', [
             'overview' => $overview,
-            'serpOverview' => $serpOverview,
+            'workspace' => $workspace,
             'dateFilterError' => $dateFilterError,
             'filters' => [
+                'tab' => $activeTab,
                 'q' => $search,
+                'device' => $deviceFilter,
+                'status' => $manageStatus,
+                'keyword_id' => $selectedKeywordId,
                 'page_filter' => $pageFilter,
                 'sort' => $sort,
                 'start_date' => $startDate,
                 'end_date' => $endDate,
-            ],
-            'serpFilters' => [
-                'tab' => $serpTab,
-                'serp_q' => $serpSearch,
-                'serp_page_filter' => $serpPageFilter,
-                'serp_status' => $serpStatusFilter,
             ],
         ]);
     }

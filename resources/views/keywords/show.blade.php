@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Detail Keyword: '.$detail['query'])
-@section('breadcrumb', 'SEO TRACKER / Keyword Monitor / Detail')
+@section('title', 'Detail Query GSC: '.$detail['query'])
+@section('breadcrumb', 'SEO TRACKER / Search Performance / Keyword Monitor / Detail GSC')
 @section('page_title', $detail['query'])
 
 @php

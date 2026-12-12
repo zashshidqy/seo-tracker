@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
-@section('title', 'Edit Keyword — Manage Keywords')
+@section('title', 'Edit Keyword')
+@section('breadcrumb', 'SEO TRACKER / Search Performance / Keyword Monitor / Edit Keyword')
+@section('page_title', 'Edit Keyword: '.$managedKeyword->keyword)
 
 @section('content')
     <div class="mb-3">

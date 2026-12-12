@@ -93,6 +93,16 @@ class KeywordSyncHistory extends Model
         };
     }
 
+    public function statusBadgeVariant(): string
+    {
+        return match ($this->status) {
+            SyncStatus::Completed => 'pass',
+            SyncStatus::Queued, SyncStatus::Running => 'warning',
+            SyncStatus::Failed => 'fail',
+            default => 'neutral',
+        };
+    }
+
     public function isTerminal(): bool
     {
         return ! in_array($this->status, [SyncStatus::Queued, SyncStatus::Running], true);

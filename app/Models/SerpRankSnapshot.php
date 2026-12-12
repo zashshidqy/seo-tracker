@@ -6,15 +6,20 @@ use App\Enums\SerpCheckStatus;
 use App\Enums\SerpDevice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SerpRankSnapshot extends Model
 {
+    public const SOURCE_MANUAL_OBSERVATION = 'manual_observation';
+
     protected $fillable = [
         'managed_keyword_id',
         'tracking_configuration_id',
         'sync_history_id',
+        'recorded_by',
         'snapshot_key',
         'provider',
+        'source_type',
         'provider_request_id',
         'country_code',
         'location_name',
@@ -36,6 +41,7 @@ class SerpRankSnapshot extends Model
         'cost_usd',
         'error_code',
         'error_message',
+        'notes',
     ];
 
     protected function casts(): array
@@ -65,13 +71,18 @@ class SerpRankSnapshot extends Model
         return $this->belongsTo(KeywordTrackingConfiguration::class, 'tracking_configuration_id');
     }
 
-    public function syncHistory(): BelongsTo
+    public function recorder(): BelongsTo
     {
-        return $this->belongsTo(SerpSyncHistory::class, 'sync_history_id');
+        return $this->belongsTo(User::class, 'recorded_by');
     }
 
     public function bestArticle(): BelongsTo
     {
         return $this->belongsTo(Article::class, 'best_article_id');
+    }
+
+    public function resultUrls(): HasMany
+    {
+        return $this->hasMany(ManualSerpResultUrl::class, 'snapshot_id')->orderBy('position');
     }
 }

@@ -23,8 +23,6 @@ use App\Policies\UserPolicy;
 use App\Services\Dashboard\DashboardSummaryService;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Crawler\NativeDnsResolver;
-use App\Services\Serp\SerpProviderManager;
-use App\Services\Serp\SerpRankProviderInterface;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -41,7 +39,6 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(DnsResolverInterface::class, NativeDnsResolver::class);
-        $this->app->bind(SerpRankProviderInterface::class, static fn ($app): SerpRankProviderInterface => $app->make(SerpProviderManager::class)->activeProvider());
     }
 
     /**
