@@ -10,7 +10,7 @@
     $redirectTo = $redirectTo ?? 'history';
 @endphp
 
-<form method="POST" action="{{ route('keywords.manual-checks.store') }}" data-submit-lock>
+<form method="POST" action="{{ route('serp-ranking.checks.store') }}" data-submit-lock>
     @csrf
     <input type="hidden" name="redirect_to" value="{{ $redirectTo }}">
 

@@ -240,11 +240,11 @@ class ManualSerpCheckService
             }
 
             if ($rawPos === '' || ! ctype_digit($rawPos)) {
-                $errors["results.{$index}.position"] = 'Posisi organik harus berupa angka bulat antara 1 sampai 30.';
+                $errors["results.{$index}.position"] = 'Posisi organik harus berupa angka bulat (integer) antara 1 sampai 30; desimal tidak diperbolehkan.';
             } else {
                 $posInt = (int) $rawPos;
                 if ($posInt < 1 || $posInt > self::MAX_ORGANIC_POSITION) {
-                    $errors["results.{$index}.position"] = 'Posisi organik wajib berada dalam rentang 1 sampai 30. Jika di luar 30 hasil, pilih status Tidak ditemukan dalam 30 hasil.';
+                    $errors["results.{$index}.position"] = 'Posisi organik wajib berada dalam rentang 1 sampai 30. Jika tidak ditemukan dalam 30 hasil, pilih status Tidak ditemukan dalam 30 hasil.';
                 }
             }
 

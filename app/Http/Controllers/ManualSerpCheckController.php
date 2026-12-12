@@ -28,7 +28,7 @@ class ManualSerpCheckController extends Controller
             'results.*.position' => ['nullable', 'string', 'max:10'],
             'results.*.url' => ['nullable', 'string', 'max:2048'],
             'results.*.title' => ['nullable', 'string', 'max:512'],
-            'redirect_to' => ['nullable', 'in:detail,checks,history'],
+            'redirect_to' => ['nullable', 'in:detail,serp_index,history'],
         ], [
             'managed_keyword_id.required' => 'Pilih keyword yang diperiksa.',
             'device.required' => 'Pilih perangkat pemeriksaan (Desktop atau Mobile).',
@@ -58,19 +58,25 @@ class ManualSerpCheckController extends Controller
 
         $message = "Hasil observasi manual ({$deviceLabel}) untuk \"{$keyword->keyword}\" berhasil dicatat ({$rankText}).";
 
-        $redirectTo = (string) ($validated['redirect_to'] ?? 'history');
+        $redirectTo = (string) ($validated['redirect_to'] ?? 'serp_index');
         if ($redirectTo === 'detail') {
             return redirect()
-                ->route('manage-keywords.show', ['managedKeyword' => $keyword, 'tab' => $snapshot->device->value])
+                ->route('serp-ranking.show', ['managedKeyword' => $keyword, 'tab' => $snapshot->device->value])
+                ->with('status', $message);
+        }
+
+        if ($redirectTo === 'history') {
+            return redirect()
+                ->route('serp-ranking.index', [
+                    'tab' => 'history',
+                    'device' => $snapshot->device->value,
+                    'keyword_id' => $keyword->id,
+                ])
                 ->with('status', $message);
         }
 
         return redirect()
-            ->route('keywords.index', [
-                'tab' => $redirectTo === 'checks' ? 'checks' : 'history',
-                'device' => $snapshot->device->value,
-                'keyword_id' => $keyword->id,
-            ])
+            ->route('serp-ranking.index', ['tab' => $snapshot->device->value])
             ->with('status', $message);
     }
 }

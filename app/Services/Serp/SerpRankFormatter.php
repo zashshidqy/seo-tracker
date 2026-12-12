@@ -285,4 +285,58 @@ class SerpRankFormatter
             'badge_variant' => 'warning',
         ];
     }
+
+    /**
+     * Compare two integer positions for the EXACT SAME keyword + article URL + device + country + language + method.
+     * Never converts not_found into #31.
+     *
+     * @return array{status: string, label: string, delta: ?int, badge_variant: string}
+     */
+    public static function compareSameArticleUrl(?int $currentPosition, ?int $previousPosition): array
+    {
+        if ($currentPosition === null || $currentPosition < 1 || $currentPosition > self::MAX_VISIBLE_RANK) {
+            return [
+                'status' => 'unavailable',
+                'label' => 'Perbandingan belum dapat dilakukan',
+                'delta' => null,
+                'badge_variant' => 'neutral',
+            ];
+        }
+
+        if ($previousPosition === null || $previousPosition < 1 || $previousPosition > self::MAX_VISIBLE_RANK) {
+            return [
+                'status' => 'first',
+                'label' => 'Observasi pertama',
+                'delta' => null,
+                'badge_variant' => 'info',
+            ];
+        }
+
+        $delta = $previousPosition - $currentPosition;
+
+        if ($delta > 0) {
+            return [
+                'status' => 'up',
+                'label' => 'Naik '.$delta.' posisi',
+                'delta' => $delta,
+                'badge_variant' => 'pass',
+            ];
+        }
+
+        if ($delta < 0) {
+            return [
+                'status' => 'down',
+                'label' => 'Turun '.abs($delta).' posisi',
+                'delta' => $delta,
+                'badge_variant' => 'fail',
+            ];
+        }
+
+        return [
+            'status' => 'stable',
+            'label' => 'Stabil',
+            'delta' => 0,
+            'badge_variant' => 'neutral',
+        ];
+    }
 }

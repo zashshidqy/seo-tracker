@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\ManagedKeyword;
-use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Serp\ManagedKeywordService;
 use App\Services\Serp\SerpMonitorQueryService;
 use Illuminate\Http\RedirectResponse;
@@ -11,45 +10,60 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
-class ManageKeywordController extends Controller
+class SerpRankingController extends Controller
 {
     public function __construct(
         private readonly ManagedKeywordService $keywordService,
         private readonly SerpMonitorQueryService $serpQueryService,
-        private readonly GscConnectionService $gscConnectionService,
     ) {}
 
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', ManagedKeyword::class);
 
+        $rawTab = trim((string) $request->query('tab', 'desktop'));
+        $activeTab = in_array($rawTab, ['desktop', 'mobile', 'compare', 'history'], true) ? $rawTab : 'desktop';
+
         $search = trim((string) $request->query('q', ''));
-        $statusFilter = in_array((string) $request->query('status', ''), ['active', 'inactive'], true)
-            ? (string) $request->query('status')
+        $rawPageFilter = trim((string) $request->query('page_filter', ''));
+        $pageFilter = in_array($rawPageFilter, ['page_1', 'page_2', 'page_3'], true) ? $rawPageFilter : '';
+
+        $rawStatusFilter = trim((string) $request->query('status', ''));
+        $statusFilter = in_array($rawStatusFilter, ['found', 'not_found_within_limit', 'unchecked', 'active', 'inactive'], true)
+            ? $rawStatusFilter
             : '';
 
-        $query = ManagedKeyword::query()
-            ->with(['article:id,title,url', 'trackingConfigurations.latestSnapshot'])
-            ->orderByDesc('is_active')
-            ->orderBy('keyword');
+        $rawHistoryDevice = trim((string) $request->query('device', 'desktop'));
+        $historyDevice = in_array($rawHistoryDevice, ['desktop', 'mobile'], true) ? $rawHistoryDevice : 'desktop';
 
-        if ($search !== '') {
-            $query->where('keyword', 'like', '%'.$search.'%');
-        }
+        $selectedKeywordId = ctype_digit((string) $request->query('keyword_id', ''))
+            ? (int) $request->query('keyword_id')
+            : null;
 
-        if ($statusFilter === 'active') {
-            $query->where('is_active', true);
-        } elseif ($statusFilter === 'inactive') {
-            $query->where('is_active', false);
-        }
+        $currentPage = max(1, (int) $request->query('page', '1'));
 
-        $keywords = $query->paginate(20)->withQueryString();
+        $data = $this->serpQueryService->getSerpRankingData(
+            tab: $activeTab,
+            search: $search,
+            pageFilter: $pageFilter,
+            statusFilter: $statusFilter,
+            historyDevice: $historyDevice,
+            selectedKeywordId: $selectedKeywordId,
+            perPage: 20,
+            currentPage: $currentPage,
+            path: $request->url(),
+            queryParams: array_merge($request->query(), ['tab' => $activeTab]),
+        );
 
-        return view('manage-keywords.index', [
-            'keywords' => $keywords,
+        return view('serp-ranking.index', [
+            'data' => $data,
             'filters' => [
+                'tab' => $activeTab,
                 'q' => $search,
+                'page_filter' => $pageFilter,
                 'status' => $statusFilter,
+                'device' => $historyDevice,
+                'keyword_id' => $selectedKeywordId,
             ],
         ]);
     }
@@ -86,8 +100,8 @@ class ManageKeywordController extends Controller
         ], $request->user(), $request->ip());
 
         return redirect()
-            ->route('manage-keywords.show', $keyword)
-            ->with('status', "Keyword \"{$keyword->keyword}\" berhasil ditambahkan untuk pemantauan Indonesia (Gratis).");
+            ->route('serp-ranking.show', $keyword)
+            ->with('status', "Keyword \"{$keyword->keyword}\" berhasil ditambahkan untuk pemantauan SERP Indonesia (Rp0).");
     }
 
     public function show(Request $request, ManagedKeyword $managedKeyword): View
@@ -97,10 +111,7 @@ class ManageKeywordController extends Controller
         $rawTab = trim((string) $request->query('tab', 'desktop'));
         $activeTab = in_array($rawTab, ['desktop', 'mobile', 'compare'], true) ? $rawTab : 'desktop';
 
-        $detail = $this->serpQueryService->getKeywordDetail(
-            keyword: $managedKeyword,
-            gscConnection: $this->gscConnectionService->activeConnection(),
-        );
+        $detail = $this->serpQueryService->getKeywordDetail(keyword: $managedKeyword);
 
         return view('manage-keywords.show', [
             'detail' => $detail,
@@ -144,7 +155,7 @@ class ManageKeywordController extends Controller
         ], $request->user(), $request->ip());
 
         return redirect()
-            ->route('manage-keywords.show', $updated)
+            ->route('serp-ranking.show', $updated)
             ->with('status', "Keyword \"{$updated->keyword}\" berhasil diperbarui.");
     }
 
@@ -166,7 +177,7 @@ class ManageKeywordController extends Controller
         $this->keywordService->archive($managedKeyword, $request->user(), $request->ip());
 
         return redirect()
-            ->route('keywords.index', ['tab' => 'manage'])
-            ->with('status', "Keyword \"{$label}\" telah dihapus dari daftar aktif. Histori observasi manual tetap tersimpan di arsip database.");
+            ->route('serp-ranking.index')
+            ->with('status', "Keyword \"{$label}\" telah dihapus dari daftar aktif. Histori observasi manual tetap tersimpan.");
     }
 }

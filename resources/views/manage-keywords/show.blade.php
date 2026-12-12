@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Detail Keyword: '.$detail['keyword']->keyword)
-@section('breadcrumb', 'SEO TRACKER / Search Performance / Keyword Monitor / Detail')
+@section('title', 'SERP Detail: '.$detail['keyword']->keyword)
+@section('breadcrumb', 'SEO TRACKER / Search Performance / SERP Ranking / Detail')
 @section('page_title', $detail['keyword']->keyword)
 
 @section('content')
@@ -11,34 +11,33 @@
         $desktop = $detail['desktop'];
         $mobile = $detail['mobile'];
         $comparison = $detail['comparison'];
-        $gsc = $detail['gsc'];
         $tz = config('app.timezone');
 
         $deviceTabs = [
             [
                 'label' => 'Desktop ('.$desktop['ranking']['rank_display'].')',
                 'icon' => 'bi-laptop',
-                'href' => route('manage-keywords.show', ['managedKeyword' => $kw, 'tab' => 'desktop']),
+                'href' => route('serp-ranking.show', ['managedKeyword' => $kw, 'tab' => 'desktop']),
                 'active' => $activeTab === 'desktop',
             ],
             [
                 'label' => 'Mobile ('.$mobile['ranking']['rank_display'].')',
                 'icon' => 'bi-phone',
-                'href' => route('manage-keywords.show', ['managedKeyword' => $kw, 'tab' => 'mobile']),
+                'href' => route('serp-ranking.show', ['managedKeyword' => $kw, 'tab' => 'mobile']),
                 'active' => $activeTab === 'mobile',
             ],
             [
                 'label' => 'Bandingkan Desktop vs Mobile',
                 'icon' => 'bi-layout-split',
-                'href' => route('manage-keywords.show', ['managedKeyword' => $kw, 'tab' => 'compare']),
+                'href' => route('serp-ranking.show', ['managedKeyword' => $kw, 'tab' => 'compare']),
                 'active' => $activeTab === 'compare',
             ],
         ];
     @endphp
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <x-nb.button :href="route('keywords.index', ['tab' => 'overview'])" size="sm" icon="bi-arrow-left">
-            Kembali ke Keyword Monitor
+        <x-nb.button :href="route('serp-ranking.index', ['tab' => $activeTab === 'mobile' ? 'mobile' : 'desktop'])" size="sm" icon="bi-arrow-left">
+            Kembali ke SERP Ranking
         </x-nb.button>
         <div class="d-flex flex-wrap gap-2">
             <a href="{{ $googleUrl }}" target="_blank" rel="noopener noreferrer" class="btn-nb btn-nb-sm btn-nb-primary">
@@ -47,7 +46,7 @@
                 <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
             </a>
             @can('update', $kw)
-                <x-nb.button :href="route('manage-keywords.edit', $kw)" size="sm" icon="bi-pencil">
+                <x-nb.button :href="route('serp-ranking.edit', $kw)" size="sm" icon="bi-pencil">
                     Edit Konfigurasi
                 </x-nb.button>
             @endcan
@@ -56,7 +55,7 @@
 
     <x-nb.page-header
         :title="$kw->keyword"
-        description="Catatan posisi organik Google Indonesia dari Hasil Observasi Manual (Desktop & Mobile terpisah) serta perbandingan dengan data Google Search Console terpisah."
+        description="Posisi organik artikel Google Indonesia dari Hasil Observasi Manual (Desktop & Mobile terpisah, angka bulat 1–30, tanpa average position GSC)."
         badge="Hasil Observasi Manual"
         badge-variant="info"
         :accent="true"
@@ -65,7 +64,7 @@
             <x-nb.badge :variant="$kw->is_active ? 'pass' : 'neutral'">
                 {{ $kw->is_active ? 'Aktif' : 'Nonaktif' }}
             </x-nb.badge>
-            <x-nb.badge variant="pass">Gratis</x-nb.badge>
+            <x-nb.badge variant="pass">Gratis (Rp0)</x-nb.badge>
         </x-slot:badges>
 
         <x-slot:meta>
@@ -80,12 +79,21 @@
         <x-nb.tabs :items="$deviceTabs" label="Tab perangkat observasi manual" />
     </x-nb.page-header>
 
-    {{-- SECTION 1: MANUAL SERP OBSERVATION --}}
+    @if ($errors->any())
+        <x-nb.alert variant="fail" title="Validasi Pencatatan Gagal" class="mb-4">
+            <ul class="mb-0 ps-3 small">
+                @foreach ($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </x-nb.alert>
+    @endif
+
     @if ($activeTab === 'compare')
-        <x-nb.card title="Perbandingan Observasi Manual: Desktop vs Mobile" class="mb-4">
+        <x-nb.card title="Komparasi Desktop vs Mobile (Tanpa Menggabungkan Data)" class="mb-4">
             <div class="mb-3">
                 <x-nb.badge :variant="$comparison['badge_variant']">{{ $comparison['label'] }}</x-nb.badge>
-                <span class="small text-muted ms-2">Membandingkan kedua perangkat berdampingan tanpa mencampurkan atau merata-ratakan datanya.</span>
+                <span class="small text-muted ms-2">Hanya menampilkan hasil observasi Desktop dan Mobile berdampingan tanpa merata-ratakan posisi.</span>
             </div>
             <div class="row g-3">
                 @foreach (['desktop' => ['label' => 'Desktop', 'icon' => 'bi-laptop', 'data' => $desktop], 'mobile' => ['label' => 'Mobile', 'icon' => 'bi-phone', 'data' => $mobile]] as $devKey => $dev)
@@ -99,15 +107,21 @@
                                 <x-nb.badge :variant="$d['ranking']['badge_variant']">{{ $d['ranking']['page_label'] }}</x-nb.badge>
                             </div>
                             <div class="fs-3 fw-bold mb-1">{{ $d['ranking']['rank_display'] }}</div>
-                            <div class="small text-muted mb-2">Hasil Observasi Manual · {{ $d['change']['label'] }}</div>
-                            <div class="small mb-1">
-                                URL Terbaik:
-                                @if ($d['latest']?->best_url)
-                                    <a href="{{ $d['latest']->best_url }}" target="_blank" rel="noopener noreferrer" class="text-dark text-decoration-underline text-break">{{ $d['latest']->best_url }}</a>
-                                @else
-                                    <span class="text-muted">—</span>
-                                @endif
-                            </div>
+                            <div class="small text-muted mb-2">Posisi Terbaik Domain · Perubahan: <strong>{{ $d['change']['label'] }}</strong></div>
+                            @if ($kw->target_url)
+                                <div class="small mb-2">
+                                    Target URL:
+                                    <strong>
+                                        @if ($d['latest'] === null)
+                                            Belum diperiksa
+                                        @elseif ($d['latest']->target_url_found)
+                                            #{{ $d['latest']->target_url_rank }}
+                                        @else
+                                            Tidak ditemukan dalam 30 hasil
+                                        @endif
+                                    </strong>
+                                </div>
+                            @endif
                             <div class="small text-muted">
                                 Terakhir dicatat: {{ $d['latest']?->checked_at ? $d['latest']->checked_at->timezone($tz)->format('d M Y H:i') : 'Belum diperiksa' }}
                             </div>
@@ -131,29 +145,29 @@
         <div class="row g-3 mb-4">
             <div class="col-6 col-xl-3">
                 <x-nb.metric-card
-                    :label="'Ranking '.$devLabel"
+                    :label="'Target URL ('.$devLabel.')'"
+                    :value="$kw->target_url ? ($latest === null ? 'Belum diperiksa' : ($latest->target_url_found ? '#'.$latest->target_url_rank : 'Tidak ditemukan')) : 'Tidak diatur'"
+                    :meta="$kw->target_url ? 'Posisi khusus Target URL (tidak diganti ranking domain)' : 'Opsional di Edit Konfigurasi'"
+                    icon="bi-bullseye"
+                    source="Article Target"
+                />
+            </div>
+            <div class="col-6 col-xl-3">
+                <x-nb.metric-card
+                    :label="'Posisi Terbaik Domain ('.$devLabel.')'"
                     :value="$ranking['rank_display']"
-                    :meta="$ranking['page_label']"
+                    :meta="'Info tambahan domain · '.$ranking['page_label']"
                     :icon="$activeTab === 'mobile' ? 'bi-phone' : 'bi-laptop'"
                     source="Observasi Manual"
                 />
             </div>
             <div class="col-6 col-xl-3">
                 <x-nb.metric-card
-                    label="Perubahan &amp; Terbaik"
+                    label="Perubahan (URL Sama)"
                     :value="$change['label']"
                     :meta="'Terbaik tercatat: '.($devData['best_ever_rank'] !== null ? '#'.$devData['best_ever_rank'] : '—')"
                     icon="bi-arrow-left-right"
                     :source="$devLabel.' History'"
-                />
-            </div>
-            <div class="col-6 col-xl-3">
-                <x-nb.metric-card
-                    label="Target URL"
-                    :value="$kw->target_url ? ($latest?->target_url_found ? '#'.$latest->target_url_rank : 'Tidak ditemukan') : 'Tidak diatur'"
-                    :meta="$kw->target_url ? 'Terpisah dari Domain Ranking' : 'Opsional di Edit Konfigurasi'"
-                    icon="bi-bullseye"
-                    source="Target Artikel"
                 />
             </div>
             <div class="col-6 col-xl-3">
@@ -167,19 +181,20 @@
             </div>
         </div>
 
-        {{-- Recorded URLs for Latest Observation --}}
-        <x-nb.table :caption="'URL website perusahaan pada observasi terakhir ('.$devLabel.')'" class="mb-4">
+        {{-- Recorded Articles / URLs with Individual Integer Ranks --}}
+        <x-nb.table :caption="'Seluruh artikel website yang diamati pada SERP '.$devLabel" class="mb-4">
             <x-slot:toolbar>
                 <span class="fw-bold">
                     <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>
-                    URL Tercatat — Observasi Terakhir {{ $devLabel }} ({{ count($matchedUrls) }})
+                    Posisi per Artikel / URL — Observasi Terakhir {{ $devLabel }} ({{ count($matchedUrls) }})
                 </span>
             </x-slot:toolbar>
             <x-slot:head>
                 <tr>
-                    <th>Posisi Organik</th>
+                    <th>Posisi Artikel</th>
                     <th>Halaman</th>
-                    <th>URL &amp; Judul Artikel</th>
+                    <th>Perubahan (URL Sama)</th>
+                    <th>Artikel &amp; URL</th>
                     <th>Penanda</th>
                     <th class="text-end">Aksi</th>
                 </tr>
@@ -189,15 +204,16 @@
                     $uFmt = \App\Services\Serp\SerpRankFormatter::format((int) $u['position'], \App\Enums\SerpCheckStatus::Found);
                 @endphp
                 <tr>
-                    <td class="fw-bold">{{ $uFmt['rank_display'] }}</td>
+                    <td class="fw-bold fs-6">{{ $uFmt['rank_display'] }}</td>
                     <td><x-nb.badge :variant="$uFmt['badge_variant']">{{ $uFmt['page_label'] }}</x-nb.badge></td>
+                    <td><x-nb.badge :variant="$u['change']['badge_variant']">{{ $u['change']['label'] }}</x-nb.badge></td>
                     <td class="nb-url-cell">
-                        <div class="fw-semibold">{{ $u['article_title'] ?: ($u['title'] !== '' ? $u['title'] : 'Judul artikel tidak tersedia') }}</div>
+                        <div class="fw-semibold">{{ $u['article_title'] ?: ($u['title'] !== '' ? $u['title'] : 'Judul belum tersedia') }}</div>
                         <a href="{{ $u['url'] }}" target="_blank" rel="noopener noreferrer" class="small text-dark text-decoration-underline">{{ $u['url'] }}</a>
                     </td>
                     <td>
                         @if (! empty($u['is_best']))
-                            <x-nb.badge variant="pass">Posisi Terbaik</x-nb.badge>
+                            <x-nb.badge variant="pass">Terbaik Domain</x-nb.badge>
                         @endif
                         @if (! empty($u['is_target']))
                             <x-nb.badge variant="info">Target URL</x-nb.badge>
@@ -213,12 +229,12 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" class="p-4">
+                    <td colspan="6" class="p-4">
                         <x-nb.state
                             variant="empty"
                             icon="bi-clipboard-check"
-                            :title="$latest ? 'Tidak ditemukan dalam 30 hasil organik' : 'Belum ada observasi manual untuk '.$devLabel"
-                            description="Klik 'Periksa di Google' di atas lalu catat hasilnya melalui formulir di bawah ini."
+                            :title="$latest ? 'Tidak ditemukan dalam 30 hasil' : 'Belum ada observasi manual untuk '.$devLabel"
+                            description="Klik 'Periksa di Google' di atas lalu catat posisi organik artikel (1–30) melalui formulir di bawah."
                         />
                     </td>
                 </tr>
@@ -289,28 +305,21 @@
             <x-slot:head>
                 <tr>
                     <th>Waktu Periksa</th>
-                    <th>Posisi</th>
-                    <th>URL Ditemukan</th>
+                    <th>Artikel &amp; Posisi</th>
                     <th>Status &amp; Catatan</th>
                     <th>Pencatat</th>
                 </tr>
             </x-slot:head>
             @forelse ($history as $snap)
-                @php
-                    $sFmt = \App\Services\Serp\SerpRankFormatter::format($snap->domain_rank, $snap->status, $snap->search_depth);
-                @endphp
                 <tr>
                     <td class="small">{{ $snap->checked_at?->timezone($tz)->format('d M Y H:i') }}</td>
-                    <td class="fw-bold">{{ $sFmt['rank_display'] }}</td>
                     <td class="nb-url-cell small">
                         @if ($snap->resultUrls->isNotEmpty())
                             @foreach ($snap->resultUrls as $u)
-                                <div><strong>#{{ $u->position }}</strong> — <a href="{{ $u->url }}" target="_blank" rel="noopener noreferrer" class="text-dark">{{ $u->url }}</a></div>
+                                <div><strong>#{{ $u->position }}</strong> — <a href="{{ $u->url }}" target="_blank" rel="noopener noreferrer" class="text-dark text-decoration-underline">{{ $u->url }}</a></div>
                             @endforeach
-                        @elseif ($snap->best_url)
-                            <a href="{{ $snap->best_url }}" target="_blank" rel="noopener noreferrer" class="text-dark">{{ $snap->best_url }}</a>
                         @else
-                            <span class="text-muted">—</span>
+                            <span class="text-muted">Tidak ditemukan dalam 30 hasil</span>
                         @endif
                     </td>
                     <td class="small">
@@ -323,41 +332,15 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" class="p-3 small text-muted text-center">Belum ada riwayat observasi manual untuk {{ $devLabel }}.</td>
+                    <td colspan="4" class="p-3 small text-muted text-center">Belum ada riwayat observasi manual untuk {{ $devLabel }}.</td>
                 </tr>
             @endforelse
         </x-nb.table>
     @endif
 
-    {{-- SECTION 2: SEPARATE GOOGLE SEARCH CONSOLE DATA --}}
-    <x-nb.card title="Google Search Console (Data Otomatis Mingguan — Terpisah)" class="mb-4">
-        <p class="small text-muted mb-3">
-            Data Google Search Console menampilkan <strong>Posisi Rata-rata (Average Position)</strong> historis dari impresi pencarian nyata, bukan posisi observasi manual pada satu sesi browser.
-            GSC tidak pernah digunakan untuk mengisi atau menimpa ranking manual.
-        </p>
-
-        @if ($gsc !== null)
-            <div class="row g-3 mb-3">
-                <div class="col-6 col-md-3">
-                    <x-nb.metric-card label="Posisi Rata-rata GSC" :value="$gsc['ranking']['position_display']" :meta="$gsc['active_start_date'].' s.d. '.$gsc['active_end_date']" icon="bi-graph-up" source="GSC API" />
-                </div>
-                <div class="col-6 col-md-3">
-                    <x-nb.metric-card label="Clicks" :value="number_format($gsc['clicks'])" meta="Total klik" icon="bi-cursor-fill" source="GSC API" />
-                </div>
-                <div class="col-6 col-md-3">
-                    <x-nb.metric-card label="Impressions" :value="number_format($gsc['impressions'])" meta="Total tayangan" icon="bi-eye-fill" source="GSC API" />
-                </div>
-                <div class="col-6 col-md-3">
-                    <x-nb.metric-card label="CTR" :value="number_format($gsc['ctr'] * 100, 2).'%'" meta="SUM(clicks)/SUM(impressions)" icon="bi-percent" source="GSC API" />
-                </div>
-            </div>
-            <x-nb.button :href="route('keywords.show', $kw->keyword_hash)" size="sm" icon="bi-google">
-                Buka Detail Lengkap GSC
-            </x-nb.button>
-        @else
-            <p class="small text-muted mb-0">
-                Belum ada data GSC untuk query persis <strong>"{{ $kw->keyword }}"</strong> pada properti GSC aktif.
-            </p>
-        @endif
-    </x-nb.card>
+    <div class="small text-muted">
+        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+        Data performa Google Search Console (Clicks, Impressions, CTR, Average Position) dipisahkan sepenuhnya di menu
+        <a href="{{ route('keywords.index') }}" class="fw-bold text-dark text-decoration-underline">Keyword Monitor</a>.
+    </div>
 @endsection
