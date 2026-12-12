@@ -358,7 +358,8 @@ class KeywordMonitorTest extends TestCase
         $response = $this->actingAs($admin)->get(route('keywords.index'));
         $response->assertOk()
             ->assertSee('Keyword Monitor')
-            ->assertSee('BETA')
+            ->assertSee('Total Clicks')
+            ->assertSee('Average CTR')
             ->assertSee('Posisi Website')
             ->assertSee('Posisi Artikel')
             ->assertSee($q1)
@@ -367,7 +368,9 @@ class KeywordMonitorTest extends TestCase
             ->assertSee('Halaman 1')
             ->assertSee('+1 artikel lainnya')
             ->assertSee('Naik 4.6')
-            ->assertSee('page=2');
+            ->assertSee('page=2')
+            ->assertDontSee('Catat Posisi Manual')
+            ->assertDontSee('Simpan Hasil Observasi Manual');
 
         $this->assertSame(1, substr_count($response->getContent(), 'nb-nav-link is-active'));
 
