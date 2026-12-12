@@ -208,23 +208,25 @@ class UiShellTest extends TestCase
             route('dashboard') => 'Dashboard',
             route('articles.index') => 'Articles',
             route('articles.create') => 'Articles',
+            route('articles.show', $article) => 'Articles',
             route('articles.edit', $article) => 'Articles',
             route('audits.index') => 'SEO Checker',
             route('audits.show', $audit) => 'SEO Checker',
             route('audits.compare') => 'Audit History',
-            route('performance.index') => 'GSC Performance',
-            route('google.sync-runs.index') => 'GSC Performance',
-            route('manage-keywords.index') => 'Manage Keywords',
-            route('manage-keywords.create') => 'Manage Keywords',
             route('seo-issues.index') => 'SEO Issues',
             route('seo-issues.show', $issue) => 'SEO Issues',
-            route('reports.index') => 'Reports',
             route('ai.assistant.index') => 'AI SEO Assistant',
             route('ai.usage.index') => 'AI Usage &amp; Credits',
+            route('performance.index') => 'GSC Performance',
+            route('google.sync-runs.index') => 'GSC Performance',
+            route('keywords.index') => 'Keyword Monitor',
+            route('manage-keywords.index') => 'Keyword Monitor',
+            route('manage-keywords.create') => 'Keyword Monitor',
+            route('reports.index') => 'SEO Reports',
             route('google.connection.show') => 'Google Connection',
+            route('settings.edit') => 'Settings',
             route('users.index') => 'User Management',
             route('users.create') => 'User Management',
-            route('settings.edit') => 'Settings',
             route('operations.index') => 'Operations',
             route('ai.usage.admin') => 'AI Admin &amp; Quotas',
             route('profile.show') => 'Profil Saya',
@@ -248,8 +250,14 @@ class UiShellTest extends TestCase
                 "Expected exactly 1 .nb-nav-link.is-active on {$url} ({$expectedLabel})."
             );
 
+            $this->assertSame(
+                1,
+                substr_count($html, 'nb-sidebar-badge'),
+                "Expected BETA badge ONLY on Keyword Monitor in sidebar on {$url}."
+            );
+
             $this->assertMatchesRegularExpression(
-                '/class="nb-nav-link is-active"[\s\S]*?<span>'.preg_quote($expectedLabel, '/').'<\/span>/m',
+                '/class="nb-nav-link is-active"[\s\S]*?<span class="nb-sidebar-text">'.preg_quote($expectedLabel, '/').'<\/span>/m',
                 $html,
                 "Expected active sidebar link to match {$expectedLabel} on {$url}."
             );
