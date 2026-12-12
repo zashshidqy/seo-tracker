@@ -1,13 +1,38 @@
 @extends('layouts.app')
 
-@section('title', 'Detail Query GSC: '.$detail['query'])
-@section('breadcrumb', 'SEO TRACKER / Search Performance / Keyword Monitor / Detail GSC')
+@section('title', 'Detail Keyword: '.$detail['query'])
+@section('breadcrumb', 'SEO TRACKER / Search Performance / Keyword Monitor / Detail')
 @section('page_title', $detail['query'])
 
 @php
     $pages = $detail['pages'];
     $trend = $detail['trend'];
-    $serpId = $detail['serp_managed_keyword_id'] ?? null;
+    $serp = $detail['serp'];
+    $activeDevice = $detail['device'] ?? 'desktop';
+    $deviceLabel = $detail['device_label'] ?? ($activeDevice === 'mobile' ? 'Mobile' : 'Desktop');
+    $serpId = $serp['managed_keyword_id'] ?? null;
+    $bestArticle = $serp['best_article'] ?? null;
+    $serpArticles = $serp['serp_articles'] ?? [];
+
+    $desktopDetailUrl = route('keywords.show', array_filter([
+        'queryHash' => $detail['query_hash'],
+        'device' => 'desktop',
+        'start_date' => request()->query('start_date') ?: null,
+        'end_date' => request()->query('end_date') ?: null,
+    ]));
+
+    $mobileDetailUrl = route('keywords.show', array_filter([
+        'queryHash' => $detail['query_hash'],
+        'device' => 'mobile',
+        'start_date' => request()->query('start_date') ?: null,
+        'end_date' => request()->query('end_date') ?: null,
+    ]));
+
+    $addToSerpUrl = route('serp-ranking.create', array_filter([
+        'keyword' => $detail['query'],
+        'target_url' => $pages[0]['page_url'] ?? null,
+    ]));
+
     $chartPayload = [
         'mode' => 'line',
         'labels' => array_column($trend['rows'], 'date'),
@@ -18,29 +43,249 @@
 
 @section('content')
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <x-nb.button :href="route('keywords.index')" size="sm" icon="bi-arrow-left">
+        <x-nb.button :href="route('keywords.index', ['device' => $activeDevice])" size="sm" icon="bi-arrow-left">
             Kembali ke Keyword Monitor
         </x-nb.button>
-        @if ($serpId)
-            <x-nb.button :href="route('serp-ranking.show', $serpId)" size="sm" variant="support" icon="bi-trophy-fill">
-                Lihat di SERP Ranking
-            </x-nb.button>
-        @endif
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="nb-segmented" role="group" aria-label="Pilih perangkat observasi SERP">
+                <a
+                    href="{{ $desktopDetailUrl }}"
+                    class="nb-segmented-item {{ $activeDevice === 'desktop' ? 'is-active' : '' }}"
+                    aria-current="{{ $activeDevice === 'desktop' ? 'page' : 'false' }}"
+                >
+                    <i class="bi bi-laptop" aria-hidden="true"></i>
+                    Desktop
+                </a>
+                <a
+                    href="{{ $mobileDetailUrl }}"
+                    class="nb-segmented-item {{ $activeDevice === 'mobile' ? 'is-active' : '' }}"
+                    aria-current="{{ $activeDevice === 'mobile' ? 'page' : 'false' }}"
+                >
+                    <i class="bi bi-phone" aria-hidden="true"></i>
+                    Mobile
+                </a>
+            </div>
+
+            @if ($serpId)
+                <x-nb.button :href="route('serp-ranking.show', ['managedKeyword' => $serpId, 'tab' => $activeDevice])" size="sm" variant="support" icon="bi-trophy-fill">
+                    Kelola di SERP Ranking
+                </x-nb.button>
+            @else
+                @can('create', App\Models\ManagedKeyword::class)
+                    <x-nb.button :href="$addToSerpUrl" size="sm" variant="primary" icon="bi-plus-lg">
+                        Tambahkan ke SERP Ranking
+                    </x-nb.button>
+                @endcan
+            @endif
+        </div>
     </div>
 
+    {{-- Informasi Keyword --}}
     <x-nb.page-header
         :title="$detail['query']"
-        description="Rincian performa klik, impresi, CTR, dan daftar artikel yang memperoleh impresi dari Google Search Console."
+        description="Rincian observasi Ranking Organik SERP dan performa Google Search Console ditampilkan terpisah tanpa pencampuran sumber data."
         :accent="true"
     >
         <x-slot:badges>
-            <x-nb.badge variant="info" icon="bi-google">Sumber: Google Search Console API</x-nb.badge>
+            <x-nb.badge variant="warning" icon="bi-trophy-fill">SERP: Observasi Manual ({{ $deviceLabel }})</x-nb.badge>
+            <x-nb.badge variant="info" icon="bi-google">Performa: Google Search Console API</x-nb.badge>
         </x-slot:badges>
         <x-slot:meta>
-            <span>Periode aktif: <strong class="text-dark">{{ $detail['active_start_date'] }}</strong> s.d. <strong class="text-dark">{{ $detail['active_end_date'] }}</strong></span>
-            <span>Data terbaru: <strong class="text-dark">{{ $detail['last_data_date'] }}</strong></span>
+            <span>Perangkat: <strong class="text-dark">{{ $deviceLabel }}</strong></span>
+            <span>Negara: <strong class="text-dark">{{ $serp['location_name'] }} ({{ $serp['country_code'] }})</strong></span>
+            <span>Bahasa: <strong class="text-dark">{{ $serp['language_label'] }}</strong></span>
+            <span>
+                Pemeriksaan SERP terakhir:
+                <strong class="text-dark">{{ $serp['checked_at_display'] ?? $serp['status_label'] }}</strong>
+            </span>
         </x-slot:meta>
     </x-nb.page-header>
+
+    {{-- =======================================================================
+         BAGIAN 1: SERP RANKING ORGANIK (TERPISAH DARI GSC)
+         ======================================================================= --}}
+    <x-nb.card title="Ranking Organik (Observasi SERP — {{ $deviceLabel }})" class="mb-4" :accent="true">
+        @if (! empty($serp['is_stale']))
+            <x-nb.alert variant="warning" title="Perlu Diperiksa Ulang" class="mb-3">
+                Snapshot SERP terakhir untuk perangkat <strong>{{ $deviceLabel }}</strong> dicatat pada <strong>{{ $serp['checked_at_display'] }}</strong> (melewati jadwal mingguan).
+                Posisi terakhir tetap ditampilkan di bawah sampai pemeriksaan baru dicatat.
+            </x-nb.alert>
+        @endif
+
+        @if (! empty($serp['latest_attempt_failed']) && $serp['status'] !== 'failed')
+            <x-nb.alert variant="fail" title="Percobaan Pemeriksaan Terakhir Gagal" class="mb-3">
+                Percobaan pemeriksaan terbaru gagal dan tidak digunakan sebagai ranking. Data di bawah berasal dari snapshot valid sebelumnya ({{ $serp['checked_at_display'] }}).
+            </x-nb.alert>
+        @endif
+
+        <div class="row g-3 mb-3">
+            <div class="col-6 col-lg-3">
+                <div class="border border-2 border-dark p-3 bg-white h-100">
+                    <div class="small text-muted fw-bold text-uppercase mb-1">Ranking Website</div>
+                    @if ($serp['status'] === 'found')
+                        <div class="fs-3 fw-bold tabular-nums">{{ $serp['rank_display'] }}</div>
+                        <div class="small text-muted">Posisi organik terbaik ({{ $deviceLabel }})</div>
+                    @elseif ($serp['status'] === 'not_found_within_limit')
+                        <div class="fs-4 fw-bold">30+</div>
+                        <div class="small text-muted">Tidak ditemukan dalam 30 hasil organik</div>
+                    @elseif ($serp['status'] === 'failed')
+                        <x-nb.badge variant="fail">Gagal Diperiksa</x-nb.badge>
+                        <div class="small text-muted mt-1">{{ $serp['error_message'] ?: 'Pemeriksaan gagal (bukan 30+)' }}</div>
+                    @elseif ($serp['status'] === 'incomplete_check')
+                        <x-nb.badge variant="warning">Belum Diperiksa Lengkap</x-nb.badge>
+                        <div class="small text-muted mt-1">Belum mencapai 30 hasil organik</div>
+                    @elseif ($serp['status'] === 'unchecked')
+                        <x-nb.badge variant="neutral">Belum Diperiksa</x-nb.badge>
+                        <div class="small text-muted mt-1">Sudah dilacak, belum ada observasi {{ $deviceLabel }}</div>
+                    @else
+                        <x-nb.badge variant="neutral">Belum Dilacak</x-nb.badge>
+                        <div class="small text-muted mt-1">Belum ditambahkan ke SERP Ranking</div>
+                    @endif
+                </div>
+            </div>
+
+            <div class="col-6 col-lg-3">
+                <div class="border border-2 border-dark p-3 bg-white h-100">
+                    <div class="small text-muted fw-bold text-uppercase mb-1">Halaman Google</div>
+                    @if ($serp['status'] === 'found')
+                        <div class="mt-1">
+                            <x-nb.badge :variant="$serp['badge_variant']">{{ $serp['page_label'] }}</x-nb.badge>
+                        </div>
+                        <div class="small text-muted mt-2">Dihitung otomatis (10 hasil organik / halaman)</div>
+                    @elseif ($serp['status'] === 'not_found_within_limit')
+                        <div class="fw-bold">3+ / Di luar 3 halaman pertama</div>
+                        <div class="small text-muted mt-1">Setelah 30 hasil organik diperiksa</div>
+                    @else
+                        <div class="fs-4 fw-bold text-muted">—</div>
+                        <div class="small text-muted">Menunggu observasi SERP valid</div>
+                    @endif
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-6">
+                <div class="border border-2 border-dark p-3 bg-white h-100">
+                    <div class="small text-muted fw-bold text-uppercase mb-1">Artikel Terbaik (Sesi Observasi {{ $deviceLabel }})</div>
+                    @if ($bestArticle !== null)
+                        @if ($bestArticle['article_title'])
+                            <div class="fw-bold">{{ $bestArticle['article_title'] }}</div>
+                        @else
+                            <span class="nb-subtle-label">Judul belum tersedia</span>
+                        @endif
+                        <div class="small mt-1 text-break">
+                            <a href="{{ $bestArticle['url'] }}" target="_blank" rel="noopener noreferrer" class="text-dark text-decoration-underline">
+                                {{ $bestArticle['url'] }}
+                                <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            Posisi artikel: <strong class="text-dark">{{ $bestArticle['rank_display'] }}</strong> ({{ $bestArticle['page_label'] }})
+                            @if ($bestArticle['article_id'])
+                                · <a href="{{ route('articles.show', $bestArticle['article_id']) }}" class="text-dark fw-semibold text-decoration-underline">Detail Artikel</a>
+                            @endif
+                        </div>
+                    @elseif ($serp['status'] === 'not_found_within_limit')
+                        <div class="small text-muted">Tidak ada URL website perusahaan ditemukan pada 30 hasil organik pertama.</div>
+                    @elseif (! $serp['is_tracked'])
+                        <div class="small text-muted mb-2">Keyword ini belum dilacak di SERP Ranking.</div>
+                        @can('create', App\Models\ManagedKeyword::class)
+                            <x-nb.button :href="$addToSerpUrl" size="sm" variant="primary" icon="bi-plus-lg">
+                                Tambahkan ke SERP Ranking
+                            </x-nb.button>
+                        @endcan
+                    @else
+                        <div class="small text-muted mb-2">Belum ada artikel terverifikasi untuk perangkat {{ $deviceLabel }}.</div>
+                        <x-nb.button :href="route('serp-ranking.show', ['managedKeyword' => $serpId, 'tab' => $activeDevice])" size="sm" variant="primary" icon="bi-clipboard-check">
+                            Catat Observasi Manual ({{ $deviceLabel }})
+                        </x-nb.button>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        {{-- All Articles Found in the Same SERP Session --}}
+        @if (count($serpArticles) > 0)
+            <div class="border border-2 border-dark mt-3">
+                <div class="nb-table-toolbar">
+                    <span class="fw-bold">Seluruh Artikel Ditemukan pada Sesi SERP {{ $deviceLabel }} ({{ count($serpArticles) }})</span>
+                    <span class="small text-muted">Setiap URL menampilkan ranking organiknya sendiri pada sesi {{ $serp['checked_at_display'] }}.</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table nb-table nb-table-compact mb-0">
+                        <caption class="visually-hidden">Seluruh URL artikel website yang ditemukan pada sesi observasi SERP</caption>
+                        <thead>
+                            <tr>
+                                <th class="text-center nb-col-rank">Ranking</th>
+                                <th class="text-center nb-col-page">Halaman</th>
+                                <th>Artikel &amp; URL</th>
+                                <th>Penanda</th>
+                                <th class="text-end nb-col-actions">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($serpArticles as $sa)
+                                <tr>
+                                    <td class="text-center nb-rank-value">{{ $sa['rank_display'] }}</td>
+                                    <td class="text-center"><x-nb.badge :variant="$sa['badge_variant']">{{ $sa['page_label'] }}</x-nb.badge></td>
+                                    <td class="nb-url-cell">
+                                        @if ($sa['article_title'])
+                                            <div class="fw-bold">{{ $sa['article_title'] }}</div>
+                                        @else
+                                            <span class="nb-subtle-label">Judul belum tersedia</span>
+                                        @endif
+                                        <div class="small">
+                                            <a href="{{ $sa['url'] }}" target="_blank" rel="noopener noreferrer" class="text-dark text-decoration-underline">
+                                                {{ $sa['url'] }}
+                                                <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                                            </a>
+                                        </div>
+                                    </td>
+                                    <td class="text-nowrap">
+                                        @if (! empty($sa['is_best']))
+                                            <x-nb.badge variant="pass">Posisi Terbaik</x-nb.badge>
+                                        @endif
+                                        @if (! empty($sa['is_target']))
+                                            <x-nb.badge variant="info">Target URL</x-nb.badge>
+                                        @endif
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <div class="d-inline-flex gap-1">
+                                            <a href="{{ $sa['url'] }}" target="_blank" rel="noopener noreferrer" class="btn-nb btn-nb-sm">Buka</a>
+                                            @if (! empty($sa['article_id']))
+                                                <x-nb.button :href="route('articles.show', $sa['article_id'])" size="sm" icon="bi-file-earmark-text">Artikel</x-nb.button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
+
+        <div class="small text-muted mt-3">
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+            Hanya menghitung listing organik standar (mengabaikan Sponsored/Ads, People Also Ask, Related Searches, Knowledge Panel, Maps/Local Pack, dan AI Overview).
+            Hasil observasi mencerminkan kondisi perangkat <strong>{{ $deviceLabel }}</strong>, <strong>{{ $serp['location_name'] }}</strong>, dan <strong>{{ $serp['language_label'] }}</strong> pada waktu pemeriksaan tersebut.
+        </div>
+    </x-nb.card>
+
+    {{-- =======================================================================
+         BAGIAN 2: DATA GOOGLE SEARCH CONSOLE (TERPISAH SECARA VISUAL)
+         ======================================================================= --}}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pt-2 border-top border-2 border-dark">
+        <div>
+            <h2 class="h6 fw-bold mb-0">
+                <i class="bi bi-google me-1" aria-hidden="true"></i>
+                Data Performa Google Search Console (Terpisah dari Ranking SERP)
+            </h2>
+            <div class="small text-muted">
+                Periode data GSC: <strong class="text-dark">{{ $detail['active_start_date'] }}</strong> s.d. <strong class="text-dark">{{ $detail['active_end_date'] }}</strong>
+                · Data terbaru: <strong class="text-dark">{{ $detail['last_data_date'] }}</strong>
+            </div>
+        </div>
+        <x-nb.badge variant="info">Sumber: GSC API</x-nb.badge>
+    </div>
 
     <div class="row g-3 mb-4">
         <div class="col-12 col-sm-4">
@@ -78,7 +323,7 @@
     {{-- All Articles / URLs receiving impressions in GSC --}}
     <div class="nb-card mb-4">
         <div class="nb-table-toolbar d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div class="fw-bold">Artikel / URL yang Memperoleh Impresi ({{ count($pages) }})</div>
+            <div class="fw-bold">Artikel / URL yang Memperoleh Impresi di GSC ({{ count($pages) }})</div>
             <span class="small text-muted">Sumber: dimensi <code>query, page, date</code> Google Search Console (bukan posisi ranking organik).</span>
         </div>
 
@@ -158,8 +403,8 @@
     {{-- Daily Performance History --}}
     <div class="nb-card mb-3">
         <div class="nb-table-toolbar d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div class="fw-bold">Riwayat Performa Harian ({{ count($trend['rows']) }} hari tersedia)</div>
-            <span class="small text-muted">Menampilkan Clicks, Impressions, dan CTR harian dari GSC</span>
+            <div class="fw-bold">Riwayat Performa Harian GSC ({{ count($trend['rows']) }} hari tersedia)</div>
+            <span class="small text-muted">Menampilkan Clicks, Impressions, dan CTR harian dari Google Search Console</span>
         </div>
         <div class="table-responsive nb-sticky-table-wrap">
             <table class="table nb-table nb-table-compact mb-0">
@@ -185,9 +430,4 @@
             </table>
         </div>
     </div>
-
-    <p class="small text-muted mb-0">
-        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-        Keyword Monitor hanya menampilkan metrik performa dari Google Search Console dan tidak menampilkan perkiraan posisi ranking. Untuk memeriksa <strong>Organic Ranking</strong> aktual per artikel, gunakan menu <a href="{{ route('serp-ranking.index') }}" class="fw-bold text-dark text-decoration-underline">SERP Ranking</a>.
-    </p>
 @endsection

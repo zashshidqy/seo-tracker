@@ -2,22 +2,35 @@
 
 namespace App\Services\KeywordMonitor;
 
+use App\Enums\SerpDevice;
 use App\Enums\SyncStatus;
 use App\Models\GscConnection;
 use App\Models\GscPerformanceRow;
 use App\Models\KeywordDailyMetric;
 use App\Models\KeywordPageMetric;
 use App\Models\KeywordSyncHistory;
-use App\Models\ManagedKeyword;
 use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 class KeywordMonitorQueryService
 {
-    public const VALID_PAGE_FILTERS = ['page_1', 'page_2', 'page_3', 'page_30_plus'];
+    public const VALID_PAGE_FILTERS = [
+        'page_1',
+        'page_2',
+        'page_3',
+        'page_30_plus',
+        'untracked',
+        'unchecked',
+        'failed',
+        'stale',
+    ];
 
-    public const VALID_SORTS = ['impressions_desc', 'clicks_desc', 'ctr_desc', 'keyword_asc', 'rank_asc', 'rank_desc'];
+    public const VALID_SORTS = ['impressions_desc', 'clicks_desc', 'ctr_desc', 'rank_asc', 'rank_desc', 'keyword_asc'];
+
+    public function __construct(
+        private readonly KeywordSerpReferenceResolver $serpResolver = new KeywordSerpReferenceResolver,
+    ) {}
 
     /**
      * Build overview dataset, statistics, sync metadata, and paginated keyword rows.
@@ -36,6 +49,7 @@ class KeywordMonitorQueryService
         string $path = '/keywords',
         array $queryParams = [],
         string $searchType = 'web',
+        SerpDevice $device = SerpDevice::Desktop,
     ): array {
         $emptyStats = [
             'total_keywords' => 0,
@@ -48,6 +62,19 @@ class KeywordMonitorQueryService
             'page_30_plus' => 0,
         ];
 
+        $emptySerpSummary = [
+            'tracked' => 0,
+            'verified' => 0,
+            'page_1' => 0,
+            'page_2' => 0,
+            'page_3' => 0,
+            'page_30_plus' => 0,
+            'unchecked' => 0,
+            'untracked' => 0,
+            'failed' => 0,
+            'stale' => 0,
+        ];
+
         $emptyPaginator = new LengthAwarePaginator([], 0, $perPage, max(1, $currentPage), [
             'path' => $path,
             'query' => $queryParams,
@@ -57,7 +84,12 @@ class KeywordMonitorQueryService
             return [
                 'connected' => false,
                 'property_url' => null,
+                'device' => $device->value,
+                'device_label' => $device->label(),
+                'location_name' => KeywordSerpReferenceResolver::DEFAULT_LOCATION_NAME,
+                'language_label' => KeywordSerpReferenceResolver::DEFAULT_LANGUAGE_LABEL,
                 'stats' => $emptyStats,
+                'serp_summary' => $emptySerpSummary,
                 'keywords' => $emptyPaginator,
                 'latest_sync' => null,
                 'active_sync' => null,
@@ -95,7 +127,12 @@ class KeywordMonitorQueryService
             return [
                 'connected' => true,
                 'property_url' => $propertyUrl,
+                'device' => $device->value,
+                'device_label' => $device->label(),
+                'location_name' => KeywordSerpReferenceResolver::DEFAULT_LOCATION_NAME,
+                'language_label' => KeywordSerpReferenceResolver::DEFAULT_LANGUAGE_LABEL,
                 'stats' => $emptyStats,
+                'serp_summary' => $emptySerpSummary,
                 'keywords' => $emptyPaginator,
                 'latest_sync' => $latestSync,
                 'active_sync' => $activeSync,
@@ -129,11 +166,16 @@ class KeywordMonitorQueryService
             ? $this->aggregateQueriesForRange($connection->id, $propertyHash, $searchType, $prevStart, $prevEnd)->keyBy('query_hash')
             : collect();
 
+        $allHashes = $currentAggregated->pluck('query_hash')->all();
+        $serpByHash = $this->serpResolver->resolveForHashes($allHashes, $device);
+
         $stats = $emptyStats;
+        $serpSummary = $emptySerpSummary;
         $enriched = [];
 
         foreach ($currentAggregated as $row) {
             $ranking = KeywordRankingFormatter::formatPosition($row['avg_position']);
+            $serp = $serpByHash[$row['query_hash']] ?? $this->serpResolver->resolveSingle($row['query_hash'], $device);
 
             $stats['total_keywords']++;
             $stats['total_clicks'] += (int) $row['clicks'];
@@ -146,6 +188,35 @@ class KeywordMonitorQueryService
                 $stats['page_3']++;
             } elseif ($ranking['page_bucket'] === 'page_30_plus') {
                 $stats['page_30_plus']++;
+            }
+
+            // SERP summary counters (strictly from verified manual SERP observations, NEVER GSC Average Position)
+            if ($serp['is_tracked']) {
+                $serpSummary['tracked']++;
+            } else {
+                $serpSummary['untracked']++;
+            }
+
+            if ($serp['page_bucket'] === 'page_1') {
+                $serpSummary['verified']++;
+                $serpSummary['page_1']++;
+            } elseif ($serp['page_bucket'] === 'page_2') {
+                $serpSummary['verified']++;
+                $serpSummary['page_2']++;
+            } elseif ($serp['page_bucket'] === 'page_3') {
+                $serpSummary['verified']++;
+                $serpSummary['page_3']++;
+            } elseif ($serp['page_bucket'] === 'page_30_plus') {
+                $serpSummary['verified']++;
+                $serpSummary['page_30_plus']++;
+            } elseif ($serp['page_bucket'] === 'unchecked') {
+                $serpSummary['unchecked']++;
+            } elseif ($serp['page_bucket'] === 'failed') {
+                $serpSummary['failed']++;
+            }
+
+            if ($serp['is_stale']) {
+                $serpSummary['stale']++;
             }
 
             $prevRow = $previousAggregated->get($row['query_hash']);
@@ -165,6 +236,8 @@ class KeywordMonitorQueryService
                 'last_data_date' => $row['last_data_date'],
                 'ranking' => $ranking,
                 'change' => $change,
+                'serp' => $serp,
+                'serp_managed_keyword_id' => $serp['managed_keyword_id'],
             ];
         }
 
@@ -172,32 +245,63 @@ class KeywordMonitorQueryService
             ? $stats['total_clicks'] / $stats['total_impressions']
             : 0.0;
 
-        // Apply search and page bucket filters
+        // Apply search and SERP status/page filters (NEVER filter page by GSC Average Position!)
         $filtered = array_values(array_filter($enriched, static function (array $item) use ($search, $pageFilter): bool {
             if ($search !== '' && mb_stripos($item['query'], $search, 0, 'UTF-8') === false) {
                 return false;
             }
 
-            if ($pageFilter !== '' && $item['ranking']['page_bucket'] !== $pageFilter) {
-                return false;
+            if ($pageFilter !== '') {
+                if ($pageFilter === 'stale') {
+                    return (bool) ($item['serp']['is_stale'] ?? false);
+                }
+
+                if (($item['serp']['page_bucket'] ?? 'untracked') !== $pageFilter) {
+                    return false;
+                }
             }
 
             return true;
         }));
 
-        // Apply sorting
+        // Apply sorting (rank_asc / rank_desc strictly use verified SERP Organic Ranking, NEVER GSC avg_position)
         $effectiveSort = in_array($sort, self::VALID_SORTS, true) ? $sort : 'impressions_desc';
         usort($filtered, static function (array $a, array $b) use ($effectiveSort): int {
+            if ($effectiveSort === 'rank_asc' || $effectiveSort === 'rank_desc') {
+                $rankKey = static function (array $item, bool $asc): array {
+                    $serp = $item['serp'];
+                    $rank = $serp['rank'] ?? null;
+                    if ($rank !== null) {
+                        return [0, $asc ? $rank : -$rank];
+                    }
+                    if (($serp['status'] ?? '') === 'not_found_within_limit') {
+                        return [1, 0];
+                    }
+                    if (($serp['status'] ?? '') === 'unchecked') {
+                        return [2, 0];
+                    }
+                    if (($serp['status'] ?? '') === 'incomplete_check') {
+                        return [3, 0];
+                    }
+                    if (($serp['status'] ?? '') === 'failed') {
+                        return [4, 0];
+                    }
+
+                    return [5, 0];
+                };
+
+                $ka = $rankKey($a, $effectiveSort === 'rank_asc');
+                $kb = $rankKey($b, $effectiveSort === 'rank_asc');
+
+                return ($ka <=> $kb) ?: ($b['impressions'] <=> $a['impressions']);
+            }
+
             return match ($effectiveSort) {
                 'clicks_desc' => ($b['clicks'] <=> $a['clicks'])
                     ?: ($b['impressions'] <=> $a['impressions']),
                 'ctr_desc' => ($b['ctr'] <=> $a['ctr'])
                     ?: ($b['impressions'] <=> $a['impressions']),
                 'keyword_asc' => strcasecmp((string) $a['query'], (string) $b['query']),
-                'rank_asc' => ($b['clicks'] <=> $a['clicks'])
-                    ?: ($b['impressions'] <=> $a['impressions']),
-                'rank_desc' => ($b['impressions'] <=> $a['impressions'])
-                    ?: ($b['clicks'] <=> $a['clicks']),
                 default => ($b['impressions'] <=> $a['impressions'])
                     ?: ($b['clicks'] <=> $a['clicks']),
             };
@@ -207,22 +311,15 @@ class KeywordMonitorQueryService
         $safePage = max(1, $currentPage);
         $slice = array_slice($filtered, ($safePage - 1) * $perPage, $perPage);
 
-        // Attach matching articles and optional SERP Ranking navigation ID (navigation only, no data mixing)
+        // Attach matching GSC articles for visible rows
         $visibleHashes = array_column($slice, 'query_hash');
         $pagesByQuery = $this->fetchPagesForQueries($connection->id, $propertyHash, $searchType, $visibleHashes, $activeStart, $activeEnd);
-        $managedIdByHash = $visibleHashes !== []
-            ? ManagedKeyword::query()
-                ->whereIn('keyword_hash', $visibleHashes)
-                ->pluck('id', 'keyword_hash')
-                ->all()
-            : [];
 
         foreach ($slice as &$item) {
             $pages = $pagesByQuery[$item['query_hash']] ?? [];
             $item['pages'] = $pages;
             $item['articles_count'] = count($pages);
             $item['primary_page'] = $pages[0] ?? null;
-            $item['serp_managed_keyword_id'] = $managedIdByHash[$item['query_hash']] ?? null;
         }
         unset($item);
 
@@ -240,7 +337,12 @@ class KeywordMonitorQueryService
         return [
             'connected' => true,
             'property_url' => $propertyUrl,
+            'device' => $device->value,
+            'device_label' => $device->label(),
+            'location_name' => KeywordSerpReferenceResolver::DEFAULT_LOCATION_NAME,
+            'language_label' => KeywordSerpReferenceResolver::DEFAULT_LANGUAGE_LABEL,
             'stats' => $stats,
+            'serp_summary' => $serpSummary,
             'keywords' => $paginator,
             'latest_sync' => $latestSync,
             'active_sync' => $activeSync,
@@ -265,6 +367,7 @@ class KeywordMonitorQueryService
         ?string $startDate = null,
         ?string $endDate = null,
         string $searchType = 'web',
+        SerpDevice $device = SerpDevice::Desktop,
     ): ?array {
         $propertyUrl = (string) $connection->property_url;
         $propertyHash = GscPerformanceRow::hashProperty($propertyUrl);
@@ -381,15 +484,16 @@ class KeywordMonitorQueryService
             ];
         }
 
-        $serpManagedKeywordId = ManagedKeyword::query()
-            ->where('keyword_hash', $queryHash)
-            ->value('id');
+        $serp = $this->serpResolver->resolveSingle($queryHash, $device);
 
         return [
             'query' => $queryText,
             'query_hash' => $queryHash,
             'property_url' => $propertyUrl,
-            'serp_managed_keyword_id' => $serpManagedKeywordId,
+            'device' => $device->value,
+            'device_label' => $device->label(),
+            'serp' => $serp,
+            'serp_managed_keyword_id' => $serp['managed_keyword_id'],
             'clicks' => $summary['clicks'],
             'impressions' => $summary['impressions'],
             'ctr' => $summary['ctr'],

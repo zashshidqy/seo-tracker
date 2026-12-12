@@ -13,7 +13,7 @@
         <x-nb.input
             name="keyword"
             label="Keyword Target"
-            :value="old('keyword', $isEdit ? $managedKeyword->keyword : '')"
+            :value="old('keyword', $isEdit ? $managedKeyword->keyword : ($prefillKeyword ?? ''))"
             placeholder="Contoh: jasa pasang cctv bekasi"
             helper="Masukkan keyword organik Google yang ingin dipantau secara gratis."
             :required="true"
@@ -45,7 +45,7 @@
         <x-nb.input
             name="target_url"
             label="Target URL Artikel (Opsional)"
-            :value="old('target_url', $isEdit ? ($managedKeyword->target_url ?? '') : '')"
+            :value="old('target_url', $isEdit ? ($managedKeyword->target_url ?? '') : ($prefillTargetUrl ?? ''))"
             placeholder="https://domainperusahaan.com/artikel-target/"
             helper="Wajib berasal dari domain perusahaan yang diizinkan pada Settings (Allowed Hosts)."
         />

@@ -358,13 +358,16 @@ class KeywordMonitorTest extends TestCase
         $response = $this->actingAs($admin)->get(route('keywords.index'));
         $response->assertOk()
             ->assertSee('Keyword Monitor')
+            ->assertSee('Ranking Organik')
+            ->assertSee('Halaman')
             ->assertSee('Total Clicks')
             ->assertSee('Total Impressions')
             ->assertSee('Average CTR')
-            ->assertSee('Artikel terdeteksi')
             ->assertSee('nb-sticky-table-wrap')
             ->assertSee($q1)
-            ->assertSee('2 artikel')
+            ->assertSee('Belum Dilacak')
+            ->assertSee('Tambahkan ke SERP Ranking')
+            ->assertSee('2 artikel GSC')
             ->assertSee('page=2')
             // Average Position / fake ranking labels MUST NEVER appear as ranking in Keyword Monitor
             ->assertDontSee('Sekitar #3')

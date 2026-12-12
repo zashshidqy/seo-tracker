@@ -76,7 +76,7 @@ class ManagedKeyword extends Model
 
     public static function hashKeyword(string $keyword): string
     {
-        $normalized = preg_replace('/\s+/', ' ', mb_strtolower(trim($keyword))) ?? mb_strtolower(trim($keyword));
+        $normalized = trim((string) preg_replace('/\s+/u', ' ', mb_strtolower($keyword, 'UTF-8')));
 
         return hash('sha256', $normalized);
     }

@@ -255,10 +255,10 @@ class ManualSerpVerificationTest extends TestCase
             'track_mobile' => 1,
         ]);
 
-        // Keyword Monitor shows navigation link 'Lihat di SERP Ranking' but NEVER displays 1.4 or 'Sekitar #1'
+        // Keyword Monitor shows tracked status 'Belum Diperiksa' + SERP link, NEVER displays 1.4 or 'Sekitar #1'
         $kwMonitor = $this->actingAs($admin)->get(route('keywords.index'));
         $kwMonitor->assertOk()
-            ->assertSee('Lihat di SERP Ranking')
+            ->assertSee('Belum Diperiksa')
             ->assertSee('20.00%')
             ->assertDontSee('1.4')
             ->assertDontSee('Sekitar #1');

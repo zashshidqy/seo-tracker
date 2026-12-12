@@ -8,13 +8,13 @@
 
 | Aspek | Keyword Monitor (`/keywords`) | SERP Ranking (`/serp-ranking`) **[BETA]** |
 |---|---|---|
-| **Tujuan** | Memantau performa pencarian resmi dari Google Search Console | Mengelola keyword manual & mencatat **Organic Ranking** artikel |
-| **Metrik Utama** | `Clicks`, `Impressions`, `CTR`, `Artikel terdeteksi` | `Organic Ranking` integer (`#1`–`#30`, `30+`) per artikel/URL |
-| **Average Position** | **Tidak ditampilkan sebagai ranking** (kolom histori GSC tetap aman di DB) | **Tidak pernah digunakan** (tidak ada fallback ke GSC) |
-| **Pembaruan** | Manual (`Update Sekarang`) & Otomatis Mingguan (Senin 03:00 `Asia/Jakarta`) | Observasi Manual oleh pengguna (`Periksa di Google` → `Catat`) |
-| **Perangkat** | Agregat properti web GSC | **Desktop** dan **Mobile** terpisah penuh (tidak pernah dirata-ratakan) |
+| **Tujuan** | Memantau performa GSC + referensi Ranking Organik & Halaman dari SERP Ranking | Mengelola keyword manual & mencatat **Organic Ranking** artikel |
+| **Metrik Utama** | `Ranking Organik`, `Halaman`, `Clicks`, `Impressions`, `CTR`, `Artikel`, `Terakhir Diperbarui` | `Organic Ranking` integer (`#1`–`#30`, `30+`) per artikel/URL |
+| **Average Position** | **Tidak ditampilkan sebagai ranking & tidak pernah dipakai sebagai fallback** | **Tidak pernah digunakan** (tidak ada fallback ke GSC) |
+| **Pembaruan** | GSC: Manual & Mingguan (Senin 03:00 `Asia/Jakarta`); Ranking: dari snapshot SERP manual | Observasi Manual oleh pengguna (`Periksa di Google` → `Catat`) |
+| **Perangkat** | Segmented control **Desktop** (default) / **Mobile** (`Indonesia (Nationwide)`, `id`) | **Desktop** dan **Mobile** terpisah penuh (tidak pernah dirata-ratakan) |
 
-Jika sebuah query GSC juga terdaftar di SERP Ranking, Keyword Monitor menyediakan tombol navigasi **`Lihat di SERP Ranking`** (hanya navigasi, bukan pencampuran data).
+Keyword GSC dipetakan ke SERP Ranking melalui pencocokan exact setelah trim whitespace dan case-insensitive (`hashQuery` = `hashKeyword`, tanpa fuzzy matching). Status ranking dipisahkan secara eksplisit: **`Belum Dilacak`** (dengan aksi `Tambahkan ke SERP Ranking`), **`Belum Diperiksa`**, **`#N`**, **`30+`** (`3+ / Di luar 3 halaman pertama`), **`Belum Lengkap`**, **`Gagal Diperiksa`**, serta penanda **`Perlu Diperiksa Ulang`** untuk snapshot >7 hari.
 
 ---
 

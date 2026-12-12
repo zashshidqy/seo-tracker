@@ -68,11 +68,14 @@ class SerpRankingController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
         Gate::authorize('create', ManagedKeyword::class);
 
-        return view('manage-keywords.create');
+        return view('manage-keywords.create', [
+            'prefillKeyword' => trim((string) $request->query('keyword', '')),
+            'prefillTargetUrl' => trim((string) $request->query('target_url', '')),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

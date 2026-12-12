@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\SerpDevice;
 use App\Models\GscConnection;
 use App\Models\KeywordSyncHistory;
 use App\Services\Google\OAuth\GscConnectionService;
@@ -26,6 +27,9 @@ class KeywordMonitorController extends Controller
         Gate::authorize('view-performance');
 
         $search = trim((string) $request->query('q', ''));
+        $rawDevice = trim((string) $request->query('device', 'desktop'));
+        $device = SerpDevice::tryFrom($rawDevice) ?? SerpDevice::Desktop;
+
         $rawPageFilter = trim((string) $request->query('page_filter', ''));
         $pageFilter = in_array($rawPageFilter, KeywordMonitorQueryService::VALID_PAGE_FILTERS, true)
             ? $rawPageFilter
@@ -61,13 +65,15 @@ class KeywordMonitorController extends Controller
             perPage: 20,
             currentPage: $currentPage,
             path: $request->url(),
-            queryParams: $request->query(),
+            queryParams: array_merge($request->query(), ['device' => $device->value]),
+            device: $device,
         );
 
         return view('keywords.index', [
             'overview' => $overview,
             'dateFilterError' => $dateFilterError,
             'filters' => [
+                'device' => $device->value,
                 'q' => $search,
                 'page_filter' => $pageFilter,
                 'sort' => $sort,
@@ -86,6 +92,9 @@ class KeywordMonitorController extends Controller
         $connection = $this->connectionService->activeConnection();
         abort_if($connection === null || ! $connection->isConnected() || blank($connection->property_url), 404);
 
+        $rawDevice = trim((string) $request->query('device', 'desktop'));
+        $device = SerpDevice::tryFrom($rawDevice) ?? SerpDevice::Desktop;
+
         $rawStartDate = trim((string) $request->query('start_date', ''));
         $rawEndDate = trim((string) $request->query('end_date', ''));
         $startDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawStartDate) === 1 ? $rawStartDate : null;
@@ -101,6 +110,7 @@ class KeywordMonitorController extends Controller
             queryHash: $queryHash,
             startDate: $startDate,
             endDate: $endDate,
+            device: $device,
         );
 
         abort_if($detail === null, 404);
