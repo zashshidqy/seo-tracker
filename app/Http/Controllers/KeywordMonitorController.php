@@ -7,7 +7,6 @@ use App\Models\KeywordSyncHistory;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\KeywordMonitor\KeywordMonitorQueryService;
 use App\Services\KeywordMonitor\KeywordMonitorSyncService;
-use App\Services\Serp\SerpMonitorQueryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,26 +19,13 @@ class KeywordMonitorController extends Controller
         private readonly GscConnectionService $connectionService,
         private readonly KeywordMonitorQueryService $queryService,
         private readonly KeywordMonitorSyncService $syncService,
-        private readonly SerpMonitorQueryService $serpQueryService,
     ) {}
 
     public function index(Request $request): View
     {
         Gate::authorize('view-performance');
 
-        $rawTab = trim((string) $request->query('tab', 'overview'));
-        $activeTab = in_array($rawTab, SerpMonitorQueryService::VALID_TABS, true) ? $rawTab : 'overview';
-
         $search = trim((string) $request->query('q', ''));
-        $rawDevice = trim((string) $request->query('device', 'all'));
-        $deviceFilter = in_array($rawDevice, SerpMonitorQueryService::VALID_DEVICE_FILTERS, true) ? $rawDevice : 'all';
-        $manageStatus = in_array((string) $request->query('status', ''), ['active', 'inactive'], true)
-            ? (string) $request->query('status')
-            : '';
-        $selectedKeywordId = ctype_digit((string) $request->query('keyword_id', ''))
-            ? (int) $request->query('keyword_id')
-            : null;
-
         $rawPageFilter = trim((string) $request->query('page_filter', ''));
         $pageFilter = in_array($rawPageFilter, KeywordMonitorQueryService::VALID_PAGE_FILTERS, true)
             ? $rawPageFilter
@@ -63,14 +49,13 @@ class KeywordMonitorController extends Controller
         }
 
         $currentPage = max(1, (int) $request->query('page', '1'));
-        $overviewPage = max(1, (int) $request->query('overview_page', '1'));
         $connection = $this->connectionService->activeConnection();
 
         $overview = $this->queryService->getOverview(
             connection: $connection,
             startDate: $startDate !== '' ? $startDate : null,
             endDate: $endDate !== '' ? $endDate : null,
-            search: $activeTab === 'overview' ? $search : '',
+            search: $search,
             pageFilter: $pageFilter,
             sort: $sort,
             perPage: 20,
@@ -79,29 +64,11 @@ class KeywordMonitorController extends Controller
             queryParams: $request->query(),
         );
 
-        $workspace = $this->serpQueryService->getWorkspaceData(
-            gscConnection: $connection,
-            tab: $activeTab,
-            search: $search,
-            deviceFilter: $deviceFilter,
-            manageStatus: $manageStatus,
-            selectedKeywordId: $selectedKeywordId,
-            perPage: 20,
-            currentPage: $overviewPage,
-            path: $request->url(),
-            queryParams: array_merge($request->query(), ['tab' => $activeTab]),
-        );
-
         return view('keywords.index', [
             'overview' => $overview,
-            'workspace' => $workspace,
             'dateFilterError' => $dateFilterError,
             'filters' => [
-                'tab' => $activeTab,
                 'q' => $search,
-                'device' => $deviceFilter,
-                'status' => $manageStatus,
-                'keyword_id' => $selectedKeywordId,
                 'page_filter' => $pageFilter,
                 'sort' => $sort,
                 'start_date' => $startDate,

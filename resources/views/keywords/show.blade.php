@@ -9,15 +9,21 @@
     $change = $detail['change'];
     $pages = $detail['pages'];
     $trend = $detail['trend'];
+    $chartPayload = [
+        'mode' => 'line',
+        'labels' => array_column($trend['rows'], 'date'),
+        'clicks' => array_map(static fn (array $r): int => (int) $r['clicks'], $trend['rows']),
+        'impressions' => array_map(static fn (array $r): int => (int) $r['impressions'], $trend['rows']),
+    ];
 @endphp
 
 @section('content')
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <x-nb.badge variant="warning" icon="bi-flask-fill">BETA</x-nb.badge>
+                <x-nb.badge variant="info" icon="bi-google">GSC Average Position</x-nb.badge>
                 <x-nb.badge :variant="$ranking['badge_variant']">
-                    {{ $ranking['page_label'] }} ({{ $ranking['rank_display'] }})
+                    {{ $ranking['page_label'] }} ({{ $ranking['approx_rank_display'] }})
                 </x-nb.badge>
                 <x-nb.badge :variant="$change['badge_variant']">
                     Perubahan: {{ $change['label'] }}
@@ -100,7 +106,9 @@
         </x-slot:head>
 
         @forelse ($pages as $page)
-            @php($pRank = $page['ranking'])
+            @php
+                $pRank = $page['ranking'];
+            @endphp
             <tr>
                 <td>
                     @if ($page['page_title'])
@@ -158,6 +166,15 @@
         @endforelse
     </x-nb.table>
 
+    {{-- Historical Chart --}}
+    @if (count($trend['rows']) > 0)
+        <x-nb.card title="Grafik Historis Clicks &amp; Impressions (GSC)" class="mb-4">
+            <div class="nb-chart-box">
+                <canvas data-gsc-trend-chart='@json($chartPayload)' aria-label="Grafik historis query {{ $detail['query'] }}"></canvas>
+            </div>
+        </x-nb.card>
+    @endif
+
     {{-- Daily Position Trend --}}
     <x-nb.table caption="Tren posisi rata-rata harian untuk keyword ini">
         <x-slot:toolbar>
@@ -171,7 +188,7 @@
             <tr>
                 <th>Tanggal</th>
                 <th>Posisi Rata-rata</th>
-                <th>Ranking</th>
+                <th>Perkiraan Ranking</th>
                 <th>Halaman</th>
                 <th class="text-end">Clicks</th>
                 <th class="text-end">Impressions</th>
@@ -180,11 +197,13 @@
         </x-slot:head>
 
         @foreach (array_reverse($trend['rows']) as $day)
-            @php($dRank = $day['ranking'])
+            @php
+                $dRank = $day['ranking'];
+            @endphp
             <tr>
                 <td class="fw-semibold">{{ $day['date'] }}</td>
                 <td>{{ $dRank['position_display'] }}</td>
-                <td class="fw-bold">{{ $dRank['rank_display'] }}</td>
+                <td class="fw-bold">{{ $dRank['approx_rank_display'] }}</td>
                 <td><x-nb.badge :variant="$dRank['badge_variant']">{{ $dRank['page_label'] }}</x-nb.badge></td>
                 <td class="text-end fw-semibold">{{ number_format($day['clicks']) }}</td>
                 <td class="text-end">{{ number_format($day['impressions']) }}</td>

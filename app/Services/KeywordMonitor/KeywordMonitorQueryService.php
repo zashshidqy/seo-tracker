@@ -38,6 +38,9 @@ class KeywordMonitorQueryService
     ): array {
         $emptyStats = [
             'total_keywords' => 0,
+            'total_clicks' => 0,
+            'total_impressions' => 0,
+            'avg_ctr' => 0.0,
             'page_1' => 0,
             'page_2' => 0,
             'page_3' => 0,
@@ -132,6 +135,8 @@ class KeywordMonitorQueryService
             $ranking = KeywordRankingFormatter::formatPosition($row['avg_position']);
 
             $stats['total_keywords']++;
+            $stats['total_clicks'] += (int) $row['clicks'];
+            $stats['total_impressions'] += (int) $row['impressions'];
             if ($ranking['page_bucket'] === 'page_1') {
                 $stats['page_1']++;
             } elseif ($ranking['page_bucket'] === 'page_2') {
@@ -161,6 +166,10 @@ class KeywordMonitorQueryService
                 'change' => $change,
             ];
         }
+
+        $stats['avg_ctr'] = $stats['total_impressions'] > 0
+            ? $stats['total_clicks'] / $stats['total_impressions']
+            : 0.0;
 
         // Apply search and page bucket filters
         $filtered = array_values(array_filter($enriched, static function (array $item) use ($search, $pageFilter): bool {
