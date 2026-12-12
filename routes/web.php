@@ -43,9 +43,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/articles', [ArticleController::class, 'index'])->name('articles.index');
     Route::get('/articles/create', [ArticleController::class, 'create'])->name('articles.create');
     Route::post('/articles', [ArticleController::class, 'store'])->name('articles.store');
-    Route::get('/articles/{article}/edit', [ArticleController::class, 'edit'])->name('articles.edit');
-    Route::put('/articles/{article}', [ArticleController::class, 'update'])->name('articles.update');
-    Route::delete('/articles/{article}', [ArticleController::class, 'destroy'])->name('articles.destroy');
     Route::post('/articles/import/csv', [ArticleController::class, 'importCsv'])
         ->middleware('throttle:sensitive-mutations')
         ->name('articles.import.csv');
@@ -55,6 +52,19 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/articles/backfill-titles', [ArticleController::class, 'backfillTitles'])
         ->middleware('throttle:sensitive-mutations')
         ->name('articles.backfill-titles');
+    Route::post('/articles/sync-yoast-keywords', [ArticleController::class, 'syncYoastKeywords'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.sync-yoast-keywords');
+    Route::get('/articles/{article}', [ArticleController::class, 'show'])->name('articles.show');
+    Route::get('/articles/{article}/edit', [ArticleController::class, 'edit'])->name('articles.edit');
+    Route::put('/articles/{article}', [ArticleController::class, 'update'])->name('articles.update');
+    Route::patch('/articles/{article}/focus-keyword', [ArticleController::class, 'updateFocusKeyword'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.focus-keyword.update');
+    Route::post('/articles/{article}/sync-yoast-keyword', [ArticleController::class, 'syncYoastKeyword'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.sync-yoast-keyword');
+    Route::delete('/articles/{article}', [ArticleController::class, 'destroy'])->name('articles.destroy');
 
     // SEO Audits & Snapshots
     Route::post('/articles/{article}/audits', [AuditController::class, 'store'])

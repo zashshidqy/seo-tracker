@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ArticleSource;
+use App\Enums\FocusKeywordSource;
 use Database\Factories\ArticleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,6 +20,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'normalized_url',
     'normalized_url_hash',
     'focus_keyword',
+    'focus_keyword_source',
+    'yoast_focus_keyword',
+    'manual_focus_keyword',
+    'focus_keyword_synced_at',
     'source',
     'is_active',
     'last_audited_at',
@@ -33,6 +38,29 @@ class Article extends Model
         static::saving(function (self $article): void {
             if (filled($article->normalized_url)) {
                 $article->normalized_url_hash = self::hashNormalizedUrl((string) $article->normalized_url);
+            }
+
+            $focusKeyword = trim((string) ($article->focus_keyword ?? ''));
+            $yoastKeyword = trim((string) ($article->yoast_focus_keyword ?? ''));
+            $manualKeyword = trim((string) ($article->manual_focus_keyword ?? ''));
+
+            $article->focus_keyword = $focusKeyword !== '' ? $focusKeyword : null;
+            $article->yoast_focus_keyword = $yoastKeyword !== '' ? $yoastKeyword : null;
+            $article->manual_focus_keyword = $manualKeyword !== '' ? $manualKeyword : null;
+
+            // Keep legacy creators/factories consistent when only focus_keyword is assigned.
+            $currentSource = $article->focus_keyword_source;
+            if ($article->focus_keyword !== null && ($currentSource === null || $currentSource === FocusKeywordSource::None)) {
+                if ($article->yoast_focus_keyword !== null && $article->focus_keyword === $article->yoast_focus_keyword) {
+                    $article->focus_keyword_source = FocusKeywordSource::Yoast;
+                } else {
+                    $article->focus_keyword_source = FocusKeywordSource::Manual;
+                    if ($article->manual_focus_keyword === null) {
+                        $article->manual_focus_keyword = $article->focus_keyword;
+                    }
+                }
+            } elseif ($article->focus_keyword === null) {
+                $article->focus_keyword_source = FocusKeywordSource::None;
             }
         });
     }
@@ -49,9 +77,37 @@ class Article extends Model
     {
         return [
             'source' => ArticleSource::class,
+            'focus_keyword_source' => FocusKeywordSource::class,
+            'focus_keyword_synced_at' => 'datetime',
             'is_active' => 'boolean',
             'last_audited_at' => 'datetime',
         ];
+    }
+
+    public function hasFocusKeyword(): bool
+    {
+        return filled(trim((string) ($this->focus_keyword ?? '')));
+    }
+
+    public function effectiveFocusKeywordSource(): FocusKeywordSource
+    {
+        if (! $this->hasFocusKeyword()) {
+            return FocusKeywordSource::None;
+        }
+
+        return $this->focus_keyword_source ?? FocusKeywordSource::Manual;
+    }
+
+    public function hasKeywordConflict(): bool
+    {
+        $yoast = trim((string) ($this->yoast_focus_keyword ?? ''));
+        $manual = trim((string) ($this->manual_focus_keyword ?? ''));
+
+        if ($yoast === '' || $manual === '') {
+            return false;
+        }
+
+        return mb_strtolower($yoast, 'UTF-8') !== mb_strtolower($manual, 'UTF-8');
     }
 
     /**

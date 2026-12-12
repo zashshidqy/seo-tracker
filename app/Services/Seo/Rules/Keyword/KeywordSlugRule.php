@@ -28,11 +28,12 @@ class KeywordSlugRule extends AbstractKeywordRule
 
         $path = (string) (parse_url($context->document->finalUrl, PHP_URL_PATH) ?? '');
         $normalizedSlug = $this->normalizeText(str_replace(['/', '-', '_'], ' ', $path));
+        $slugTokens = array_values(array_filter(explode(' ', $normalizedSlug)));
         $keywordTokens = array_values(array_filter(explode(' ', $this->normalizeText($keyword))));
 
         $matchedTokens = array_values(array_filter(
             $keywordTokens,
-            static fn (string $token): bool => str_contains($normalizedSlug, $token)
+            static fn (string $token): bool => in_array($token, $slugTokens, true)
         ));
 
         if ($keywordTokens !== [] && count($matchedTokens) === count($keywordTokens)) {

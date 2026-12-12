@@ -8,8 +8,10 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Articles\ArticleTitleResolver;
 use App\Services\Articles\DomainAllowlistService;
+use App\Services\Articles\FocusKeywordSyncService;
 use App\Services\Articles\UrlNormalizer;
 use App\Services\Settings\ApplicationSettingsService;
+use App\Services\WordPress\YoastFocusKeyphraseResolver;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -46,6 +48,8 @@ class SitemapImporter
         private readonly ApplicationSettingsService $settingsService,
         private readonly ActivityLogger $activityLogger,
         private readonly ArticleTitleResolver $titleResolver,
+        private readonly YoastFocusKeyphraseResolver $yoastResolver,
+        private readonly FocusKeywordSyncService $focusKeywordSyncService,
     ) {}
 
     /**
@@ -54,6 +58,7 @@ class SitemapImporter
      * @return array{
      *     imported: int,
      *     skipped_duplicate: int,
+     *     keywords_synced: int,
      *     invalid: int,
      *     unsupported: int,
      *     failed: int,
@@ -66,6 +71,7 @@ class SitemapImporter
         $summary = [
             'imported' => 0,
             'skipped_duplicate' => 0,
+            'keywords_synced' => 0,
             'invalid' => 0,
             'unsupported' => 0,
             'failed' => 0,
@@ -77,6 +83,7 @@ class SitemapImporter
         $visitedSitemaps = [];
         $seenHashes = [];
         $restTitleMap = $this->titleResolver->fetchWordPressRestTitleMap($sitemapUrl);
+        $yoastKeywordMap = $this->yoastResolver->fetchFocusKeyphraseMap($sitemapUrl);
 
         $this->processSitemap(
             url: $sitemapUrl,
@@ -87,6 +94,7 @@ class SitemapImporter
             seenHashes: $seenHashes,
             summary: $summary,
             restTitleMap: $restTitleMap,
+            yoastKeywordMap: $yoastKeywordMap,
         );
 
         $this->activityLogger->log(
@@ -96,6 +104,7 @@ class SitemapImporter
                 'sitemap_url' => $sitemapUrl,
                 'imported' => $summary['imported'],
                 'skipped_duplicate' => $summary['skipped_duplicate'],
+                'keywords_synced' => $summary['keywords_synced'],
                 'invalid' => $summary['invalid'],
                 'unsupported' => $summary['unsupported'],
                 'failed' => $summary['failed'],
@@ -145,6 +154,7 @@ class SitemapImporter
         array &$seenHashes,
         array &$summary,
         array $restTitleMap = [],
+        array $yoastKeywordMap = [],
     ): void {
         if ($depth > self::MAX_DEPTH) {
             $summary['failed']++;
@@ -207,6 +217,7 @@ class SitemapImporter
                     seenHashes: $seenHashes,
                     summary: $summary,
                     restTitleMap: $restTitleMap,
+                    yoastKeywordMap: $yoastKeywordMap,
                 );
             }
 
@@ -247,13 +258,20 @@ class SitemapImporter
                 : null;
 
             if (isset($seenHashes[$hash]) || $existingArticle !== null) {
-                if (
-                    $existingArticle !== null
-                    && ! $existingArticle->trashed()
-                    && blank(trim((string) ($existingArticle->title ?? '')))
-                    && isset($restTitleMap[$hash])
-                ) {
-                    $existingArticle->update(['title' => $restTitleMap[$hash]]);
+                if ($existingArticle !== null && ! $existingArticle->trashed()) {
+                    if (blank(trim((string) ($existingArticle->title ?? ''))) && isset($restTitleMap[$hash])) {
+                        $existingArticle->update(['title' => $restTitleMap[$hash]]);
+                    }
+
+                    if (array_key_exists($hash, $yoastKeywordMap)) {
+                        $syncOutcome = $this->focusKeywordSyncService->applyYoastResolution(
+                            $existingArticle,
+                            $yoastKeywordMap[$hash]
+                        );
+                        if ($syncOutcome['changed']) {
+                            $summary['keywords_synced']++;
+                        }
+                    }
                 }
 
                 $summary['skipped_duplicate']++;
@@ -262,6 +280,13 @@ class SitemapImporter
             }
 
             $resolvedTitle = $this->titleResolver->resolveForUrl($entry['loc'], $restTitleMap)['title'];
+            $yoastResolution = array_key_exists($hash, $yoastKeywordMap)
+                ? $yoastKeywordMap[$hash]
+                : $this->yoastResolver->resolveForUrl($entry['loc'], $yoastKeywordMap);
+            $yoastKeyword = $yoastResolution['status'] === YoastFocusKeyphraseResolver::STATUS_FOUND
+                ? $yoastResolution['keyword']
+                : null;
+            $resolvedKeyword = $this->focusKeywordSyncService->resolveEffective($yoastKeyword, null);
 
             Article::query()->create([
                 'created_by' => $actor->id,
@@ -269,10 +294,18 @@ class SitemapImporter
                 'url' => $entry['loc'],
                 'normalized_url' => $normalizedUrl,
                 'normalized_url_hash' => $hash,
-                'focus_keyword' => null,
+                'focus_keyword' => $resolvedKeyword['focus_keyword'],
+                'focus_keyword_source' => $resolvedKeyword['focus_keyword_source'],
+                'yoast_focus_keyword' => $resolvedKeyword['yoast_focus_keyword'],
+                'manual_focus_keyword' => null,
+                'focus_keyword_synced_at' => $yoastResolution['status'] !== YoastFocusKeyphraseResolver::STATUS_UNAVAILABLE ? now() : null,
                 'source' => ArticleSource::Sitemap,
                 'is_active' => true,
             ]);
+
+            if ($resolvedKeyword['focus_keyword'] !== null) {
+                $summary['keywords_synced']++;
+            }
 
             $seenHashes[$hash] = true;
             $summary['imported']++;

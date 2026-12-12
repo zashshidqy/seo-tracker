@@ -35,4 +35,10 @@ return [
         'default_report_type' => 'web',
         'max_rows_per_request' => 25000,
     ],
+
+    'wordpress' => [
+        'rest_username' => env('WP_REST_USERNAME', ''),
+        'rest_app_password' => env('WP_REST_APP_PASSWORD', ''),
+        'yoast_focus_field' => env('WP_YOAST_FOCUS_FIELD', 'yoast_focuskw'),
+    ],
 ];

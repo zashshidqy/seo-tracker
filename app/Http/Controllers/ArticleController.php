@@ -7,14 +7,17 @@ use App\Http\Requests\Articles\ImportCsvRequest;
 use App\Http\Requests\Articles\ImportSitemapRequest;
 use App\Http\Requests\Articles\StoreArticleRequest;
 use App\Http\Requests\Articles\UpdateArticleRequest;
+use App\Http\Requests\Articles\UpdateFocusKeywordRequest;
 use App\Jobs\ImportSitemapJob;
 use App\Models\Article;
 use App\Services\Articles\ArticleService;
 use App\Services\Articles\ArticleTitleBackfillService;
 use App\Services\Articles\CsvArticleImporter;
 use App\Services\Articles\DomainAllowlistService;
+use App\Services\Articles\FocusKeywordSyncService;
 use App\Services\Settings\ApplicationSettingsService;
 use App\Services\Sitemap\SitemapImporter;
+use App\Services\WordPress\YoastFocusKeyphraseResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -60,18 +63,41 @@ class ArticleController extends Controller
                 $query->whereNull('title')->orWhereRaw('TRIM(title) = ?', ['']);
             })
             ->count();
+        $missingKeywordCount = Article::query()
+            ->where('is_active', true)
+            ->where(function ($query): void {
+                $query->whereNull('focus_keyword')->orWhereRaw('TRIM(focus_keyword) = ?', ['']);
+            })
+            ->count();
 
         return view('articles.index', [
             'articles' => $articles,
             'allowedHosts' => $this->allowlistService->getAllowedHosts(),
             'configuredSitemapUrl' => $settings['sitemap_url'],
             'untitledCount' => $untitledCount,
+            'missingKeywordCount' => $missingKeywordCount,
             'sources' => ArticleSource::cases(),
             'filters' => [
                 'q' => $search,
                 'source' => $source,
                 'status' => $status,
             ],
+        ]);
+    }
+
+    public function show(Article $article): View
+    {
+        Gate::authorize('view', $article);
+
+        $article->load(['creator:id,name', 'latestAudit']);
+        $recentAudits = $article->audits()
+            ->latest('id')
+            ->limit(10)
+            ->get();
+
+        return view('articles.show', [
+            'article' => $article,
+            'recentAudits' => $recentAudits,
         ]);
     }
 
@@ -112,7 +138,7 @@ class ArticleController extends Controller
 
     public function update(UpdateArticleRequest $request, Article $article): RedirectResponse
     {
-        $this->articleService->update(
+        $updated = $this->articleService->update(
             $article,
             [
                 ...$request->validated(),
@@ -122,9 +148,98 @@ class ArticleController extends Controller
             $request->ip()
         );
 
+        $message = $updated->hasKeywordConflict()
+            ? 'Artikel diperbarui. Fallback keyword manual tersimpan, namun Focus Keyphrase Yoast SEO tetap diprioritaskan sebagai sumber utama.'
+            : 'Artikel berhasil diperbarui.';
+
         return redirect()
             ->route('articles.index')
-            ->with('status', 'Artikel berhasil diperbarui.');
+            ->with('status', $message);
+    }
+
+    public function updateFocusKeyword(
+        UpdateFocusKeywordRequest $request,
+        Article $article,
+        FocusKeywordSyncService $syncService,
+    ): RedirectResponse {
+        $result = $syncService->updateManualKeyword(
+            article: $article,
+            rawManualKeyword: $request->validated('focus_keyword'),
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        $message = $result['has_conflict']
+            ? 'Fallback keyword manual berhasil disimpan. Focus Keyphrase Yoast SEO tetap digunakan sebagai sumber utama selama tersedia.'
+            : ($result['article']->hasFocusKeyword()
+                ? 'Focus Keyword manual berhasil diperbarui.'
+                : 'Focus Keyword manual dikosongkan. Status Focus Keyword sekarang belum ditentukan.');
+
+        return redirect()
+            ->route('articles.show', $article)
+            ->with('status', $message);
+    }
+
+    public function syncYoastKeyword(
+        Request $request,
+        Article $article,
+        FocusKeywordSyncService $syncService,
+    ): RedirectResponse {
+        Gate::authorize('update', $article);
+
+        $outcome = $syncService->syncArticle(
+            article: $article,
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        if ($outcome['status'] === YoastFocusKeyphraseResolver::STATUS_UNAVAILABLE) {
+            return redirect()
+                ->route('articles.show', $article)
+                ->with('error', $outcome['reason'] ?: 'Metadata Focus Keyphrase Yoast SEO tidak tersedia pada WordPress REST API. Fallback keyword yang ada tetap dipertahankan.');
+        }
+
+        if ($outcome['status'] === YoastFocusKeyphraseResolver::STATUS_EMPTY) {
+            $fallbackNote = $article->fresh()->hasFocusKeyword()
+                ? 'Fallback keyword manual tetap dipertahankan.'
+                : 'Anda dapat mengisi Focus Keyphrase di Yoast SEO atau menentukan keyword manual di bawah.';
+
+            return redirect()
+                ->route('articles.show', $article)
+                ->with('status', "Sinkronisasi Yoast selesai: Focus Keyphrase Yoast kosong pada WordPress. {$fallbackNote}");
+        }
+
+        $conflictNote = $outcome['has_conflict']
+            ? ' (Fallback keyword manual yang berbeda tetap disimpan sebagai cadangan.)'
+            : '';
+
+        return redirect()
+            ->route('articles.show', $article)
+            ->with('status', "Focus Keyphrase Yoast SEO berhasil disinkronkan.{$conflictNote}");
+    }
+
+    public function syncYoastKeywords(Request $request, FocusKeywordSyncService $syncService): RedirectResponse
+    {
+        Gate::authorize('create', Article::class);
+
+        $summary = $syncService->syncBatch(
+            actor: $request->user(),
+            limit: 100,
+            ipAddress: $request->ip(),
+        );
+
+        $message = sprintf(
+            'Sinkronisasi Yoast Keyword selesai: %d artikel dipindai, %d aktif dari Yoast, %d fallback manual, %d belum ditentukan, %d metadata Yoast tidak tersedia.',
+            $summary['scanned'],
+            $summary['synced_yoast'],
+            $summary['fallback_manual'],
+            $summary['empty'],
+            $summary['unavailable'],
+        );
+
+        return redirect()
+            ->route('articles.index')
+            ->with('status', $message);
     }
 
     public function destroy(Request $request, Article $article): RedirectResponse

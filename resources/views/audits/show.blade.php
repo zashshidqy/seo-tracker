@@ -11,6 +11,10 @@
         'failed', 'blocked' => 'fail',
         default => 'info',
     };
+    $keywordChecks = $audit->checks->filter(fn ($check) => $check->category?->value === 'keyword');
+    $focusKeywordMissingInAudit = $keywordChecks->isNotEmpty()
+        && $keywordChecks->every(fn ($check) => $check->status?->value === 'not_applicable');
+    $articleKwSource = $audit->article?->effectiveFocusKeywordSource();
 @endphp
 
 @section('content')
@@ -18,10 +22,26 @@
         <div>
             <div class="fw-bold fs-5">{{ $audit->article?->title ?: 'Tanpa Judul' }}</div>
             <div class="small text-muted text-break">{{ $audit->final_url ?: $audit->article?->normalized_url }}</div>
+            @if ($audit->article)
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-1 small">
+                    <span class="text-muted">Focus Keyword:</span>
+                    @if ($audit->article->hasFocusKeyword())
+                        <span class="fw-bold">{{ $audit->article->focus_keyword }}</span>
+                    @else
+                        <span class="text-muted fw-semibold">Belum ditentukan</span>
+                    @endif
+                    @if ($articleKwSource)
+                        <x-nb.badge :variant="$articleKwSource->badgeVariant()">{{ $articleKwSource->label() }}</x-nb.badge>
+                    @endif
+                </div>
+            @endif
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <x-nb.button :href="route('audits.index')" icon="bi-arrow-left">Kembali ke Daftar</x-nb.button>
             @if ($audit->article)
+                <x-nb.button :href="route('articles.show', $audit->article)" icon="bi-file-earmark-text">
+                    Detail Artikel
+                </x-nb.button>
                 <x-nb.button :href="route('ai.assistant.index', ['article_id' => $audit->article->id])" variant="support" icon="bi-stars">
                     AI SEO Assistant
                 </x-nb.button>
@@ -63,6 +83,21 @@
     @elseif ($audit->isProvisional() && $audit->seo_score !== null)
         <x-nb.alert variant="warning" title="Skor Provisional / Parsial (Coverage {{ number_format((float) $audit->coverage_pct, 1) }}%)" class="mb-4">
             Coverage berada di bawah 80% (misal focus keyword belum diisi atau sebagian rule N/A/Error). Skor internal ini berlabel <strong>provisional</strong> dan tidak setara dengan audit lengkap.
+        </x-nb.alert>
+    @endif
+
+    @if ($focusKeywordMissingInAudit)
+        <x-nb.alert variant="warning" title="Focus Keyword Belum Ditentukan" class="mb-4">
+            Penilaian kategori <strong>Keyword Optimization</strong> tidak dijalankan karena artikel belum memiliki Focus Keyword saat audit ini dibuat.
+            Isi <strong>Focus Keyphrase</strong> pada plugin <strong>Yoast SEO</strong> di WordPress (lalu sinkronkan) atau tentukan keyword secara manual.
+            @if ($audit->article)
+                <div class="mt-2">
+                    <a href="{{ route('articles.show', $audit->article) }}" class="btn-nb btn-nb-primary btn-nb-sm">
+                        <i class="bi bi-key-fill" aria-hidden="true"></i>
+                        Atur Focus Keyword Artikel
+                    </a>
+                </div>
+            @endif
         </x-nb.alert>
     @endif
 

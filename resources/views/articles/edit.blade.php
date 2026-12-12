@@ -5,9 +5,23 @@
 @section('page_title', 'Edit Artikel')
 
 @section('content')
+    @php($kwSource = $article->effectiveFocusKeywordSource())
     <div class="row">
         <div class="col-12 col-lg-8">
             <x-nb.card title="Perbarui Data Artikel" :accent="true">
+                <x-slot:headerActions>
+                    <x-nb.badge :variant="$kwSource->badgeVariant()" icon="bi-key-fill">
+                        Keyword: {{ $kwSource->label() }}
+                    </x-nb.badge>
+                </x-slot:headerActions>
+
+                @if (filled($article->yoast_focus_keyword))
+                    <x-nb.alert variant="info" title="Focus Keyphrase Yoast SEO Aktif" class="mb-3">
+                        Yoast SEO menyediakan Focus Keyphrase: <strong>{{ $article->yoast_focus_keyword }}</strong>.
+                        Kolom Focus Keyword di bawah disimpan sebagai <strong>fallback manual</strong> jika suatu saat metadata Yoast tidak tersedia.
+                    </x-nb.alert>
+                @endif
+
                 <form method="POST" action="{{ route('articles.update', $article) }}" data-submit-lock>
                     @csrf
                     @method('PUT')
@@ -29,8 +43,9 @@
 
                     <x-nb.input
                         name="focus_keyword"
-                        label="Focus Keyword (Opsional)"
-                        :value="$article->focus_keyword"
+                        label="Focus Keyword Manual / Fallback (Opsional)"
+                        :value="$article->manual_focus_keyword ?? ($kwSource->value === 'manual' ? $article->focus_keyword : '')"
+                        helper="Sumber utama adalah Focus Keyphrase Yoast SEO. Nilai ini dipakai saat Yoast belum tersedia."
                     />
 
                     <div class="mb-4 form-check">

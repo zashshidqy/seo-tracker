@@ -6,6 +6,7 @@ use App\Enums\ArticleSource;
 use App\Models\Article;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\WordPress\YoastFocusKeyphraseResolver;
 use Illuminate\Validation\ValidationException;
 
 class ArticleService
@@ -15,6 +16,8 @@ class ArticleService
         private readonly DomainAllowlistService $allowlistService,
         private readonly ActivityLogger $activityLogger,
         private readonly ArticleTitleResolver $titleResolver,
+        private readonly YoastFocusKeyphraseResolver $yoastResolver,
+        private readonly FocusKeywordSyncService $focusKeywordSyncService,
     ) {}
 
     /**
@@ -38,13 +41,24 @@ class ArticleService
             ? $this->titleResolver->cleanTitle((string) $data['title'])
             : $this->titleResolver->resolveForUrl($rawUrl)['title'];
 
+        $manualKeyword = filled($data['focus_keyword'] ?? null) ? trim((string) $data['focus_keyword']) : null;
+        $yoastResolution = $this->yoastResolver->resolveForUrl($rawUrl);
+        $yoastKeyword = $yoastResolution['status'] === YoastFocusKeyphraseResolver::STATUS_FOUND
+            ? $yoastResolution['keyword']
+            : null;
+        $resolvedKeyword = $this->focusKeywordSyncService->resolveEffective($yoastKeyword, $manualKeyword);
+
         $article = Article::query()->create([
             'created_by' => $actor->id,
             'title' => $title,
             'url' => $rawUrl,
             'normalized_url' => $normalizedUrl,
             'normalized_url_hash' => $hash,
-            'focus_keyword' => filled($data['focus_keyword'] ?? null) ? trim((string) $data['focus_keyword']) : null,
+            'focus_keyword' => $resolvedKeyword['focus_keyword'],
+            'focus_keyword_source' => $resolvedKeyword['focus_keyword_source'],
+            'yoast_focus_keyword' => $resolvedKeyword['yoast_focus_keyword'],
+            'manual_focus_keyword' => $resolvedKeyword['manual_focus_keyword'],
+            'focus_keyword_synced_at' => $yoastResolution['status'] !== YoastFocusKeyphraseResolver::STATUS_UNAVAILABLE ? now() : null,
             'source' => $data['source'] ?? ArticleSource::Manual,
             'is_active' => (bool) ($data['is_active'] ?? true),
         ]);
@@ -53,7 +67,10 @@ class ArticleService
             action: 'article.created',
             actor: $actor,
             subject: $article,
-            metadata: ['source' => $article->source->value],
+            metadata: [
+                'source' => $article->source->value,
+                'focus_keyword_source' => $article->effectiveFocusKeywordSource()->value,
+            ],
             ipAddress: $ipAddress
         );
 
@@ -81,12 +98,18 @@ class ArticleService
             ]);
         }
 
+        $submittedManual = filled($data['focus_keyword'] ?? null) ? trim((string) $data['focus_keyword']) : null;
+        $resolvedKeyword = $this->focusKeywordSyncService->resolveEffective($article->yoast_focus_keyword, $submittedManual);
+
         $article->update([
             'title' => filled($data['title'] ?? null) ? trim((string) $data['title']) : null,
             'url' => trim((string) $data['url']),
             'normalized_url' => $normalizedUrl,
             'normalized_url_hash' => $hash,
-            'focus_keyword' => filled($data['focus_keyword'] ?? null) ? trim((string) $data['focus_keyword']) : null,
+            'focus_keyword' => $resolvedKeyword['focus_keyword'],
+            'focus_keyword_source' => $resolvedKeyword['focus_keyword_source'],
+            'yoast_focus_keyword' => $resolvedKeyword['yoast_focus_keyword'],
+            'manual_focus_keyword' => $resolvedKeyword['manual_focus_keyword'],
             'is_active' => (bool) ($data['is_active'] ?? true),
         ]);
 
@@ -94,7 +117,11 @@ class ArticleService
             action: 'article.updated',
             actor: $actor,
             subject: $article,
-            metadata: ['is_active' => $article->is_active],
+            metadata: [
+                'is_active' => $article->is_active,
+                'focus_keyword_source' => $resolvedKeyword['focus_keyword_source']->value,
+                'has_keyword_conflict' => $resolvedKeyword['has_conflict'],
+            ],
             ipAddress: $ipAddress
         );
 
