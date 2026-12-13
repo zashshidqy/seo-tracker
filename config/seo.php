@@ -41,4 +41,11 @@ return [
         'rest_app_password' => env('WP_REST_APP_PASSWORD', ''),
         'yoast_focus_field' => env('WP_YOAST_FOCUS_FIELD', 'yoast_focuskw'),
     ],
+
+    // Non-destructive module feature flags (internship report core scope defaults to false for post-MVP extensions).
+    'features' => [
+        'keyword_monitor' => (bool) env('SEO_FEATURE_KEYWORD_MONITOR', false),
+        'article_performance' => (bool) env('SEO_FEATURE_ARTICLE_PERFORMANCE', false),
+        'ai_assistant' => (bool) env('SEO_FEATURE_AI_ASSISTANT', false),
+    ],
 ];

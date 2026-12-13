@@ -28,9 +28,11 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
             <x-nb.button :href="route('articles.index')" icon="bi-arrow-left">Kembali</x-nb.button>
-            <x-nb.button :href="route('ai.assistant.index', ['article_id' => $article->id])" variant="support" icon="bi-stars">
-                AI SEO Assistant
-            </x-nb.button>
+            @if (config('seo.features.ai_assistant'))
+                <x-nb.button :href="route('ai.assistant.index', ['article_id' => $article->id])" variant="support" icon="bi-stars">
+                    AI SEO Assistant
+                </x-nb.button>
+            @endif
             @can('audit', $article)
                 <form method="POST" action="{{ route('articles.audits.store', $article) }}">
                     @csrf

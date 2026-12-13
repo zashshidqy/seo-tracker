@@ -25,6 +25,16 @@ class KeywordMonitorTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'seo.features.keyword_monitor' => true,
+            'seo.features.article_performance' => true,
+        ]);
+    }
+
     private function createConnectedGsc(User $admin, string $propertyUrl = 'https://blog.example.test/'): GscConnection
     {
         return GscConnection::query()->create([

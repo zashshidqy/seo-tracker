@@ -29,6 +29,13 @@ class AiSeoAssistantAndCreditsTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['seo.features.ai_assistant' => true]);
+    }
+
     private function enableReadyAiConfig(int $dailyLimit = 5): void
     {
         config([

@@ -90,27 +90,31 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
     Route::get('/google/sync-runs/{syncRun}/status', [GscPerformanceController::class, 'syncRunStatus'])->name('google.sync-runs.status');
 
-    // Keyword Monitor (GSC-Only Website/Query Performance)
-    Route::get('/keywords', [KeywordMonitorController::class, 'index'])->name('keywords.index');
-    Route::post('/keywords/sync', [KeywordMonitorController::class, 'sync'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('keywords.sync');
-    Route::get('/keywords/sync/{syncHistory}/status', [KeywordMonitorController::class, 'syncStatus'])
-        ->name('keywords.sync.status');
-    Route::get('/keywords/{queryHash}', [KeywordMonitorController::class, 'show'])->name('keywords.show');
+    // Keyword Monitor (GSC-Only Website/Query Performance — temporarily disabled via feature flag)
+    Route::middleware('feature:keyword_monitor')->group(function () {
+        Route::get('/keywords', [KeywordMonitorController::class, 'index'])->name('keywords.index');
+        Route::post('/keywords/sync', [KeywordMonitorController::class, 'sync'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('keywords.sync');
+        Route::get('/keywords/sync/{syncHistory}/status', [KeywordMonitorController::class, 'syncStatus'])
+            ->name('keywords.sync.status');
+        Route::get('/keywords/{queryHash}', [KeywordMonitorController::class, 'show'])->name('keywords.show');
+    });
 
-    // Article Performance (GSC-Only Query + Page URL Performance)
-    Route::get('/article-performance', [ArticlePerformanceController::class, 'index'])->name('article-performance.index');
-    Route::post('/article-performance/sync', [ArticlePerformanceController::class, 'sync'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('article-performance.sync');
-    Route::get('/article-performance/sync/{syncHistory}/status', [ArticlePerformanceController::class, 'syncStatus'])
-        ->name('article-performance.sync.status');
-    Route::get('/article-performance/{queryHash}', [ArticlePerformanceController::class, 'show'])->name('article-performance.show');
+    // Article Performance (GSC-Only Query + Page URL Performance — temporarily disabled via feature flag)
+    Route::middleware('feature:article_performance')->group(function () {
+        Route::get('/article-performance', [ArticlePerformanceController::class, 'index'])->name('article-performance.index');
+        Route::post('/article-performance/sync', [ArticlePerformanceController::class, 'sync'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('article-performance.sync');
+        Route::get('/article-performance/sync/{syncHistory}/status', [ArticlePerformanceController::class, 'syncStatus'])
+            ->name('article-performance.sync.status');
+        Route::get('/article-performance/{queryHash}', [ArticlePerformanceController::class, 'show'])->name('article-performance.show');
 
-    // Deactivated legacy SERP Ranking / Manage Keywords routes redirect safely to GSC Article Performance
-    Route::redirect('/serp-ranking', '/article-performance', 302);
-    Route::redirect('/manage-keywords', '/article-performance', 302);
+        // Deactivated legacy SERP Ranking / Manage Keywords routes redirect safely when Article Performance is enabled
+        Route::redirect('/serp-ranking', '/article-performance', 302);
+        Route::redirect('/manage-keywords', '/article-performance', 302);
+    });
 
     // Reports & Export (PDF / Excel)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
@@ -121,19 +125,23 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('throttle:report-exports')
         ->name('reports.export.excel');
 
-    // AI SEO Assistant & Personal AI Usage / Credits
-    Route::get('/ai-seo-assistant', [AiSeoAssistantController::class, 'index'])->name('ai.assistant.index');
-    Route::post('/ai-seo-assistant/analyze', [AiSeoAssistantController::class, 'analyze'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('ai.assistant.analyze');
-    Route::get('/ai-seo-assistant/analyses/{analysis}', [AiSeoAssistantController::class, 'show'])->name('ai.assistant.show');
-    Route::get('/ai-usage', [AiUsageController::class, 'index'])->name('ai.usage.index');
+    // AI SEO Assistant & Personal AI Usage / Credits (temporarily disabled via feature flag)
+    Route::middleware('feature:ai_assistant')->group(function () {
+        Route::get('/ai-seo-assistant', [AiSeoAssistantController::class, 'index'])->name('ai.assistant.index');
+        Route::post('/ai-seo-assistant/analyze', [AiSeoAssistantController::class, 'analyze'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('ai.assistant.analyze');
+        Route::get('/ai-seo-assistant/analyses/{analysis}', [AiSeoAssistantController::class, 'show'])->name('ai.assistant.show');
+        Route::get('/ai-usage', [AiUsageController::class, 'index'])->name('ai.usage.index');
+    });
 
     // Admin-only Settings, Google OAuth Connection, Operations & User Management
     Route::middleware('role:admin')->group(function () {
-        Route::get('/ai-usage/admin', [AiUsageController::class, 'admin'])->name('ai.usage.admin');
-        Route::put('/ai-usage/admin/settings', [AiUsageController::class, 'updateSettings'])->name('ai.usage.admin.settings');
-        Route::put('/ai-usage/admin/users/{user}/quota', [AiUsageController::class, 'updateUserQuota'])->name('ai.usage.admin.user-quota');
+        Route::middleware('feature:ai_assistant')->group(function () {
+            Route::get('/ai-usage/admin', [AiUsageController::class, 'admin'])->name('ai.usage.admin');
+            Route::put('/ai-usage/admin/settings', [AiUsageController::class, 'updateSettings'])->name('ai.usage.admin.settings');
+            Route::put('/ai-usage/admin/users/{user}/quota', [AiUsageController::class, 'updateUserQuota'])->name('ai.usage.admin.user-quota');
+        });
         Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
         Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])
             ->middleware('throttle:sensitive-mutations')

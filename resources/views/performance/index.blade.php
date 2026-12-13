@@ -44,7 +44,7 @@
             </div>
             <p class="text-muted small mb-0">
                 Data performa pencarian resmi Google Search Console (Clicks, Impressions, CTR, dan <strong>Posisi Rata-rata / Average Position</strong> — bukan ranking aktual real-time).
-                Terpisah secara ketat dari Audit SEO Internal dan Observasi SERP Manual di Keyword Monitor.
+                Terpisah secara ketat dari penilaian Audit SEO Internal.
             </p>
         </div>
 

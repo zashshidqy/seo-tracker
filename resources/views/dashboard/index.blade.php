@@ -37,11 +37,11 @@
             <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
                 Article Management
             </x-nb.button>
-            <x-nb.button :href="route('keywords.index')" size="sm" icon="bi-binoculars-fill">
-                Keyword Monitor
+            <x-nb.button :href="route('audits.index')" size="sm" icon="bi-search">
+                SEO Checker
             </x-nb.button>
-            <x-nb.button :href="route('article-performance.index')" size="sm" variant="primary" icon="bi-file-earmark-bar-graph">
-                Article Performance
+            <x-nb.button :href="route('performance.index')" size="sm" variant="primary" icon="bi-graph-up-arrow">
+                GSC Performance
             </x-nb.button>
         </x-slot:actions>
     </x-nb.page-header>
