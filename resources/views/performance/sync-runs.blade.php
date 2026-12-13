@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Riwayat Sync GSC — ' . config('app.name', 'SEO TRACKER'))
-@section('breadcrumb', 'SEO TRACKER / Monitoring / GSC Performance / Riwayat Sync')
+@section('title', 'Riwayat Sync GSC')
+@section('breadcrumb', 'SEO TRACKER / Search Performance / GSC Performance / Riwayat Sync')
 @section('page_title', 'Riwayat Sinkronisasi GSC')
 
 @section('content')

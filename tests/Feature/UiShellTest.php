@@ -206,23 +206,26 @@ class UiShellTest extends TestCase
 
         $routeExpectations = [
             route('dashboard') => 'Dashboard',
-            route('articles.index') => 'Articles',
-            route('articles.create') => 'Articles',
-            route('articles.edit', $article) => 'Articles',
+            route('articles.index') => 'Article Management',
+            route('articles.create') => 'Article Management',
+            route('articles.show', $article) => 'Article Management',
+            route('articles.edit', $article) => 'Article Management',
             route('audits.index') => 'SEO Checker',
             route('audits.show', $audit) => 'SEO Checker',
             route('audits.compare') => 'Audit History',
-            route('performance.index') => 'GSC Performance',
-            route('google.sync-runs.index') => 'GSC Performance',
             route('seo-issues.index') => 'SEO Issues',
             route('seo-issues.show', $issue) => 'SEO Issues',
-            route('reports.index') => 'Reports',
             route('ai.assistant.index') => 'AI SEO Assistant',
             route('ai.usage.index') => 'AI Usage &amp; Credits',
+            route('performance.index') => 'GSC Performance',
+            route('google.sync-runs.index') => 'GSC Performance',
+            route('keywords.index') => 'Keyword Monitor',
+            route('article-performance.index') => 'Article Performance',
+            route('reports.index') => 'Reports',
             route('google.connection.show') => 'Google Connection',
+            route('settings.edit') => 'Settings',
             route('users.index') => 'User Management',
             route('users.create') => 'User Management',
-            route('settings.edit') => 'Settings',
             route('operations.index') => 'Operations',
             route('ai.usage.admin') => 'AI Admin &amp; Quotas',
             route('profile.show') => 'Profil Saya',
@@ -246,8 +249,15 @@ class UiShellTest extends TestCase
                 "Expected exactly 1 .nb-nav-link.is-active on {$url} ({$expectedLabel})."
             );
 
+            $this->assertSame(
+                2,
+                substr_count($html, 'nb-sidebar-badge'),
+                "Expected GSC badges ONLY on Keyword Monitor and Article Performance in sidebar on {$url}."
+            );
+            $this->assertStringNotContainsString('SERP Ranking', $html);
+
             $this->assertMatchesRegularExpression(
-                '/class="nb-nav-link is-active"[\s\S]*?<span>'.preg_quote($expectedLabel, '/').'<\/span>/m',
+                '/class="nb-nav-link is-active"[\s\S]*?<span class="nb-sidebar-text">'.preg_quote($expectedLabel, '/').'<\/span>/m',
                 $html,
                 "Expected active sidebar link to match {$expectedLabel} on {$url}."
             );

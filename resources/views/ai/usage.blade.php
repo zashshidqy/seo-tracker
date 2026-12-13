@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'AI Usage & Credits — ' . config('app.name', 'SEO TRACKER'))
-@section('breadcrumb', 'SEO TRACKER / Monitoring / AI Usage & Credits')
+@section('title', 'AI Usage & Credits')
+@section('breadcrumb', 'SEO TRACKER / SEO Tools / AI Usage & Credits')
 @section('page_title', 'AI Usage & Credits')
 
 @section('content')

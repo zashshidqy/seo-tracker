@@ -1,10 +1,21 @@
 @extends('layouts.app')
 
-@section('title', 'Audit Comparison')
-@section('breadcrumb', 'SEO TRACKER / SEO Audits / Perbandingan Snapshot')
-@section('page_title', 'Perbandingan Snapshot Audit')
+@section('title', 'Audit History')
+@section('breadcrumb', 'SEO TRACKER / SEO Tools / Audit History')
+@section('page_title', 'Audit History & Perbandingan Snapshot')
 
 @section('content')
+    <x-nb.page-header
+        title="Audit History — Perbandingan Progres Snapshot"
+        description="Bandingkan dua snapshot audit SEO dari artikel yang sama untuk memverifikasi perbaikan isu dan perubahan skor tanpa menghapus riwayat lama."
+        :accent="true"
+    >
+        <x-slot:actions>
+            <x-nb.button :href="route('audits.index')" size="sm" icon="bi-search">
+                Daftar SEO Checker
+            </x-nb.button>
+        </x-slot:actions>
+    </x-nb.page-header>
     <x-nb.card title="Pilih Artikel & Dua Snapshot Audit" :accent="true" class="mb-4">
         <form method="GET" action="{{ route('audits.compare') }}" class="row g-3 align-items-end">
             <div class="col-12 col-lg-4">

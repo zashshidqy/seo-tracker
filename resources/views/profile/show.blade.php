@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Profil Saya')
-@section('breadcrumb', 'SEO TRACKER / Management / Profil Saya')
+@section('breadcrumb', 'SEO TRACKER / Configuration / Profil Saya')
 @section('page_title', 'Profil & Keamanan Akun')
 
 @section('content')

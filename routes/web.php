@@ -3,11 +3,13 @@
 use App\Http\Controllers\AiSeoAssistantController;
 use App\Http\Controllers\AiUsageController;
 use App\Http\Controllers\ArticleController;
+use App\Http\Controllers\ArticlePerformanceController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
+use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\OperationsMonitorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -43,9 +45,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/articles', [ArticleController::class, 'index'])->name('articles.index');
     Route::get('/articles/create', [ArticleController::class, 'create'])->name('articles.create');
     Route::post('/articles', [ArticleController::class, 'store'])->name('articles.store');
-    Route::get('/articles/{article}/edit', [ArticleController::class, 'edit'])->name('articles.edit');
-    Route::put('/articles/{article}', [ArticleController::class, 'update'])->name('articles.update');
-    Route::delete('/articles/{article}', [ArticleController::class, 'destroy'])->name('articles.destroy');
     Route::post('/articles/import/csv', [ArticleController::class, 'importCsv'])
         ->middleware('throttle:sensitive-mutations')
         ->name('articles.import.csv');
@@ -55,6 +54,19 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/articles/backfill-titles', [ArticleController::class, 'backfillTitles'])
         ->middleware('throttle:sensitive-mutations')
         ->name('articles.backfill-titles');
+    Route::post('/articles/sync-yoast-keywords', [ArticleController::class, 'syncYoastKeywords'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.sync-yoast-keywords');
+    Route::get('/articles/{article}', [ArticleController::class, 'show'])->name('articles.show');
+    Route::get('/articles/{article}/edit', [ArticleController::class, 'edit'])->name('articles.edit');
+    Route::put('/articles/{article}', [ArticleController::class, 'update'])->name('articles.update');
+    Route::patch('/articles/{article}/focus-keyword', [ArticleController::class, 'updateFocusKeyword'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.focus-keyword.update');
+    Route::post('/articles/{article}/sync-yoast-keyword', [ArticleController::class, 'syncYoastKeyword'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.sync-yoast-keyword');
+    Route::delete('/articles/{article}', [ArticleController::class, 'destroy'])->name('articles.destroy');
 
     // SEO Audits & Snapshots
     Route::post('/articles/{article}/audits', [AuditController::class, 'store'])
@@ -77,6 +89,28 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('google.sync');
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
     Route::get('/google/sync-runs/{syncRun}/status', [GscPerformanceController::class, 'syncRunStatus'])->name('google.sync-runs.status');
+
+    // Keyword Monitor (GSC-Only Website/Query Performance)
+    Route::get('/keywords', [KeywordMonitorController::class, 'index'])->name('keywords.index');
+    Route::post('/keywords/sync', [KeywordMonitorController::class, 'sync'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keywords.sync');
+    Route::get('/keywords/sync/{syncHistory}/status', [KeywordMonitorController::class, 'syncStatus'])
+        ->name('keywords.sync.status');
+    Route::get('/keywords/{queryHash}', [KeywordMonitorController::class, 'show'])->name('keywords.show');
+
+    // Article Performance (GSC-Only Query + Page URL Performance)
+    Route::get('/article-performance', [ArticlePerformanceController::class, 'index'])->name('article-performance.index');
+    Route::post('/article-performance/sync', [ArticlePerformanceController::class, 'sync'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('article-performance.sync');
+    Route::get('/article-performance/sync/{syncHistory}/status', [ArticlePerformanceController::class, 'syncStatus'])
+        ->name('article-performance.sync.status');
+    Route::get('/article-performance/{queryHash}', [ArticlePerformanceController::class, 'show'])->name('article-performance.show');
+
+    // Deactivated legacy SERP Ranking / Manage Keywords routes redirect safely to GSC Article Performance
+    Route::redirect('/serp-ranking', '/article-performance', 302);
+    Route::redirect('/manage-keywords', '/article-performance', 302);
 
     // Reports & Export (PDF / Excel)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');

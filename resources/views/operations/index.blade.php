@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
-@section('title', 'Operations & Queue Monitor — ' . config('app.name', 'SEO TRACKER'))
-@section('breadcrumb', 'SEO TRACKER / Management / Operations')
-@section('page_title', 'Queue, Scheduler & Activity Monitoring')
+@section('title', 'Operations')
+@section('breadcrumb', 'SEO TRACKER / Configuration / Operations')
+@section('page_title', 'Operations & Queue Monitor')
 
 @section('content')
     <div class="row g-3 mb-4">

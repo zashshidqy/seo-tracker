@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Dashboard')
-@section('breadcrumb', 'SEO TRACKER / Monitoring / Dashboard')
+@section('breadcrumb', 'SEO TRACKER / Dashboard')
 @section('page_title', 'Dashboard')
 
 @php
@@ -28,6 +28,24 @@
 @endphp
 
 @section('content')
+    <x-nb.page-header
+        title="Ringkasan Kondisi SEO &amp; Performa Pencarian"
+        description="Pantau performa Google Search Console, skor audit SEO artikel internal, isu prioritas, dan status integrasi dalam satu tampilan terpisah sesuai sumber datanya."
+        :accent="true"
+    >
+        <x-slot:actions>
+            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
+                Article Management
+            </x-nb.button>
+            <x-nb.button :href="route('keywords.index')" size="sm" icon="bi-binoculars-fill">
+                Keyword Monitor
+            </x-nb.button>
+            <x-nb.button :href="route('article-performance.index')" size="sm" variant="primary" icon="bi-file-earmark-bar-graph">
+                Article Performance
+            </x-nb.button>
+        </x-slot:actions>
+    </x-nb.page-header>
+
     {{-- Section A: Google Search Console Performance (Terpisah tegas dari Internal SEO Audit) --}}
     <section aria-labelledby="heading-gsc" class="mb-4">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">

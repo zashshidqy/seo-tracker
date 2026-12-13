@@ -6,20 +6,24 @@ window.bootstrap = bootstrap;
 Chart.register(...registerables);
 
 document.addEventListener('DOMContentLoaded', () => {
+    const shell = document.querySelector('.nb-shell');
     const sidebar = document.getElementById('nbSidebar');
     const backdrop = document.getElementById('nbSidebarBackdrop');
     const toggleBtn = document.getElementById('nbSidebarToggle');
+    const collapseBtn = document.getElementById('nbSidebarCollapse');
     const closeBtn = document.getElementById('nbSidebarClose');
 
     const closeSidebar = () => {
         sidebar?.classList.remove('is-open');
         backdrop?.classList.remove('is-open');
+        document.body.classList.remove('nb-body-lock');
         toggleBtn?.setAttribute('aria-expanded', 'false');
     };
 
     const openSidebar = () => {
         sidebar?.classList.add('is-open');
         backdrop?.classList.add('is-open');
+        document.body.classList.add('nb-body-lock');
         toggleBtn?.setAttribute('aria-expanded', 'true');
     };
 
@@ -33,6 +37,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
     closeBtn?.addEventListener('click', closeSidebar);
     backdrop?.addEventListener('click', closeSidebar);
+
+    // Desktop collapsible sidebar persisted in localStorage
+    const collapseStorageKey = 'nb-sidebar-collapsed';
+    try {
+        if (shell && window.localStorage.getItem(collapseStorageKey) === '1') {
+            shell.classList.add('is-sidebar-collapsed');
+            collapseBtn?.setAttribute('aria-expanded', 'false');
+        }
+    } catch {
+        // Ignore storage restrictions
+    }
+
+    collapseBtn?.addEventListener('click', () => {
+        if (!shell) {
+            return;
+        }
+        const collapsed = shell.classList.toggle('is-sidebar-collapsed');
+        collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        try {
+            window.localStorage.setItem(collapseStorageKey, collapsed ? '1' : '0');
+        } catch {
+            // Ignore storage restrictions
+        }
+    });
 
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && sidebar?.classList.contains('is-open')) {

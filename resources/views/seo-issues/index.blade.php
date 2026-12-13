@@ -1,10 +1,15 @@
 @extends('layouts.app')
 
 @section('title', 'SEO Issues')
-@section('breadcrumb', 'SEO TRACKER / Monitoring / SEO Issues')
-@section('page_title', 'SEO Issues Management')
+@section('breadcrumb', 'SEO TRACKER / SEO Tools / SEO Issues')
+@section('page_title', 'SEO Issues')
 
 @section('content')
+    <x-nb.page-header
+        title="SEO Issues Management"
+        description="Kelola temuan audit SEO berdasarkan tingkat keparahan (Critical, High, Medium, Low) dan pantau progres perbaikannya."
+        :accent="true"
+    />
     <x-nb.table caption="Daftar SEO Issues dari seluruh snapshot audit">
         <x-slot:toolbar>
             <form method="GET" action="{{ route('seo-issues.index') }}" class="row g-2 align-items-end">

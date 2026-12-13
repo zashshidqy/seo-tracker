@@ -1,10 +1,22 @@
 @extends('layouts.app')
 
-@section('title', 'Articles')
-@section('breadcrumb', 'SEO TRACKER / Monitoring / Articles')
+@section('title', 'Article Management')
+@section('breadcrumb', 'SEO TRACKER / Konten / Article Management')
 @section('page_title', 'Article Management')
 
 @section('content')
+    <x-nb.page-header
+        title="Article Management"
+        description="Kelola daftar artikel website perusahaan, sinkronkan Focus Keyword dari Yoast SEO WordPress, dan jalankan audit SEO per artikel."
+        :accent="true"
+    >
+        <x-slot:meta>
+            <span>
+                Domain allowlist aktif:
+                <strong class="text-dark">{{ count($allowedHosts) > 0 ? implode(', ', $allowedHosts) : 'Belum diatur' }}</strong>
+            </span>
+        </x-slot:meta>
+    </x-nb.page-header>
     @if (count($allowedHosts) === 0)
         <x-nb.alert variant="warning" title="Domain allowlist belum dikonfigurasi" class="mb-4">
             Penambahan dan import URL artikel dibatasi pada domain allowlist perusahaan.
@@ -22,6 +34,9 @@
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <x-nb.badge variant="pass">Diimpor: {{ $summary['imported'] ?? 0 }}</x-nb.badge>
                 <x-nb.badge variant="neutral">Duplikat dilewati: {{ $summary['skipped_duplicate'] ?? 0 }}</x-nb.badge>
+                @if (isset($summary['keywords_synced']))
+                    <x-nb.badge variant="info">Yoast Keyword disinkronkan: {{ $summary['keywords_synced'] }}</x-nb.badge>
+                @endif
                 @if (isset($summary['unsupported']))
                     <x-nb.badge variant="info">Non-artikel dilewati: {{ $summary['unsupported'] }}</x-nb.badge>
                 @endif
@@ -91,6 +106,12 @@
                         </x-nb.button>
                     </form>
                 @endif
+                <form method="POST" action="{{ route('articles.sync-yoast-keywords') }}" data-submit-lock>
+                    @csrf
+                    <x-nb.button type="submit" icon="bi-key-fill" loading-text="Sinkronisasi Yoast...">
+                        Sync Yoast Keyword{{ ($missingKeywordCount ?? 0) > 0 ? ' ('.$missingKeywordCount.' kosong)' : '' }}
+                    </x-nb.button>
+                </form>
             </div>
         </div>
     @endcan
@@ -153,17 +174,26 @@
         </x-slot:head>
 
         @forelse ($articles as $article)
+            @php($kwSource = $article->effectiveFocusKeywordSource())
             <tr>
                 <td>
-                    <div class="fw-bold">{{ $article->title ?: 'Tanpa Judul' }}</div>
+                    <a href="{{ route('articles.show', $article) }}" class="fw-bold text-decoration-underline text-dark">
+                        {{ $article->title ?: 'Tanpa Judul' }}
+                    </a>
                     <div class="small text-muted text-break">{{ $article->normalized_url }}</div>
                 </td>
                 <td>
-                    @if ($article->focus_keyword)
-                        <span class="fw-semibold">{{ $article->focus_keyword }}</span>
+                    @if ($article->hasFocusKeyword())
+                        <div class="fw-semibold">{{ $article->focus_keyword }}</div>
                     @else
-                        <span class="text-muted small">Belum diisi</span>
+                        <div class="text-muted small">Belum ditentukan</div>
                     @endif
+                    <div class="mt-1 d-flex flex-wrap gap-1">
+                        <x-nb.badge :variant="$kwSource->badgeVariant()">{{ $kwSource->label() }}</x-nb.badge>
+                        @if ($article->hasKeywordConflict())
+                            <x-nb.badge variant="info">Ada Fallback Manual</x-nb.badge>
+                        @endif
+                    </div>
                 </td>
                 <td>
                     <x-nb.badge variant="neutral" icon="bi-tag">
@@ -190,6 +220,9 @@
                 </td>
                 <td class="text-end">
                     <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                        <x-nb.button :href="route('articles.show', $article)" size="sm" icon="bi-eye">
+                            Detail
+                        </x-nb.button>
                         @can('audit', $article)
                             <form method="POST" action="{{ route('articles.audits.store', $article) }}">
                                 @csrf

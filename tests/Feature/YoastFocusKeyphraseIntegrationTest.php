@@ -1,0 +1,469 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\ArticleSource;
+use App\Enums\CheckCategory;
+use App\Enums\CheckStatus;
+use App\Enums\FocusKeywordSource;
+use App\Enums\UserRole;
+use App\Models\Article;
+use App\Models\User;
+use App\Services\Seo\Crawler\CrawlResult;
+use App\Services\Seo\Crawler\DnsResolverInterface;
+use App\Services\Seo\Parser\HtmlDocumentParser;
+use App\Services\Seo\Rules\RuleContext;
+use App\Services\Seo\Rules\RuleRegistry;
+use App\Services\Seo\SeoAuditService;
+use App\Services\Sitemap\SitemapImporter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class YoastFocusKeyphraseIntegrationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config()->set('seo.allowed_hosts', ['blog.example.test']);
+        config()->set('seo.wordpress.yoast_focus_field', 'yoast_focuskw');
+        config()->set('seo.wordpress.rest_username', '');
+        config()->set('seo.wordpress.rest_app_password', '');
+
+        $this->app->bind(DnsResolverInterface::class, static fn () => new class implements DnsResolverInterface
+        {
+            public function resolveAll(string $host): array
+            {
+                return strtolower($host) === 'blog.example.test' ? ['93.184.216.34'] : [];
+            }
+        });
+    }
+
+    public function test_yoast_focus_keyphrase_available_is_synced_on_sitemap_import_and_posts_or_pages(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $sitemapXml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://blog.example.test/instalasi-cctv-cikarang/</loc></url>
+  <url><loc>https://blog.example.test/layanan-kami/</loc></url>
+</urlset>
+XML;
+
+        Http::fake([
+            'https://blog.example.test/wp-sitemap.xml' => Http::response($sitemapXml, 200, ['Content-Type' => 'application/xml']),
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/instalasi-cctv-cikarang/',
+                    'slug' => 'instalasi-cctv-cikarang',
+                    'title' => ['rendered' => 'Jasa Instalasi CCTV Cikarang'],
+                    'yoast_focuskw' => 'jasa pasang cctv cikarang',
+                    'yoast_head_json' => ['title' => 'Jasa Instalasi CCTV Cikarang'],
+                ],
+            ], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/layanan-kami/',
+                    'slug' => 'layanan-kami',
+                    'title' => ['rendered' => 'Layanan Kami'],
+                    'meta' => ['_yoast_wpseo_focuskw' => 'jasa instalasi jaringan'],
+                    'yoast_head_json' => ['title' => 'Layanan Kami'],
+                ],
+            ], 200),
+        ]);
+
+        $summary = app(SitemapImporter::class)->import('https://blog.example.test/wp-sitemap.xml', $staff);
+
+        $this->assertSame(2, $summary['imported']);
+        $this->assertSame(2, $summary['keywords_synced']);
+
+        $post = Article::query()->where('normalized_url', 'https://blog.example.test/instalasi-cctv-cikarang')->firstOrFail();
+        $this->assertSame('jasa pasang cctv cikarang', $post->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $post->focus_keyword_source);
+        $this->assertSame('jasa pasang cctv cikarang', $post->yoast_focus_keyword);
+        $this->assertNull($post->manual_focus_keyword);
+        $this->assertNotNull($post->focus_keyword_synced_at);
+
+        $page = Article::query()->where('normalized_url', 'https://blog.example.test/layanan-kami')->firstOrFail();
+        $this->assertSame('jasa instalasi jaringan', $page->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $page->focus_keyword_source);
+    }
+
+    public function test_unavailable_yoast_metadata_never_fabricates_keyword_from_tags_or_schema(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $sitemapXml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://blog.example.test/artikel-tanpa-yoast-field/</loc></url>
+</urlset>
+XML;
+
+        Http::fake([
+            'https://blog.example.test/wp-sitemap.xml' => Http::response($sitemapXml, 200, ['Content-Type' => 'application/xml']),
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/artikel-tanpa-yoast-field/',
+                    'slug' => 'artikel-tanpa-yoast-field',
+                    'title' => ['rendered' => 'Artikel Publik Yoast Standar'],
+                    'meta' => ['footnotes' => ''],
+                    'yoast_head_json' => [
+                        'title' => 'Artikel Publik Yoast Standar',
+                        'schema' => [
+                            '@graph' => [
+                                ['keywords' => ['BrandTag', 'CCTV Umum']],
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+        ]);
+
+        app(SitemapImporter::class)->import('https://blog.example.test/wp-sitemap.xml', $staff);
+
+        $article = Article::query()->where('normalized_url', 'https://blog.example.test/artikel-tanpa-yoast-field')->firstOrFail();
+        $this->assertNull($article->focus_keyword);
+        $this->assertSame(FocusKeywordSource::None, $article->focus_keyword_source);
+        $this->assertNull($article->yoast_focus_keyword);
+        $this->assertFalse($article->hasFocusKeyword());
+    }
+
+    public function test_manual_fallback_is_preserved_when_reimporting_with_empty_or_unavailable_yoast(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $article = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Panduan Keamanan Jaringan',
+            'url' => 'https://blog.example.test/keamanan-jaringan/',
+            'normalized_url' => 'https://blog.example.test/keamanan-jaringan',
+            'focus_keyword' => 'keamanan jaringan perusahaan',
+            'focus_keyword_source' => FocusKeywordSource::Manual,
+            'manual_focus_keyword' => 'keamanan jaringan perusahaan',
+            'source' => ArticleSource::Sitemap,
+        ]);
+
+        $sitemapXml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://blog.example.test/keamanan-jaringan/</loc></url>
+</urlset>
+XML;
+
+        // Re-import when Yoast exposes an empty focus keyphrase string
+        Http::fake([
+            'https://blog.example.test/wp-sitemap.xml' => Http::response($sitemapXml, 200, ['Content-Type' => 'application/xml']),
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/keamanan-jaringan/',
+                    'slug' => 'keamanan-jaringan',
+                    'title' => ['rendered' => 'Panduan Keamanan Jaringan'],
+                    'yoast_focuskw' => '',
+                ],
+            ], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+        ]);
+
+        $summary = app(SitemapImporter::class)->import('https://blog.example.test/wp-sitemap.xml', $staff);
+
+        $this->assertSame(0, $summary['imported']);
+        $this->assertSame(1, $summary['skipped_duplicate']);
+        $this->assertSame(1, Article::count());
+
+        $article->refresh();
+        $this->assertSame('keamanan jaringan perusahaan', $article->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Manual, $article->focus_keyword_source);
+        $this->assertSame('keamanan jaringan perusahaan', $article->manual_focus_keyword);
+        $this->assertNull($article->yoast_focus_keyword);
+    }
+
+    public function test_conflict_between_manual_and_yoast_prioritizes_yoast_and_falls_back_cleanly(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $article = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Tips Pemasangan CCTV Pabrik',
+            'url' => 'https://blog.example.test/cctv-pabrik/',
+            'normalized_url' => 'https://blog.example.test/cctv-pabrik',
+            'focus_keyword' => 'pasang cctv manual',
+            'focus_keyword_source' => FocusKeywordSource::Manual,
+            'manual_focus_keyword' => 'pasang cctv manual',
+        ]);
+
+        // 1. Yoast becomes available -> Yoast takes priority, manual fallback preserved, conflict flagged explicitly
+        // 3. On second sync, Yoast keyphrase is cleared -> automatically falls back to manual
+        Http::fake([
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::sequence()
+                ->push([
+                    [
+                        'link' => 'https://blog.example.test/cctv-pabrik/',
+                        'slug' => 'cctv-pabrik',
+                        'yoast_focuskw' => 'jasa cctv pabrik',
+                    ],
+                ], 200)
+                ->push([
+                    [
+                        'link' => 'https://blog.example.test/cctv-pabrik/',
+                        'slug' => 'cctv-pabrik',
+                        'yoast_focuskw' => '',
+                    ],
+                ], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+        ]);
+
+        $this->actingAs($staff)
+            ->post(route('articles.sync-yoast-keyword', $article))
+            ->assertRedirect(route('articles.show', $article))
+            ->assertSessionHas('status');
+
+        $article->refresh();
+        $this->assertSame('jasa cctv pabrik', $article->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $article->focus_keyword_source);
+        $this->assertSame('jasa cctv pabrik', $article->yoast_focus_keyword);
+        $this->assertSame('pasang cctv manual', $article->manual_focus_keyword);
+        $this->assertTrue($article->hasKeywordConflict());
+
+        // Detail UI shows active keyword, source, conflict explanation, and manual form
+        $this->actingAs($staff)
+            ->get(route('articles.show', $article))
+            ->assertOk()
+            ->assertSee('jasa cctv pabrik')
+            ->assertSee('pasang cctv manual')
+            ->assertSee('Yoast SEO')
+            ->assertSee('Prioritas Sumber Keyword');
+
+        // 2. Updating manual keyword via UI form stores fallback while Yoast remains primary
+        $this->actingAs($staff)
+            ->patch(route('articles.focus-keyword.update', $article), [
+                'focus_keyword' => 'cctv industri manual',
+            ])
+            ->assertRedirect(route('articles.show', $article));
+
+        $article->refresh();
+        $this->assertSame('jasa cctv pabrik', $article->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $article->focus_keyword_source);
+        $this->assertSame('cctv industri manual', $article->manual_focus_keyword);
+
+        // 3. Re-import/sync when Yoast keyphrase is later cleared -> automatically falls back to manual
+        $this->actingAs($staff)
+            ->post(route('articles.sync-yoast-keyword', $article))
+            ->assertRedirect(route('articles.show', $article));
+
+        $article->refresh();
+        $this->assertSame('cctv industri manual', $article->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Manual, $article->focus_keyword_source);
+        $this->assertNull($article->yoast_focus_keyword);
+        $this->assertFalse($article->hasKeywordConflict());
+    }
+
+    public function test_reimport_updates_changed_yoast_keyphrase_without_duplicating_article(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $article = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Artikel CCTV',
+            'url' => 'https://blog.example.test/artikel-cctv/',
+            'normalized_url' => 'https://blog.example.test/artikel-cctv',
+            'focus_keyword' => 'keyword yoast lama',
+            'focus_keyword_source' => FocusKeywordSource::Yoast,
+            'yoast_focus_keyword' => 'keyword yoast lama',
+            'source' => ArticleSource::Sitemap,
+        ]);
+
+        $sitemapXml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://blog.example.test/artikel-cctv/</loc></url>
+</urlset>
+XML;
+
+        Http::fake([
+            'https://blog.example.test/wp-sitemap.xml' => Http::response($sitemapXml, 200, ['Content-Type' => 'application/xml']),
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/artikel-cctv/',
+                    'slug' => 'artikel-cctv',
+                    'title' => ['rendered' => 'Artikel CCTV'],
+                    'yoast_focuskw' => 'keyword yoast baru',
+                ],
+            ], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+        ]);
+
+        $summary = app(SitemapImporter::class)->import('https://blog.example.test/wp-sitemap.xml', $staff);
+
+        $this->assertSame(0, $summary['imported']);
+        $this->assertSame(1, $summary['skipped_duplicate']);
+        $this->assertSame(1, $summary['keywords_synced']);
+        $this->assertSame(1, Article::count());
+
+        $article->refresh();
+        $this->assertSame('keyword yoast baru', $article->focus_keyword);
+        $this->assertSame('keyword yoast baru', $article->yoast_focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $article->focus_keyword_source);
+    }
+
+    public function test_seo_checker_uses_exact_phrase_matching_without_substring_false_positives_and_checks_subheadings_and_image_alt(): void
+    {
+        $parser = app(HtmlDocumentParser::class);
+        $registry = new RuleRegistry;
+
+        // 1. Substring false-positive test: keyword "seo" must NOT match "paseo" or "video-paseo"
+        $falsePositiveHtml = <<<'HTML'
+<!doctype html>
+<html lang="id">
+<head>
+  <title>Panduan Paseo Tisu Harian Terbaik</title>
+  <meta name="description" content="Ulasan tisu paseo lembut untuk kebutuhan rumah tangga sehari-hari.">
+</head>
+<body>
+  <article>
+    <h1>Keunggulan Paseo untuk Keluarga</h1>
+    <h2>Kenapa Memilih Paseo?</h2>
+    <p>Produk paseo tersedia luas di toko terdekat dengan harga terjangkau.</p>
+    <img src="/paseo.jpg" alt="Kemasan tisu paseo" width="800" height="400">
+  </article>
+</body>
+</html>
+HTML;
+
+        $fpArticle = new Article([
+            'url' => 'https://blog.example.test/ulasan-paseo-terbaik',
+            'normalized_url' => 'https://blog.example.test/ulasan-paseo-terbaik',
+            'focus_keyword' => 'seo',
+        ]);
+        $fpCrawl = new CrawlResult(
+            successful: true,
+            httpStatus: 200,
+            finalUrl: $fpArticle->url,
+            contentType: 'text/html',
+            body: $falsePositiveHtml,
+            redirectChain: [$fpArticle->url],
+        );
+        $fpDoc = $parser->parseFromCrawlResult($fpCrawl);
+        $fpResults = collect($registry->evaluateAll(new RuleContext($fpArticle, $fpDoc, $fpCrawl)))->keyBy('checkKey');
+
+        $this->assertSame(CheckStatus::Warning, $fpResults['KEYWORD_TITLE']->status);
+        $this->assertSame(CheckStatus::Warning, $fpResults['KEYWORD_DESC']->status);
+        $this->assertSame(CheckStatus::Warning, $fpResults['KEYWORD_SLUG']->status);
+        $this->assertSame(CheckStatus::Warning, $fpResults['KEYWORD_H1']->status);
+        $this->assertSame(CheckStatus::Fail, $fpResults['KEYWORD_BODY']->status);
+        $this->assertFalse($fpResults['KEYWORD_BODY']->details['subheading_matched']);
+        $this->assertFalse($fpResults['KEYWORD_BODY']->details['image_alt_matched']);
+
+        // 2. Exact phrase match across Title, Meta Description, Slug, H1, Subheading (H2/H3), Body Content, and Image Alt
+        $exactHtml = <<<'HTML'
+<!doctype html>
+<html lang="id">
+<head>
+  <title>Jasa Pasang CCTV Cikarang Profesional untuk Pabrik</title>
+  <meta name="description" content="Layanan jasa pasang cctv cikarang bergaransi resmi dengan teknisi berpengalaman untuk pabrik dan gudang.">
+</head>
+<body>
+  <article>
+    <h1>Layanan Jasa Pasang CCTV Cikarang</h1>
+    <h2>Keunggulan Jasa Pasang CCTV Cikarang Kami</h2>
+    <p>Kami menyediakan jasa pasang cctv cikarang dengan kamera resolusi tinggi dan pemantauan jarak jauh.</p>
+    <img src="/cctv.jpg" alt="Teknisi jasa pasang cctv cikarang sedang instalasi kamera" width="800" height="450">
+  </article>
+</body>
+</html>
+HTML;
+
+        $exactArticle = new Article([
+            'url' => 'https://blog.example.test/jasa-pasang-cctv-cikarang',
+            'normalized_url' => 'https://blog.example.test/jasa-pasang-cctv-cikarang',
+            'focus_keyword' => 'jasa pasang cctv cikarang',
+        ]);
+        $exactCrawl = new CrawlResult(
+            successful: true,
+            httpStatus: 200,
+            finalUrl: $exactArticle->url,
+            contentType: 'text/html',
+            body: $exactHtml,
+            redirectChain: [$exactArticle->url],
+        );
+        $exactDoc = $parser->parseFromCrawlResult($exactCrawl);
+        $exactResults = collect($registry->evaluateAll(new RuleContext($exactArticle, $exactDoc, $exactCrawl)))->keyBy('checkKey');
+
+        $this->assertSame(CheckStatus::Pass, $exactResults['KEYWORD_TITLE']->status);
+        $this->assertSame(CheckStatus::Pass, $exactResults['KEYWORD_DESC']->status);
+        $this->assertSame(CheckStatus::Pass, $exactResults['KEYWORD_SLUG']->status);
+        $this->assertSame(CheckStatus::Pass, $exactResults['KEYWORD_H1']->status);
+        $this->assertSame(CheckStatus::Pass, $exactResults['KEYWORD_BODY']->status);
+        $this->assertTrue($exactResults['KEYWORD_BODY']->details['subheading_matched']);
+        $this->assertTrue($exactResults['KEYWORD_BODY']->details['image_alt_matched']);
+        $this->assertSame(100.0, $registry->totalBaselineWeight());
+    }
+
+    public function test_empty_focus_keyword_skips_keyword_scoring_and_renders_guidance_on_audit_show(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $article = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Artikel Tanpa Keyword',
+            'url' => 'https://blog.example.test/artikel-tanpa-keyword',
+            'normalized_url' => 'https://blog.example.test/artikel-tanpa-keyword',
+            'focus_keyword' => null,
+            'focus_keyword_source' => FocusKeywordSource::None,
+        ]);
+
+        Http::fake([
+            'https://blog.example.test/robots.txt' => Http::response("User-agent: *\nAllow: /", 200),
+            'https://blog.example.test/artikel-tanpa-keyword' => Http::response(
+                '<!doctype html><html><head><title>Artikel Tanpa Keyword yang Cukup Panjang untuk Uji SEO</title><meta name="description" content="Meta description yang memadai untuk kebutuhan pengujian audit SEO artikel tanpa focus keyword."></head><body><article><h1>Artikel Tanpa Keyword</h1><p>'.str_repeat('Konten artikel lengkap. ', 30).'</p></article></body></html>',
+                200,
+                ['Content-Type' => 'text/html; charset=UTF-8']
+            ),
+        ]);
+
+        $audit = app(SeoAuditService::class)->requestAudit($article, $staff, runSync: true);
+        $keywordChecks = $audit->checks()->where('category', CheckCategory::Keyword->value)->get();
+
+        $this->assertCount(5, $keywordChecks);
+        $this->assertTrue($keywordChecks->every(fn ($c) => $c->status === CheckStatus::NotApplicable));
+
+        $this->actingAs($staff)
+            ->get(route('audits.show', $audit))
+            ->assertOk()
+            ->assertSee('Focus Keyword Belum Ditentukan')
+            ->assertSee('Yoast SEO');
+    }
+
+    public function test_legacy_articles_with_only_focus_keyword_remain_compatible(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        // Simulate legacy creation where only `focus_keyword` is provided without source/manual columns
+        $legacy = Article::query()->create([
+            'created_by' => $staff->id,
+            'title' => 'Artikel Lama',
+            'url' => 'https://blog.example.test/artikel-lama',
+            'normalized_url' => 'https://blog.example.test/artikel-lama',
+            'normalized_url_hash' => Article::hashNormalizedUrl('https://blog.example.test/artikel-lama'),
+            'focus_keyword' => 'keyword artikel lama',
+            'source' => ArticleSource::Manual,
+            'is_active' => true,
+        ]);
+
+        $legacy->refresh();
+        $this->assertSame('keyword artikel lama', $legacy->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Manual, $legacy->focus_keyword_source);
+        $this->assertSame('keyword artikel lama', $legacy->manual_focus_keyword);
+
+        $this->actingAs($staff)
+            ->get(route('articles.show', $legacy))
+            ->assertOk()
+            ->assertSee('keyword artikel lama')
+            ->assertSee('Manual');
+    }
+}

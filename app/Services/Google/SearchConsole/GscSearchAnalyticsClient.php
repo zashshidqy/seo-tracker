@@ -18,10 +18,58 @@ class GscSearchAnalyticsClient
     public function __construct(private readonly GoogleOAuthService $oauthService) {}
 
     /**
+     * Build official GSC `dimensionFilterGroups` for device and country filters.
+     * Note: Google Search Console API uses ISO 3166-1 alpha-3 lowercase for country (Indonesia = `idn`)
+     * and uppercase strings for device (`DESKTOP`, `MOBILE`).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function buildDeviceCountryFilterGroups(string $device = 'all', string $countryCode = 'all'): array
+    {
+        $filters = [];
+
+        $normalizedDevice = strtolower(trim($device));
+        if ($normalizedDevice === 'desktop') {
+            $filters[] = [
+                'dimension' => 'device',
+                'operator' => 'equals',
+                'expression' => 'DESKTOP',
+            ];
+        } elseif ($normalizedDevice === 'mobile') {
+            $filters[] = [
+                'dimension' => 'device',
+                'operator' => 'equals',
+                'expression' => 'MOBILE',
+            ];
+        }
+
+        $normalizedCountry = strtoupper(trim($countryCode));
+        if ($normalizedCountry === 'ID' || $normalizedCountry === 'IDN') {
+            $filters[] = [
+                'dimension' => 'country',
+                'operator' => 'equals',
+                'expression' => 'idn',
+            ];
+        }
+
+        if ($filters === []) {
+            return [];
+        }
+
+        return [
+            [
+                'groupType' => 'and',
+                'filters' => $filters,
+            ],
+        ];
+    }
+
+    /**
      * Query Search Analytics API with official `type` field, pagination via `startRow`,
      * and bounded exponential backoff for transient 429/5xx errors (never retries 401/403).
      *
      * @param  list<string>  $dimensions
+     * @param  list<array<string, mixed>>  $dimensionFilterGroups
      * @return list<array{keys: list<string>, clicks: int, impressions: int, ctr: float, position: ?float}>
      *
      * @throws GscApiException
@@ -36,12 +84,58 @@ class GscSearchAnalyticsClient
         GscDataState $dataState = GscDataState::Final,
         ?int $rowLimit = null,
         int $baseBackoffMs = 200,
+        array $dimensionFilterGroups = [],
+    ): array {
+        return $this->queryAllWithMetadata(
+            connection: $connection,
+            propertyUrl: $propertyUrl,
+            reportType: $reportType,
+            startDate: $startDate,
+            endDate: $endDate,
+            dimensions: $dimensions,
+            dataState: $dataState,
+            rowLimit: $rowLimit,
+            baseBackoffMs: $baseBackoffMs,
+            dimensionFilterGroups: $dimensionFilterGroups,
+        )['rows'];
+    }
+
+    /**
+     * Query Search Analytics API across paginated `startRow` requests and return rows
+     * alongside safe pagination diagnostics (requests count, rows per request, completion flag).
+     *
+     * @param  list<string>  $dimensions
+     * @param  list<array<string, mixed>>  $dimensionFilterGroups
+     * @return array{
+     *     rows: list<array{keys: list<string>, clicks: int, impressions: int, ctr: float, position: ?float}>,
+     *     requests_count: int,
+     *     rows_per_request: list<int>,
+     *     completed: bool,
+     *     row_limit: int
+     * }
+     *
+     * @throws GscApiException
+     */
+    public function queryAllWithMetadata(
+        GscConnection $connection,
+        string $propertyUrl,
+        GscReportType $reportType,
+        string $startDate,
+        string $endDate,
+        array $dimensions,
+        GscDataState $dataState = GscDataState::Final,
+        ?int $rowLimit = null,
+        int $baseBackoffMs = 200,
+        array $dimensionFilterGroups = [],
     ): array {
         $accessToken = $this->oauthService->getValidAccessToken($connection);
         $limit = min(max($rowLimit ?? (int) config('seo.gsc.max_rows_per_request', 25000), 1), 25000);
         $endpoint = GscSitesClient::SITES_ENDPOINT.'/'.rawurlencode($propertyUrl).'/searchAnalytics/query';
 
         $allRows = [];
+        $rowsPerRequest = [];
+        $requestsCount = 0;
+        $completed = false;
         $startRow = 0;
 
         for ($page = 0; $page < self::MAX_PAGES; $page++) {
@@ -55,20 +149,33 @@ class GscSearchAnalyticsClient
                 'startRow' => $startRow,
             ];
 
+            if ($dimensionFilterGroups !== []) {
+                $payload['dimensionFilterGroups'] = $dimensionFilterGroups;
+            }
+
             $responseRows = $this->requestPageWithRetry($endpoint, $accessToken, $payload, $baseBackoffMs);
+            $requestsCount++;
+            $rowsPerRequest[] = count($responseRows);
 
             foreach ($responseRows as $row) {
                 $allRows[] = $row;
             }
 
             if (count($responseRows) < $limit) {
+                $completed = true;
                 break;
             }
 
             $startRow += $limit;
         }
 
-        return $allRows;
+        return [
+            'rows' => $allRows,
+            'requests_count' => $requestsCount,
+            'rows_per_request' => $rowsPerRequest,
+            'completed' => $completed,
+            'row_limit' => $limit,
+        ];
     }
 
     /**

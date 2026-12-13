@@ -22,7 +22,8 @@ abstract class AbstractKeywordRule implements SeoRuleInterface
             status: CheckStatus::NotApplicable,
             scoreAwarded: 0.0,
             scorePossible: 0.0,
-            message: 'Focus keyword tidak diisi sehingga rule ini berstatus Not Applicable.',
+            message: 'Focus Keyword belum ditentukan sehingga penilaian keyword tidak dijalankan (Not Applicable).',
+            recommendation: 'Isi Focus Keyphrase pada plugin Yoast SEO di WordPress (lalu sinkronkan) atau tentukan Focus Keyword secara manual di halaman detail/edit artikel.',
             details: ['focus_keyword_provided' => false],
         );
     }
@@ -36,7 +37,10 @@ abstract class AbstractKeywordRule implements SeoRuleInterface
             return false;
         }
 
-        return str_contains($normalizedHaystack, $normalizedKeyword);
+        // Exact phrase matching bounded by non-alphanumeric word boundaries to prevent substring false positives.
+        $pattern = '/(?<![\p{L}\p{N}])'.preg_quote($normalizedKeyword, '/').'(?![\p{L}\p{N}])/u';
+
+        return preg_match($pattern, $normalizedHaystack) === 1;
     }
 
     protected function normalizeText(string $text): string

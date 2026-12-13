@@ -1,19 +1,28 @@
 @extends('layouts.app')
 
-@section('title', 'SEO Audits')
-@section('breadcrumb', 'SEO TRACKER / Monitoring / SEO Audits')
-@section('page_title', 'SEO Checker & Audit Snapshots')
+@section('title', 'SEO Checker')
+@section('breadcrumb', 'SEO TRACKER / SEO Tools / SEO Checker')
+@section('page_title', 'SEO Checker')
 
 @section('content')
+    <x-nb.page-header
+        title="SEO Checker &amp; Audit Snapshots"
+        description="Tinjau hasil pemeriksaan 21 aturan SEO on-page per artikel, cek persentase coverage, dan telusuri isu teknis maupun konten."
+        :accent="true"
+    >
+        <x-slot:actions>
+            <x-nb.button :href="route('articles.index')" size="sm" variant="primary" icon="bi-play-circle">
+                Jalankan Audit Artikel
+            </x-nb.button>
+            <x-nb.button :href="route('audits.compare')" size="sm" variant="support" icon="bi-clock-history">
+                Buka Audit History
+            </x-nb.button>
+        </x-slot:actions>
+    </x-nb.page-header>
+
     <x-nb.alert variant="info" title="Prinsip Interpretasi SEO Score" class="mb-4">
         SEO Score adalah <strong>skor internal berbasis aturan aplikasi (v{{ config('seo.scoring.version') }})</strong>, bukan skor resmi Google dan bukan prediksi ranking. Setiap audit tersimpan sebagai snapshot permanen bersama persentase coverage.
     </x-nb.alert>
-
-    <div class="d-flex justify-content-end mb-3">
-        <x-nb.button :href="route('audits.compare')" variant="support" icon="bi-arrow-left-right">
-            Bandingkan Snapshot
-        </x-nb.button>
-    </div>
 
     <x-nb.table caption="Riwayat snapshot audit SEO artikel">
         <x-slot:toolbar>
