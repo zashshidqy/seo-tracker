@@ -12,6 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'triggered_by',
     'property_url',
     'search_type',
+    'sync_scope',
+    'device',
+    'country_code',
     'dimensions_used',
     'sync_type',
     'status',
@@ -80,6 +83,33 @@ class KeywordSyncHistory extends Model
     public function syncTypeLabel(): string
     {
         return $this->sync_type === 'automatic' ? 'Otomatis (Mingguan)' : 'Manual';
+    }
+
+    public function scopeLabel(): string
+    {
+        return match ($this->sync_scope) {
+            'keyword_monitor' => 'Keyword Monitor (query)',
+            'article_performance' => 'Article Performance (query + page)',
+            default => 'Keyword & Article (GSC)',
+        };
+    }
+
+    public function deviceLabel(): string
+    {
+        return match ($this->device) {
+            'desktop' => 'Desktop',
+            'mobile' => 'Mobile',
+            'desktop_mobile' => 'Desktop & Mobile (Terpisah)',
+            default => 'Semua Perangkat',
+        };
+    }
+
+    public function countryLabel(): string
+    {
+        return match (strtoupper((string) $this->country_code)) {
+            'ID' => 'Indonesia (ID)',
+            default => 'Semua Negara',
+        };
     }
 
     public function statusLabelIndonesian(): string

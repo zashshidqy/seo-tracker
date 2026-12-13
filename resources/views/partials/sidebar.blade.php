@@ -22,16 +22,7 @@
         'ai_usage' => request()->routeIs('ai.usage.index'),
         'gsc_performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
         'keyword_monitor' => request()->routeIs('keywords.index', 'keywords.show'),
-        'serp_ranking' => request()->routeIs(
-            'serp-ranking.index',
-            'serp-ranking.create',
-            'serp-ranking.show',
-            'serp-ranking.edit',
-            'manage-keywords.index',
-            'manage-keywords.create',
-            'manage-keywords.show',
-            'manage-keywords.edit'
-        ),
+        'article_performance' => request()->routeIs('article-performance.index', 'article-performance.show'),
         'reports' => request()->routeIs('reports.index'),
         'google_connection' => request()->routeIs(
             'google.connection.show',
@@ -209,20 +200,21 @@
                             <i class="bi bi-binoculars-fill" aria-hidden="true"></i>
                             <span class="nb-sidebar-text">Keyword Monitor</span>
                         </span>
+                        <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
                     </a>
                 </li>
                 <li>
                     <a
-                        href="{{ route('serp-ranking.index') }}"
-                        class="nb-nav-link {{ $navActive['serp_ranking'] ? 'is-active' : '' }}"
-                        title="SERP Ranking (Beta)"
-                        @if($navActive['serp_ranking']) aria-current="page" @endif
+                        href="{{ route('article-performance.index') }}"
+                        class="nb-nav-link {{ $navActive['article_performance'] ? 'is-active' : '' }}"
+                        title="Article Performance (GSC)"
+                        @if($navActive['article_performance']) aria-current="page" @endif
                     >
                         <span class="nb-nav-link-left">
-                            <i class="bi bi-trophy-fill" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">SERP Ranking</span>
+                            <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
+                            <span class="nb-sidebar-text">Article Performance</span>
                         </span>
-                        <span class="nb-badge nb-badge-warning nb-sidebar-badge ms-auto">BETA</span>
+                        <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
                     </a>
                 </li>
             </ul>

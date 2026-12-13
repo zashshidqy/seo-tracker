@@ -225,7 +225,13 @@ class KeywordMonitorTest extends TestCase
 
         // Verify impression-weighted average position: (100*2.0 + 10*20.0) / 110 = 400 / 110 = 3.6364 (NOT arithmetic mean 11.0!)
         // Verify aggregate CTR: (10 + 0) / (100 + 10) = 10 / 110 = 0.0909 (NOT average of 0.1 and 0.0 = 0.05!)
-        $overview = app(KeywordMonitorQueryService::class)->getOverview($connection, '2026-12-08', '2026-12-09');
+        $overview = app(KeywordMonitorQueryService::class)->getOverview(
+            $connection,
+            '2026-12-08',
+            '2026-12-09',
+            device: 'all',
+            countryCode: 'all',
+        );
         $byQuery = collect($overview['keywords']->items())->keyBy('query');
 
         $multi = $byQuery->get('multi day kw');
@@ -234,15 +240,15 @@ class KeywordMonitorTest extends TestCase
         $this->assertSame(110, $multi['impressions']);
         $this->assertEqualsWithDelta(400 / 110, $multi['avg_position'], 0.001);
         $this->assertEqualsWithDelta(10 / 110, $multi['ctr'], 0.0001);
-        $this->assertSame('Halaman 1', $multi['ranking']['page_label']);
+        $this->assertSame('Rentang posisi rata-rata 1–10', $multi['position_meta']['range_label']);
         // No previous period data -> explicitly "Data pembanding tidak tersedia"
         $this->assertSame('unavailable', $multi['change']['status']);
         $this->assertSame('Data pembanding tidak tersedia', $multi['change']['label']);
 
-        // `second page kw` with position 10.4 MUST be Halaman 2 (NOT Halaman 1!)
+        // `second page kw` with position 10.4 MUST be in range 11-20 (NOT 1-10!)
         $secondKw = $byQuery->get('second page kw');
         $this->assertNotNull($secondKw);
-        $this->assertSame('Halaman 2', $secondKw['ranking']['page_label']);
+        $this->assertSame('Rentang posisi rata-rata 11–20', $secondKw['position_meta']['range_label']);
     }
 
     public function test_manual_and_automatic_sync_prevent_duplicate_concurrent_runs_and_respect_rbac(): void
@@ -255,7 +261,7 @@ class KeywordMonitorTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('keywords.sync'))
-            ->assertRedirect(route('keywords.index'))
+            ->assertRedirect(route('keywords.index', ['device' => 'desktop', 'country' => 'ID']))
             ->assertSessionHas('error');
 
         $this->createConnectedGsc($admin);
@@ -266,29 +272,33 @@ class KeywordMonitorTest extends TestCase
 
         $this->actingAs($staff)
             ->post(route('keywords.sync'))
-            ->assertRedirect(route('keywords.index'))
+            ->assertRedirect(route('keywords.index', ['device' => 'desktop', 'country' => 'ID']))
             ->assertSessionHas('status');
 
         Queue::assertPushed(SyncKeywordMonitorJob::class, 1);
         $firstSync = KeywordSyncHistory::firstOrFail();
+        $this->assertSame('keyword_monitor', $firstSync->sync_scope);
 
-        // Duplicate manual click & automatic dispatch while queued are both skipped
-        $this->actingAs($admin)->post(route('keywords.sync'))->assertRedirect(route('keywords.index'));
+        // Duplicate manual click for keyword_monitor is skipped, while automatic dispatch for article_performance runs independently
+        $this->actingAs($admin)->post(route('keywords.sync'))->assertRedirect(route('keywords.index', ['device' => 'desktop', 'country' => 'ID']));
         Artisan::call('app:dispatch-keyword-monitor-sync');
-        Queue::assertPushed(SyncKeywordMonitorJob::class, 1);
+        // 1 (manual keyword_monitor) + 1 (automatic article_performance; automatic keyword_monitor skipped while queued) = 2
+        Queue::assertPushed(SyncKeywordMonitorJob::class, 2);
 
         $this->actingAs($management)
             ->getJson(route('keywords.sync.status', $firstSync))
             ->assertOk()
             ->assertJson([
                 'id' => $firstSync->id,
+                'sync_scope' => 'keyword_monitor',
                 'status' => 'queued',
                 'is_terminal' => false,
             ]);
 
-        $firstSync->update(['status' => SyncStatus::Completed, 'finished_at' => now()]);
+        KeywordSyncHistory::query()->update(['status' => SyncStatus::Completed, 'finished_at' => now()]);
         Artisan::call('app:dispatch-keyword-monitor-sync');
-        Queue::assertPushed(SyncKeywordMonitorJob::class, 2);
+        // Dispatches 2 separate weekly sync jobs: keyword_monitor + article_performance
+        Queue::assertPushed(SyncKeywordMonitorJob::class, 4);
         $this->assertSame('automatic', KeywordSyncHistory::latest('id')->firstOrFail()->sync_type);
     }
 
@@ -318,16 +328,19 @@ class KeywordMonitorTest extends TestCase
         $q1Hash = KeywordDailyMetric::hashQuery($q1);
         KeywordDailyMetric::create([
             'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
+            'device' => 'desktop', 'country_code' => 'ID',
             'query' => $q1, 'query_hash' => $q1Hash, 'data_date' => $prevDay,
             'clicks' => 5, 'impressions' => 100, 'ctr' => 0.05, 'avg_position' => 8.0,
         ]);
         KeywordDailyMetric::create([
             'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
+            'device' => 'desktop', 'country_code' => 'ID',
             'query' => $q1, 'query_hash' => $q1Hash, 'data_date' => $today,
             'clicks' => 25, 'impressions' => 400, 'ctr' => 0.0625, 'avg_position' => 3.4,
         ]);
         KeywordPageMetric::create([
             'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
+            'device' => 'desktop', 'country_code' => 'ID',
             'query' => $q1, 'query_hash' => $q1Hash,
             'page_url' => $article1->url, 'page_url_hash' => $article1->normalized_url_hash,
             'article_id' => $article1->id, 'page_title' => $article1->title,
@@ -335,6 +348,7 @@ class KeywordMonitorTest extends TestCase
         ]);
         KeywordPageMetric::create([
             'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
+            'device' => 'desktop', 'country_code' => 'ID',
             'query' => $q1, 'query_hash' => $q1Hash,
             'page_url' => $article2->url, 'page_url_hash' => $article2->normalized_url_hash,
             'article_id' => $article2->id, 'page_title' => $article2->title,
@@ -344,12 +358,13 @@ class KeywordMonitorTest extends TestCase
         for ($i = 2; $i <= 22; $i++) {
             $q = "keyword uji nomor {$i}";
             $pos = match (true) {
-                $i <= 10 => 10.4,  // Halaman 2!
-                $i <= 16 => 25.2,  // Halaman 3!
-                default => 35.8,   // 30+!
+                $i <= 10 => 10.4,
+                $i <= 16 => 25.2,
+                default => 35.8,
             };
             KeywordDailyMetric::create([
                 'connection_id' => $connection->id, 'property_hash' => $propertyHash, 'search_type' => 'web',
+                'device' => 'desktop', 'country_code' => 'ID',
                 'query' => $q, 'query_hash' => KeywordDailyMetric::hashQuery($q), 'data_date' => $today,
                 'clicks' => 1, 'impressions' => 50 - $i, 'ctr' => 0.02, 'avg_position' => $pos,
             ]);
@@ -358,34 +373,36 @@ class KeywordMonitorTest extends TestCase
         $response = $this->actingAs($admin)->get(route('keywords.index'));
         $response->assertOk()
             ->assertSee('Keyword Monitor')
-            ->assertSee('Ranking Organik')
-            ->assertSee('Halaman')
+            ->assertSee('Posisi Rata-rata')
+            ->assertSee('Posisi yang ditampilkan merupakan posisi rata-rata dari Google Search Console')
             ->assertSee('Total Clicks')
             ->assertSee('Total Impressions')
             ->assertSee('Average CTR')
             ->assertSee('nb-sticky-table-wrap')
             ->assertSee($q1)
-            ->assertSee('Belum Dilacak')
-            ->assertSee('Tambahkan ke SERP Ranking')
-            ->assertSee('2 artikel GSC')
+            ->assertSee('3.4')
+            ->assertSee('10.4')
+            ->assertSee('2 artikel')
             ->assertSee('page=2')
-            // Average Position / fake ranking labels MUST NEVER appear as ranking in Keyword Monitor
+            // Must NEVER convert GSC decimals into fake integer rankings (#3, #11) or claim actual Google pages
             ->assertDontSee('Sekitar #3')
-            ->assertDontSee('Posisi Website')
-            ->assertDontSee('Posisi Artikel:')
-            ->assertDontSee('Catat Organic Ranking');
+            ->assertDontSee('>#3<', false)
+            ->assertDontSee('>#11<', false)
+            ->assertDontSee('Halaman 1')
+            ->assertDontSee('SERP Ranking');
 
         $this->assertSame(1, substr_count($response->getContent(), 'nb-nav-link is-active'));
 
-        // Detail page displays GSC clicks/impressions/CTR and both articles WITHOUT decimal ranking positions
+        // Detail page displays GSC clicks/impressions/CTR, Average Position (GSC), and BOTH articles with individual positions
         $detailResp = $this->actingAs($admin)->get(route('keywords.show', $q1Hash));
         $detailResp->assertOk()
-            ->assertSee('Total Clicks')
-            ->assertSee('Total Impressions')
+            ->assertSee('Average Position (GSC)')
+            ->assertSee('3.4')
+            ->assertSee('3.0')
+            ->assertSee('6.2')
             ->assertSee('Artikel Utama CCTV')
             ->assertSee('Artikel Kedua CCTV')
-            ->assertDontSee('Posisi Rata-rata Website')
-            ->assertDontSee('Posisi Artikel:');
+            ->assertDontSee('Halaman 1');
         $this->assertSame(1, substr_count($detailResp->getContent(), 'nb-nav-link is-active'));
     }
 }

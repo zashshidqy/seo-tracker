@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\SerpDevice;
 use App\Models\GscConnection;
 use App\Models\KeywordSyncHistory;
 use App\Services\Google\OAuth\GscConnectionService;
@@ -27,12 +26,15 @@ class KeywordMonitorController extends Controller
         Gate::authorize('view-performance');
 
         $search = trim((string) $request->query('q', ''));
-        $rawDevice = trim((string) $request->query('device', 'desktop'));
-        $device = SerpDevice::tryFrom($rawDevice) ?? SerpDevice::Desktop;
+        $rawDevice = strtolower(trim((string) $request->query('device', 'desktop')));
+        $device = in_array($rawDevice, ['desktop', 'mobile'], true) ? $rawDevice : 'desktop';
 
-        $rawPageFilter = trim((string) $request->query('page_filter', ''));
-        $pageFilter = in_array($rawPageFilter, KeywordMonitorQueryService::VALID_PAGE_FILTERS, true)
-            ? $rawPageFilter
+        $rawCountry = strtoupper(trim((string) $request->query('country', 'ID')));
+        $country = $rawCountry === 'ALL' ? 'all' : 'ID';
+
+        $rawRangeFilter = trim((string) $request->query('range_filter', ''));
+        $rangeFilter = in_array($rawRangeFilter, KeywordMonitorQueryService::VALID_RANGE_FILTERS, true)
+            ? $rawRangeFilter
             : '';
 
         $rawSort = trim((string) $request->query('sort', 'impressions_desc'));
@@ -60,22 +62,24 @@ class KeywordMonitorController extends Controller
             startDate: $startDate !== '' ? $startDate : null,
             endDate: $endDate !== '' ? $endDate : null,
             search: $search,
-            pageFilter: $pageFilter,
+            rangeFilter: $rangeFilter,
             sort: $sort,
             perPage: 20,
             currentPage: $currentPage,
             path: $request->url(),
-            queryParams: array_merge($request->query(), ['device' => $device->value]),
+            queryParams: array_merge($request->query(), ['device' => $device, 'country' => $country]),
             device: $device,
+            countryCode: $country,
         );
 
         return view('keywords.index', [
             'overview' => $overview,
             'dateFilterError' => $dateFilterError,
             'filters' => [
-                'device' => $device->value,
+                'device' => $device,
+                'country' => $country,
                 'q' => $search,
-                'page_filter' => $pageFilter,
+                'range_filter' => $rangeFilter,
                 'sort' => $sort,
                 'start_date' => $startDate,
                 'end_date' => $endDate,
@@ -92,8 +96,11 @@ class KeywordMonitorController extends Controller
         $connection = $this->connectionService->activeConnection();
         abort_if($connection === null || ! $connection->isConnected() || blank($connection->property_url), 404);
 
-        $rawDevice = trim((string) $request->query('device', 'desktop'));
-        $device = SerpDevice::tryFrom($rawDevice) ?? SerpDevice::Desktop;
+        $rawDevice = strtolower(trim((string) $request->query('device', 'desktop')));
+        $device = in_array($rawDevice, ['desktop', 'mobile'], true) ? $rawDevice : 'desktop';
+
+        $rawCountry = strtoupper(trim((string) $request->query('country', 'ID')));
+        $country = $rawCountry === 'ALL' ? 'all' : 'ID';
 
         $rawStartDate = trim((string) $request->query('start_date', ''));
         $rawEndDate = trim((string) $request->query('end_date', ''));
@@ -111,6 +118,7 @@ class KeywordMonitorController extends Controller
             startDate: $startDate,
             endDate: $endDate,
             device: $device,
+            countryCode: $country,
         );
 
         abort_if($detail === null, 404);
@@ -125,46 +133,54 @@ class KeywordMonitorController extends Controller
         Gate::authorize('sync', GscConnection::class);
 
         $connection = $this->connectionService->activeConnection();
+        $rawCountry = strtoupper(trim((string) $request->input('country', 'ID')));
+        $country = $rawCountry === 'ALL' ? 'all' : 'ID';
+        $rawDevice = strtolower(trim((string) $request->input('device', 'desktop')));
+        $returnDevice = in_array($rawDevice, ['desktop', 'mobile'], true) ? $rawDevice : 'desktop';
 
         if ($connection === null || ! $connection->isConnected() || blank($connection->property_url)) {
             return redirect()
-                ->route('keywords.index')
+                ->route('keywords.index', ['device' => $returnDevice, 'country' => $country])
                 ->with('error', 'Google Search Console belum terhubung atau properti aktif belum dipilih. Silakan hubungkan melalui menu Google Connection terlebih dahulu.');
         }
 
         $runSync = $request->input('run_mode') === 'sync';
 
+        // Sync Desktop and Mobile as two independent GSC API requests (never merged) for Keyword Monitor scope
         $result = $this->syncService->requestSync(
             connection: $connection,
             syncType: 'manual',
             actor: $request->user(),
             runSync: $runSync,
             ipAddress: $request->ip(),
+            syncScope: KeywordMonitorSyncService::SCOPE_KEYWORD_MONITOR,
+            device: 'desktop_mobile',
+            countryCode: $country,
         );
 
         $sync = $result['sync'];
 
         if ($result['already_running']) {
             return redirect()
-                ->route('keywords.index')
+                ->route('keywords.index', ['device' => $returnDevice, 'country' => $country])
                 ->with('status', "Sinkronisasi Keyword Monitor #{$sync->id} sedang berjalan ({$sync->statusLabelIndonesian()}). Tunggu hingga proses selesai.");
         }
 
         if ($runSync) {
             if ($sync->status->value === 'failed') {
                 return redirect()
-                    ->route('keywords.index')
+                    ->route('keywords.index', ['device' => $returnDevice, 'country' => $country])
                     ->with('error', "Sinkronisasi Keyword Monitor gagal: {$sync->error_message}");
             }
 
             return redirect()
-                ->route('keywords.index')
-                ->with('status', "Sinkronisasi Keyword Monitor selesai: {$sync->keywords_processed} keyword dan {$sync->pages_processed} halaman diperbarui.");
+                ->route('keywords.index', ['device' => $returnDevice, 'country' => $country])
+                ->with('status', "Sinkronisasi Keyword Monitor selesai: {$sync->keywords_processed} keyword diperbarui (Desktop & Mobile terpisah).");
         }
 
         return redirect()
-            ->route('keywords.index')
-            ->with('status', "Sinkronisasi Keyword Monitor #{$sync->id} masuk antrean. Halaman akan diperbarui otomatis setelah selesai.");
+            ->route('keywords.index', ['device' => $returnDevice, 'country' => $country])
+            ->with('status', "Sinkronisasi Keyword Monitor #{$sync->id} masuk antrean (Desktop & Mobile terpisah). Halaman akan diperbarui otomatis setelah selesai.");
     }
 
     public function syncStatus(KeywordSyncHistory $syncHistory): JsonResponse
@@ -173,6 +189,9 @@ class KeywordMonitorController extends Controller
 
         return response()->json([
             'id' => $syncHistory->id,
+            'sync_scope' => $syncHistory->sync_scope,
+            'device' => $syncHistory->device,
+            'country_code' => $syncHistory->country_code,
             'status' => $syncHistory->status->value,
             'label' => $syncHistory->statusLabelIndonesian(),
             'sync_type' => $syncHistory->sync_type,

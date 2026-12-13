@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'sync_history_id',
     'property_hash',
     'search_type',
+    'device',
+    'country_code',
     'query',
     'query_hash',
     'data_date',

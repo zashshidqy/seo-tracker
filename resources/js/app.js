@@ -68,51 +68,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Dynamic multi-URL row controls for Manual SERP Verification form
-    const urlRowsContainer = document.getElementById('manualSerpUrlRows');
-    const addUrlRowBtn = document.getElementById('addManualSerpUrlRow');
-    if (urlRowsContainer && addUrlRowBtn) {
-        let nextIndex = urlRowsContainer.querySelectorAll('[data-serp-url-row]').length;
-
-        addUrlRowBtn.addEventListener('click', () => {
-            const template = document.getElementById('manualSerpUrlRowTemplate');
-            if (!template || !('content' in template)) {
-                return;
-            }
-            const html = template.innerHTML.replaceAll('__INDEX__', String(nextIndex));
-            nextIndex += 1;
-            const wrapper = document.createElement('div');
-            wrapper.innerHTML = html.trim();
-            if (wrapper.firstElementChild) {
-                urlRowsContainer.appendChild(wrapper.firstElementChild);
-            }
-        });
-
-        urlRowsContainer.addEventListener('click', (event) => {
-            const target = event.target instanceof Element ? event.target.closest('[data-remove-serp-url-row]') : null;
-            if (!target) {
-                return;
-            }
-            const rows = urlRowsContainer.querySelectorAll('[data-serp-url-row]');
-            if (rows.length <= 1) {
-                return;
-            }
-            target.closest('[data-serp-url-row]')?.remove();
-        });
-    }
-
-    // Toggle URL entry section when Manual SERP status switches between found and not_found_within_limit
-    const serpStatusSelect = document.getElementById('manualSerpStatus');
-    const serpFoundSection = document.getElementById('manualSerpFoundSection');
-    if (serpStatusSelect && serpFoundSection) {
-        const syncStatusSection = () => {
-            const isFound = serpStatusSelect.value === 'found';
-            serpFoundSection.classList.toggle('d-none', !isFound);
-        };
-        serpStatusSelect.addEventListener('change', syncStatusSection);
-        syncStatusSection();
-    }
-
     // Prevent accidental double submission on forms marked with data-submit-lock
     document.querySelectorAll('form[data-submit-lock]').forEach((form) => {
         form.addEventListener('submit', () => {

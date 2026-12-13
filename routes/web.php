@@ -3,18 +3,17 @@
 use App\Http\Controllers\AiSeoAssistantController;
 use App\Http\Controllers\AiUsageController;
 use App\Http\Controllers\ArticleController;
+use App\Http\Controllers\ArticlePerformanceController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
 use App\Http\Controllers\KeywordMonitorController;
-use App\Http\Controllers\ManualSerpCheckController;
 use App\Http\Controllers\OperationsMonitorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeoIssueController;
-use App\Http\Controllers\SerpRankingController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -91,7 +90,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
     Route::get('/google/sync-runs/{syncRun}/status', [GscPerformanceController::class, 'syncRunStatus'])->name('google.sync-runs.status');
 
-    // Keyword Monitor (Pure Google Search Console Query Performance)
+    // Keyword Monitor (GSC-Only Website/Query Performance)
     Route::get('/keywords', [KeywordMonitorController::class, 'index'])->name('keywords.index');
     Route::post('/keywords/sync', [KeywordMonitorController::class, 'sync'])
         ->middleware('throttle:sensitive-mutations')
@@ -100,47 +99,18 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('keywords.sync.status');
     Route::get('/keywords/{queryHash}', [KeywordMonitorController::class, 'show'])->name('keywords.show');
 
-    // SERP Ranking (Beta — 100% Free Manual Keyword Management & Article Position Observation)
-    Route::get('/serp-ranking', [SerpRankingController::class, 'index'])->name('serp-ranking.index');
-    Route::get('/serp-ranking/create', [SerpRankingController::class, 'create'])->name('serp-ranking.create');
-    Route::post('/serp-ranking', [SerpRankingController::class, 'store'])
+    // Article Performance (GSC-Only Query + Page URL Performance)
+    Route::get('/article-performance', [ArticlePerformanceController::class, 'index'])->name('article-performance.index');
+    Route::post('/article-performance/sync', [ArticlePerformanceController::class, 'sync'])
         ->middleware('throttle:sensitive-mutations')
-        ->name('serp-ranking.store');
-    Route::post('/serp-ranking/checks', [ManualSerpCheckController::class, 'store'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('serp-ranking.checks.store');
-    Route::get('/serp-ranking/{managedKeyword}', [SerpRankingController::class, 'show'])->name('serp-ranking.show');
-    Route::get('/serp-ranking/{managedKeyword}/edit', [SerpRankingController::class, 'edit'])->name('serp-ranking.edit');
-    Route::put('/serp-ranking/{managedKeyword}', [SerpRankingController::class, 'update'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('serp-ranking.update');
-    Route::patch('/serp-ranking/{managedKeyword}/toggle-active', [SerpRankingController::class, 'toggleActive'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('serp-ranking.toggle-active');
-    Route::delete('/serp-ranking/{managedKeyword}', [SerpRankingController::class, 'destroy'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('serp-ranking.destroy');
+        ->name('article-performance.sync');
+    Route::get('/article-performance/sync/{syncHistory}/status', [ArticlePerformanceController::class, 'syncStatus'])
+        ->name('article-performance.sync.status');
+    Route::get('/article-performance/{queryHash}', [ArticlePerformanceController::class, 'show'])->name('article-performance.show');
 
-    // Legacy aliases preserved so existing links/bookmarks never break
-    Route::post('/keywords/manual-checks', [ManualSerpCheckController::class, 'store'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('keywords.manual-checks.store');
-    Route::get('/manage-keywords', [SerpRankingController::class, 'index'])->name('manage-keywords.index');
-    Route::get('/manage-keywords/create', [SerpRankingController::class, 'create'])->name('manage-keywords.create');
-    Route::post('/manage-keywords', [SerpRankingController::class, 'store'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('manage-keywords.store');
-    Route::get('/manage-keywords/{managedKeyword}', [SerpRankingController::class, 'show'])->name('manage-keywords.show');
-    Route::get('/manage-keywords/{managedKeyword}/edit', [SerpRankingController::class, 'edit'])->name('manage-keywords.edit');
-    Route::put('/manage-keywords/{managedKeyword}', [SerpRankingController::class, 'update'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('manage-keywords.update');
-    Route::patch('/manage-keywords/{managedKeyword}/toggle-active', [SerpRankingController::class, 'toggleActive'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('manage-keywords.toggle-active');
-    Route::delete('/manage-keywords/{managedKeyword}', [SerpRankingController::class, 'destroy'])
-        ->middleware('throttle:sensitive-mutations')
-        ->name('manage-keywords.destroy');
+    // Deactivated legacy SERP Ranking / Manage Keywords routes redirect safely to GSC Article Performance
+    Route::redirect('/serp-ranking', '/article-performance', 302);
+    Route::redirect('/manage-keywords', '/article-performance', 302);
 
     // Reports & Export (PDF / Excel)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');

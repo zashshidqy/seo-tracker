@@ -40,6 +40,9 @@ class KeywordRankingFormatter
                 'approx_rank_display' => 'Tidak tersedia',
                 'page_bucket' => 'unavailable',
                 'page_label' => 'Tidak tersedia',
+                'range_bucket' => 'unavailable',
+                'range_label' => 'Tidak tersedia',
+                'range_short' => '—',
                 'badge_variant' => 'neutral',
             ];
         }
@@ -56,6 +59,9 @@ class KeywordRankingFormatter
                 'approx_rank_display' => "Sekitar #{$rounded}",
                 'page_bucket' => 'page_1',
                 'page_label' => 'Halaman 1',
+                'range_bucket' => 'range_1_10',
+                'range_label' => 'Rentang posisi rata-rata 1–10',
+                'range_short' => 'Rentang 1–10',
                 'badge_variant' => 'pass',
             ];
         }
@@ -69,6 +75,9 @@ class KeywordRankingFormatter
                 'approx_rank_display' => "Sekitar #{$rounded}",
                 'page_bucket' => 'page_2',
                 'page_label' => 'Halaman 2',
+                'range_bucket' => 'range_11_20',
+                'range_label' => 'Rentang posisi rata-rata 11–20',
+                'range_short' => 'Rentang 11–20',
                 'badge_variant' => 'info',
             ];
         }
@@ -82,6 +91,9 @@ class KeywordRankingFormatter
                 'approx_rank_display' => "Sekitar #{$rounded}",
                 'page_bucket' => 'page_3',
                 'page_label' => 'Halaman 3',
+                'range_bucket' => 'range_21_30',
+                'range_label' => 'Rentang posisi rata-rata 21–30',
+                'range_short' => 'Rentang 21–30',
                 'badge_variant' => 'warning',
             ];
         }
@@ -94,6 +106,9 @@ class KeywordRankingFormatter
             'approx_rank_display' => '30+',
             'page_bucket' => 'page_30_plus',
             'page_label' => '30+',
+            'range_bucket' => 'range_gt_30',
+            'range_label' => 'Rentang posisi rata-rata di atas 30',
+            'range_short' => 'Di atas 30',
             'badge_variant' => 'neutral',
         ];
     }

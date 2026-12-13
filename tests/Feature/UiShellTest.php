@@ -220,9 +220,7 @@ class UiShellTest extends TestCase
             route('performance.index') => 'GSC Performance',
             route('google.sync-runs.index') => 'GSC Performance',
             route('keywords.index') => 'Keyword Monitor',
-            route('serp-ranking.index') => 'SERP Ranking',
-            route('serp-ranking.create') => 'SERP Ranking',
-            route('manage-keywords.index') => 'SERP Ranking',
+            route('article-performance.index') => 'Article Performance',
             route('reports.index') => 'Reports',
             route('google.connection.show') => 'Google Connection',
             route('settings.edit') => 'Settings',
@@ -252,10 +250,11 @@ class UiShellTest extends TestCase
             );
 
             $this->assertSame(
-                1,
+                2,
                 substr_count($html, 'nb-sidebar-badge'),
-                "Expected BETA badge ONLY on Keyword Monitor in sidebar on {$url}."
+                "Expected GSC badges ONLY on Keyword Monitor and Article Performance in sidebar on {$url}."
             );
+            $this->assertStringNotContainsString('SERP Ranking', $html);
 
             $this->assertMatchesRegularExpression(
                 '/class="nb-nav-link is-active"[\s\S]*?<span class="nb-sidebar-text">'.preg_quote($expectedLabel, '/').'<\/span>/m',

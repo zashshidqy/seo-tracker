@@ -2,7 +2,6 @@
 
 namespace App\Services\KeywordMonitor;
 
-use App\Enums\SerpDevice;
 use App\Enums\SyncStatus;
 use App\Models\GscConnection;
 use App\Models\GscPerformanceRow;
@@ -15,25 +14,17 @@ use Illuminate\Support\Collection;
 
 class KeywordMonitorQueryService
 {
-    public const VALID_PAGE_FILTERS = [
-        'page_1',
-        'page_2',
-        'page_3',
-        'page_30_plus',
-        'untracked',
-        'unchecked',
-        'failed',
-        'stale',
-    ];
+    public const VALID_DEVICES = ['desktop', 'mobile', 'all'];
 
-    public const VALID_SORTS = ['impressions_desc', 'clicks_desc', 'ctr_desc', 'rank_asc', 'rank_desc', 'keyword_asc'];
+    public const VALID_COUNTRIES = ['ID', 'all'];
 
-    public function __construct(
-        private readonly KeywordSerpReferenceResolver $serpResolver = new KeywordSerpReferenceResolver,
-    ) {}
+    public const VALID_RANGE_FILTERS = ['range_1_10', 'range_11_20', 'range_21_30', 'range_gt_30'];
+
+    public const VALID_SORTS = ['impressions_desc', 'clicks_desc', 'ctr_desc', 'position_asc', 'position_desc', 'keyword_asc'];
 
     /**
-     * Build overview dataset, statistics, sync metadata, and paginated keyword rows.
+     * Build GSC-only website/query-level overview dataset, statistics, sync metadata,
+     * and paginated keyword rows strictly separated by device and country.
      *
      * @return array<string, mixed>
      */
@@ -42,37 +33,31 @@ class KeywordMonitorQueryService
         ?string $startDate = null,
         ?string $endDate = null,
         string $search = '',
-        string $pageFilter = '',
+        string $rangeFilter = '',
         string $sort = 'impressions_desc',
         int $perPage = 20,
         int $currentPage = 1,
         string $path = '/keywords',
         array $queryParams = [],
         string $searchType = 'web',
-        SerpDevice $device = SerpDevice::Desktop,
+        string $device = 'desktop',
+        string $countryCode = 'ID',
     ): array {
+        $normalizedDevice = in_array(strtolower(trim($device)), self::VALID_DEVICES, true)
+            ? strtolower(trim($device))
+            : 'desktop';
+        $normalizedCountry = strtoupper(trim($countryCode)) === 'ID' ? 'ID' : 'all';
+
         $emptyStats = [
             'total_keywords' => 0,
             'total_clicks' => 0,
             'total_impressions' => 0,
             'avg_ctr' => 0.0,
-            'page_1' => 0,
-            'page_2' => 0,
-            'page_3' => 0,
-            'page_30_plus' => 0,
-        ];
-
-        $emptySerpSummary = [
-            'tracked' => 0,
-            'verified' => 0,
-            'page_1' => 0,
-            'page_2' => 0,
-            'page_3' => 0,
-            'page_30_plus' => 0,
-            'unchecked' => 0,
-            'untracked' => 0,
-            'failed' => 0,
-            'stale' => 0,
+            'avg_position' => null,
+            'range_1_10' => 0,
+            'range_11_20' => 0,
+            'range_21_30' => 0,
+            'range_gt_30' => 0,
         ];
 
         $emptyPaginator = new LengthAwarePaginator([], 0, $perPage, max(1, $currentPage), [
@@ -84,12 +69,11 @@ class KeywordMonitorQueryService
             return [
                 'connected' => false,
                 'property_url' => null,
-                'device' => $device->value,
-                'device_label' => $device->label(),
-                'location_name' => KeywordSerpReferenceResolver::DEFAULT_LOCATION_NAME,
-                'language_label' => KeywordSerpReferenceResolver::DEFAULT_LANGUAGE_LABEL,
+                'device' => $normalizedDevice,
+                'device_label' => self::deviceLabel($normalizedDevice),
+                'country_code' => $normalizedCountry,
+                'country_label' => self::countryLabel($normalizedCountry),
                 'stats' => $emptyStats,
-                'serp_summary' => $emptySerpSummary,
                 'keywords' => $emptyPaginator,
                 'latest_sync' => null,
                 'active_sync' => null,
@@ -108,6 +92,7 @@ class KeywordMonitorQueryService
 
         $recentSyncs = KeywordSyncHistory::query()
             ->where('connection_id', $connection->id)
+            ->whereIn('sync_scope', [KeywordMonitorSyncService::SCOPE_KEYWORD_MONITOR, KeywordMonitorSyncService::SCOPE_ALL])
             ->latest('id')
             ->limit(10)
             ->get();
@@ -121,18 +106,19 @@ class KeywordMonitorQueryService
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
             ->where('search_type', $searchType)
+            ->where('device', $normalizedDevice)
+            ->where('country_code', $normalizedCountry)
             ->max('data_date');
 
         if ($latestDataDate === null) {
             return [
                 'connected' => true,
                 'property_url' => $propertyUrl,
-                'device' => $device->value,
-                'device_label' => $device->label(),
-                'location_name' => KeywordSerpReferenceResolver::DEFAULT_LOCATION_NAME,
-                'language_label' => KeywordSerpReferenceResolver::DEFAULT_LANGUAGE_LABEL,
+                'device' => $normalizedDevice,
+                'device_label' => self::deviceLabel($normalizedDevice),
+                'country_code' => $normalizedCountry,
+                'country_label' => self::countryLabel($normalizedCountry),
                 'stats' => $emptyStats,
-                'serp_summary' => $emptySerpSummary,
                 'keywords' => $emptyPaginator,
                 'latest_sync' => $latestSync,
                 'active_sync' => $activeSync,
@@ -147,76 +133,68 @@ class KeywordMonitorQueryService
         }
 
         [$activeStart, $activeEnd, $prevStart, $prevEnd] = $this->resolvePeriods(
-            (string) $latestDataDate,
+            substr((string) $latestDataDate, 0, 10),
             $startDate,
             $endDate
         );
 
-        $currentAggregated = $this->aggregateQueriesForRange($connection->id, $propertyHash, $searchType, $activeStart, $activeEnd);
+        $currentAggregated = $this->aggregateQueriesForRange(
+            $connection->id,
+            $propertyHash,
+            $searchType,
+            $normalizedDevice,
+            $normalizedCountry,
+            $activeStart,
+            $activeEnd
+        );
 
         $previousPeriodHasData = KeywordDailyMetric::query()
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
             ->where('search_type', $searchType)
+            ->where('device', $normalizedDevice)
+            ->where('country_code', $normalizedCountry)
             ->whereDate('data_date', '>=', $prevStart)
             ->whereDate('data_date', '<=', $prevEnd)
             ->exists();
 
         $previousAggregated = $previousPeriodHasData
-            ? $this->aggregateQueriesForRange($connection->id, $propertyHash, $searchType, $prevStart, $prevEnd)->keyBy('query_hash')
+            ? $this->aggregateQueriesForRange(
+                $connection->id,
+                $propertyHash,
+                $searchType,
+                $normalizedDevice,
+                $normalizedCountry,
+                $prevStart,
+                $prevEnd
+            )->keyBy('query_hash')
             : collect();
 
-        $allHashes = $currentAggregated->pluck('query_hash')->all();
-        $serpByHash = $this->serpResolver->resolveForHashes($allHashes, $device);
-
         $stats = $emptyStats;
-        $serpSummary = $emptySerpSummary;
+        $weightedPosSum = 0.0;
+        $weightedPosImpressions = 0;
         $enriched = [];
 
         foreach ($currentAggregated as $row) {
-            $ranking = KeywordRankingFormatter::formatPosition($row['avg_position']);
-            $serp = $serpByHash[$row['query_hash']] ?? $this->serpResolver->resolveSingle($row['query_hash'], $device);
+            $positionMeta = KeywordRankingFormatter::formatPosition($row['avg_position']);
 
             $stats['total_keywords']++;
             $stats['total_clicks'] += (int) $row['clicks'];
             $stats['total_impressions'] += (int) $row['impressions'];
-            if ($ranking['page_bucket'] === 'page_1') {
-                $stats['page_1']++;
-            } elseif ($ranking['page_bucket'] === 'page_2') {
-                $stats['page_2']++;
-            } elseif ($ranking['page_bucket'] === 'page_3') {
-                $stats['page_3']++;
-            } elseif ($ranking['page_bucket'] === 'page_30_plus') {
-                $stats['page_30_plus']++;
+
+            if ($row['avg_position'] !== null && $row['impressions'] > 0) {
+                $weightedPosSum += (float) $row['avg_position'] * (int) $row['impressions'];
+                $weightedPosImpressions += (int) $row['impressions'];
             }
 
-            // SERP summary counters (strictly from verified manual SERP observations, NEVER GSC Average Position)
-            if ($serp['is_tracked']) {
-                $serpSummary['tracked']++;
-            } else {
-                $serpSummary['untracked']++;
-            }
-
-            if ($serp['page_bucket'] === 'page_1') {
-                $serpSummary['verified']++;
-                $serpSummary['page_1']++;
-            } elseif ($serp['page_bucket'] === 'page_2') {
-                $serpSummary['verified']++;
-                $serpSummary['page_2']++;
-            } elseif ($serp['page_bucket'] === 'page_3') {
-                $serpSummary['verified']++;
-                $serpSummary['page_3']++;
-            } elseif ($serp['page_bucket'] === 'page_30_plus') {
-                $serpSummary['verified']++;
-                $serpSummary['page_30_plus']++;
-            } elseif ($serp['page_bucket'] === 'unchecked') {
-                $serpSummary['unchecked']++;
-            } elseif ($serp['page_bucket'] === 'failed') {
-                $serpSummary['failed']++;
-            }
-
-            if ($serp['is_stale']) {
-                $serpSummary['stale']++;
+            if ($positionMeta['range_bucket'] === 'range_1_10') {
+                $stats['range_1_10']++;
+            } elseif ($positionMeta['range_bucket'] === 'range_11_20') {
+                $stats['range_11_20']++;
+            } elseif ($positionMeta['range_bucket'] === 'range_21_30') {
+                $stats['range_21_30']++;
+            } elseif ($positionMeta['range_bucket'] === 'range_gt_30') {
+                $stats['range_gt_30']++;
             }
 
             $prevRow = $previousAggregated->get($row['query_hash']);
@@ -233,67 +211,52 @@ class KeywordMonitorQueryService
                 'impressions' => $row['impressions'],
                 'ctr' => $row['ctr'],
                 'avg_position' => $row['avg_position'],
-                'last_data_date' => $row['last_data_date'],
-                'ranking' => $ranking,
+                'position_meta' => $positionMeta,
+                'ranking' => $positionMeta,
                 'change' => $change,
-                'serp' => $serp,
-                'serp_managed_keyword_id' => $serp['managed_keyword_id'],
+                'last_data_date' => $row['last_data_date'],
             ];
         }
 
         $stats['avg_ctr'] = $stats['total_impressions'] > 0
             ? $stats['total_clicks'] / $stats['total_impressions']
             : 0.0;
+        $stats['avg_position'] = $weightedPosImpressions > 0
+            ? $weightedPosSum / $weightedPosImpressions
+            : null;
 
-        // Apply search and SERP status/page filters (NEVER filter page by GSC Average Position!)
-        $filtered = array_values(array_filter($enriched, static function (array $item) use ($search, $pageFilter): bool {
+        // Filter by search and average position range (strictly labeled as range, NEVER actual Google page)
+        $filtered = array_values(array_filter($enriched, static function (array $item) use ($search, $rangeFilter): bool {
             if ($search !== '' && mb_stripos($item['query'], $search, 0, 'UTF-8') === false) {
                 return false;
             }
 
-            if ($pageFilter !== '') {
-                if ($pageFilter === 'stale') {
-                    return (bool) ($item['serp']['is_stale'] ?? false);
-                }
-
-                if (($item['serp']['page_bucket'] ?? 'untracked') !== $pageFilter) {
-                    return false;
-                }
+            if ($rangeFilter !== '' && $item['position_meta']['range_bucket'] !== $rangeFilter) {
+                return false;
             }
 
             return true;
         }));
 
-        // Apply sorting (rank_asc / rank_desc strictly use verified SERP Organic Ranking, NEVER GSC avg_position)
+        // Apply sorting
         $effectiveSort = in_array($sort, self::VALID_SORTS, true) ? $sort : 'impressions_desc';
         usort($filtered, static function (array $a, array $b) use ($effectiveSort): int {
-            if ($effectiveSort === 'rank_asc' || $effectiveSort === 'rank_desc') {
-                $rankKey = static function (array $item, bool $asc): array {
-                    $serp = $item['serp'];
-                    $rank = $serp['rank'] ?? null;
-                    if ($rank !== null) {
-                        return [0, $asc ? $rank : -$rank];
-                    }
-                    if (($serp['status'] ?? '') === 'not_found_within_limit') {
-                        return [1, 0];
-                    }
-                    if (($serp['status'] ?? '') === 'unchecked') {
-                        return [2, 0];
-                    }
-                    if (($serp['status'] ?? '') === 'incomplete_check') {
-                        return [3, 0];
-                    }
-                    if (($serp['status'] ?? '') === 'failed') {
-                        return [4, 0];
-                    }
+            if ($effectiveSort === 'position_asc' || $effectiveSort === 'position_desc') {
+                $posA = $a['avg_position'];
+                $posB = $b['avg_position'];
+                if ($posA === null && $posB === null) {
+                    return $b['impressions'] <=> $a['impressions'];
+                }
+                if ($posA === null) {
+                    return 1;
+                }
+                if ($posB === null) {
+                    return -1;
+                }
 
-                    return [5, 0];
-                };
-
-                $ka = $rankKey($a, $effectiveSort === 'rank_asc');
-                $kb = $rankKey($b, $effectiveSort === 'rank_asc');
-
-                return ($ka <=> $kb) ?: ($b['impressions'] <=> $a['impressions']);
+                return $effectiveSort === 'position_asc'
+                    ? (($posA <=> $posB) ?: ($b['impressions'] <=> $a['impressions']))
+                    : (($posB <=> $posA) ?: ($b['impressions'] <=> $a['impressions']));
             }
 
             return match ($effectiveSort) {
@@ -311,9 +274,18 @@ class KeywordMonitorQueryService
         $safePage = max(1, $currentPage);
         $slice = array_slice($filtered, ($safePage - 1) * $perPage, $perPage);
 
-        // Attach matching GSC articles for visible rows
+        // Attach matching GSC pages for visible rows (strictly same device & country)
         $visibleHashes = array_column($slice, 'query_hash');
-        $pagesByQuery = $this->fetchPagesForQueries($connection->id, $propertyHash, $searchType, $visibleHashes, $activeStart, $activeEnd);
+        $pagesByQuery = $this->fetchPagesForQueries(
+            $connection->id,
+            $propertyHash,
+            $searchType,
+            $normalizedDevice,
+            $normalizedCountry,
+            $visibleHashes,
+            $activeStart,
+            $activeEnd
+        );
 
         foreach ($slice as &$item) {
             $pages = $pagesByQuery[$item['query_hash']] ?? [];
@@ -337,12 +309,11 @@ class KeywordMonitorQueryService
         return [
             'connected' => true,
             'property_url' => $propertyUrl,
-            'device' => $device->value,
-            'device_label' => $device->label(),
-            'location_name' => KeywordSerpReferenceResolver::DEFAULT_LOCATION_NAME,
-            'language_label' => KeywordSerpReferenceResolver::DEFAULT_LANGUAGE_LABEL,
+            'device' => $normalizedDevice,
+            'device_label' => self::deviceLabel($normalizedDevice),
+            'country_code' => $normalizedCountry,
+            'country_label' => self::countryLabel($normalizedCountry),
             'stats' => $stats,
-            'serp_summary' => $serpSummary,
             'keywords' => $paginator,
             'latest_sync' => $latestSync,
             'active_sync' => $activeSync,
@@ -357,7 +328,8 @@ class KeywordMonitorQueryService
     }
 
     /**
-     * Build detail view data for a single keyword (trend + ALL matching articles/URLs).
+     * Build detail view data for a single GSC keyword (trend + ALL matching GSC URLs)
+     * strictly scoped by device and country.
      *
      * @return array<string, mixed>|null
      */
@@ -367,8 +339,14 @@ class KeywordMonitorQueryService
         ?string $startDate = null,
         ?string $endDate = null,
         string $searchType = 'web',
-        SerpDevice $device = SerpDevice::Desktop,
+        string $device = 'desktop',
+        string $countryCode = 'ID',
     ): ?array {
+        $normalizedDevice = in_array(strtolower(trim($device)), self::VALID_DEVICES, true)
+            ? strtolower(trim($device))
+            : 'desktop';
+        $normalizedCountry = strtoupper(trim($countryCode)) === 'ID' ? 'ID' : 'all';
+
         $propertyUrl = (string) $connection->property_url;
         $propertyHash = GscPerformanceRow::hashProperty($propertyUrl);
 
@@ -376,6 +354,8 @@ class KeywordMonitorQueryService
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
             ->where('search_type', $searchType)
+            ->where('device', $normalizedDevice)
+            ->where('country_code', $normalizedCountry)
             ->where('query_hash', $queryHash)
             ->max('data_date');
 
@@ -387,6 +367,8 @@ class KeywordMonitorQueryService
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
             ->where('search_type', $searchType)
+            ->where('device', $normalizedDevice)
+            ->where('country_code', $normalizedCountry)
             ->max('data_date') ?? $latestDateForQuery;
 
         [$activeStart, $activeEnd, $prevStart, $prevEnd] = $this->resolvePeriods(
@@ -399,18 +381,21 @@ class KeywordMonitorQueryService
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
             ->where('search_type', $searchType)
+            ->where('device', $normalizedDevice)
+            ->where('country_code', $normalizedCountry)
             ->where('query_hash', $queryHash)
             ->whereDate('data_date', '>=', $activeStart)
             ->whereDate('data_date', '<=', $activeEnd)
             ->orderBy('data_date')
             ->get();
 
-        // If selected window has no rows for this keyword, fall back to latest available rows for this keyword.
         if ($dailyRows->isEmpty()) {
             $dailyRows = KeywordDailyMetric::query()
                 ->where('connection_id', $connection->id)
                 ->where('property_hash', $propertyHash)
                 ->where('search_type', $searchType)
+                ->where('device', $normalizedDevice)
+                ->where('country_code', $normalizedCountry)
                 ->where('query_hash', $queryHash)
                 ->orderBy('data_date')
                 ->limit(30)
@@ -434,6 +419,8 @@ class KeywordMonitorQueryService
             ->where('connection_id', $connection->id)
             ->where('property_hash', $propertyHash)
             ->where('search_type', $searchType)
+            ->where('device', $normalizedDevice)
+            ->where('country_code', $normalizedCountry)
             ->whereDate('data_date', '>=', $prevStart)
             ->whereDate('data_date', '<=', $prevEnd)
             ->exists();
@@ -443,6 +430,8 @@ class KeywordMonitorQueryService
                 ->where('connection_id', $connection->id)
                 ->where('property_hash', $propertyHash)
                 ->where('search_type', $searchType)
+                ->where('device', $normalizedDevice)
+                ->where('country_code', $normalizedCountry)
                 ->where('query_hash', $queryHash)
                 ->whereDate('data_date', '>=', $prevStart)
                 ->whereDate('data_date', '<=', $prevEnd)
@@ -450,14 +439,23 @@ class KeywordMonitorQueryService
             : collect();
 
         $prevSummary = $prevRows->isNotEmpty() ? $this->aggregateCollection($prevRows) : null;
-        $ranking = KeywordRankingFormatter::formatPosition($summary['avg_position']);
+        $positionMeta = KeywordRankingFormatter::formatPosition($summary['avg_position']);
         $change = KeywordRankingFormatter::comparePosition(
             $summary['avg_position'],
             $prevSummary['avg_position'] ?? null,
             $previousPeriodHasData
         );
 
-        $pagesMap = $this->fetchPagesForQueries($connection->id, $propertyHash, $searchType, [$queryHash], $activeStart, $activeEnd);
+        $pagesMap = $this->fetchPagesForQueries(
+            $connection->id,
+            $propertyHash,
+            $searchType,
+            $normalizedDevice,
+            $normalizedCountry,
+            [$queryHash],
+            $activeStart,
+            $activeEnd
+        );
         $pages = $pagesMap[$queryHash] ?? [];
 
         $trend = [
@@ -470,8 +468,9 @@ class KeywordMonitorQueryService
 
         foreach ($dailyRows as $day) {
             $dateStr = $day->data_date->toDateString();
+            $dayPos = $day->avg_position !== null ? (float) $day->avg_position : null;
             $trend['labels'][] = $dateStr;
-            $trend['positions'][] = $day->avg_position !== null ? round((float) $day->avg_position, 2) : null;
+            $trend['positions'][] = $dayPos !== null ? round($dayPos, 2) : null;
             $trend['clicks'][] = (int) $day->clicks;
             $trend['impressions'][] = (int) $day->impressions;
             $trend['rows'][] = [
@@ -479,26 +478,25 @@ class KeywordMonitorQueryService
                 'clicks' => (int) $day->clicks,
                 'impressions' => (int) $day->impressions,
                 'ctr' => (float) $day->ctr,
-                'avg_position' => $day->avg_position !== null ? (float) $day->avg_position : null,
-                'ranking' => KeywordRankingFormatter::formatPosition($day->avg_position !== null ? (float) $day->avg_position : null),
+                'avg_position' => $dayPos,
+                'position_meta' => KeywordRankingFormatter::formatPosition($dayPos),
             ];
         }
-
-        $serp = $this->serpResolver->resolveSingle($queryHash, $device);
 
         return [
             'query' => $queryText,
             'query_hash' => $queryHash,
             'property_url' => $propertyUrl,
-            'device' => $device->value,
-            'device_label' => $device->label(),
-            'serp' => $serp,
-            'serp_managed_keyword_id' => $serp['managed_keyword_id'],
+            'device' => $normalizedDevice,
+            'device_label' => self::deviceLabel($normalizedDevice),
+            'country_code' => $normalizedCountry,
+            'country_label' => self::countryLabel($normalizedCountry),
             'clicks' => $summary['clicks'],
             'impressions' => $summary['impressions'],
             'ctr' => $summary['ctr'],
             'avg_position' => $summary['avg_position'],
-            'ranking' => $ranking,
+            'position_meta' => $positionMeta,
+            'ranking' => $positionMeta,
             'change' => $change,
             'last_data_date' => $dailyRows->last()->data_date->toDateString(),
             'active_start_date' => $activeStart,
@@ -508,6 +506,20 @@ class KeywordMonitorQueryService
             'pages' => $pages,
             'trend' => $trend,
         ];
+    }
+
+    public static function deviceLabel(string $device): string
+    {
+        return match ($device) {
+            'desktop' => 'Desktop',
+            'mobile' => 'Mobile',
+            default => 'Semua Perangkat',
+        };
+    }
+
+    public static function countryLabel(string $countryCode): string
+    {
+        return strtoupper($countryCode) === 'ID' ? 'Indonesia (ID)' : 'Semua Negara';
     }
 
     /**
@@ -523,7 +535,7 @@ class KeywordMonitorQueryService
 
         $start = $startDate !== null && $startDate !== ''
             ? CarbonImmutable::parse($startDate)
-            : $end->subDays(6); // Default 7-day window compared against previous 7-day window
+            : $end->subDays(6);
 
         if ($start->gt($end)) {
             [$start, $end] = [$end, $start];
@@ -558,6 +570,8 @@ class KeywordMonitorQueryService
         int $connectionId,
         string $propertyHash,
         string $searchType,
+        string $device,
+        string $countryCode,
         string $startDate,
         string $endDate,
     ): Collection {
@@ -565,6 +579,8 @@ class KeywordMonitorQueryService
             ->where('connection_id', $connectionId)
             ->where('property_hash', $propertyHash)
             ->where('search_type', $searchType)
+            ->where('device', $device)
+            ->where('country_code', $countryCode)
             ->whereDate('data_date', '>=', $startDate)
             ->whereDate('data_date', '<=', $endDate)
             ->get(['query', 'query_hash', 'data_date', 'clicks', 'impressions', 'avg_position']);
@@ -630,7 +646,8 @@ class KeywordMonitorQueryService
     }
 
     /**
-     * Batch-load and aggregate all page URLs per query hash without N+1 queries.
+     * Batch-load and aggregate all page URLs per query hash without N+1 queries,
+     * strictly within the same device and country.
      *
      * @param  list<string>  $queryHashes
      * @return array<string, list<array<string, mixed>>>
@@ -639,6 +656,8 @@ class KeywordMonitorQueryService
         int $connectionId,
         string $propertyHash,
         string $searchType,
+        string $device,
+        string $countryCode,
         array $queryHashes,
         string $startDate,
         string $endDate,
@@ -652,6 +671,8 @@ class KeywordMonitorQueryService
             ->where('connection_id', $connectionId)
             ->where('property_hash', $propertyHash)
             ->where('search_type', $searchType)
+            ->where('device', $device)
+            ->where('country_code', $countryCode)
             ->whereIn('query_hash', $queryHashes)
             ->whereDate('data_date', '>=', $startDate)
             ->whereDate('data_date', '<=', $endDate)
@@ -716,16 +737,18 @@ class KeywordMonitorQueryService
                 }
 
                 $ctr = $p['impressions'] > 0 ? $p['clicks'] / $p['impressions'] : 0.0;
+                $positionMeta = KeywordRankingFormatter::formatPosition($avgPos);
 
                 $list[] = [
                     'page_url' => $p['page_url'],
+                    'page_url_hash' => $p['page_url_hash'],
                     'article_id' => $p['article_id'],
                     'page_title' => $p['page_title'],
                     'clicks' => $p['clicks'],
                     'impressions' => $p['impressions'],
                     'ctr' => $ctr,
                     'avg_position' => $avgPos,
-                    'ranking' => KeywordRankingFormatter::formatPosition($avgPos),
+                    'position_meta' => $positionMeta,
                     'last_data_date' => $p['last_data_date'],
                 ];
             }
