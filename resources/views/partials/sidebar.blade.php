@@ -45,8 +45,13 @@
 
 <aside id="nbSidebar" class="nb-sidebar" aria-label="Navigasi utama">
     <div class="nb-sidebar-header">
-        <a href="{{ route('dashboard') }}" class="nb-sidebar-brand flex-grow-1" title="{{ config('app.name', 'SEO TRACKER') }}">
-            <span class="nb-brand-mark" aria-hidden="true">ST</span>
+        <a
+            href="{{ route('dashboard') }}"
+            class="nb-sidebar-brand flex-grow-1"
+            title="{{ config('app.name', 'SEO TRACKER') }}"
+            aria-label="{{ config('app.name', 'SEO TRACKER') }} — Dashboard"
+        >
+            <x-nb.brand-logo size="md" />
             <span class="nb-sidebar-text min-w-0">
                 <span class="d-block nb-brand-title text-truncate">{{ config('app.name', 'SEO TRACKER') }}</span>
                 <span class="d-block nb-brand-subtitle text-truncate">SEO Audit &amp; Search Console</span>

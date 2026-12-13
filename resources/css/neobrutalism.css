@@ -143,16 +143,33 @@ body {
 .nb-brand-mark {
     width: 40px;
     height: 40px;
+    padding: 3px;
     border: var(--nb-border-width) solid var(--nb-border);
     border-radius: var(--nb-radius-sm);
-    background-color: var(--nb-accent-primary);
+    background-color: var(--nb-surface);
     box-shadow: var(--nb-shadow-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-weight: 800;
-    font-size: 1rem;
+    overflow: hidden;
     flex-shrink: 0;
+}
+
+.nb-brand-mark-sm {
+    width: 36px;
+    height: 36px;
+}
+
+.nb-brand-mark-lg {
+    width: 44px;
+    height: 44px;
+}
+
+.nb-brand-logo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
 }
 
 .nb-brand-title {
@@ -674,6 +691,17 @@ body {
 .nb-auth-card {
     width: 100%;
     max-width: 460px;
+}
+
+@media (max-width: 575.98px) {
+    .nb-auth-wrapper {
+        padding: 1rem;
+    }
+
+    .nb-auth-card .nb-brand-mark-lg {
+        width: 38px;
+        height: 38px;
+    }
 }
 
 /* Dropdown menu override */
@@ -1214,6 +1242,16 @@ body.nb-body-lock {
         bottom: 0;
         transform: translateX(-105%);
         transition: transform 0.2s ease;
+    }
+
+    .nb-sidebar-brand {
+        padding: 0.8rem 0.9rem;
+        gap: 0.65rem;
+    }
+
+    .nb-sidebar .nb-brand-mark {
+        width: 36px;
+        height: 36px;
     }
 
     .nb-sidebar.is-open {

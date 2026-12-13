@@ -189,6 +189,26 @@ class UiShellTest extends TestCase
         $mgmtResponse->assertDontSee('Settings');
     }
 
+    public function test_sidebar_and_login_display_official_brand_logo_instead_of_st_placeholder(): void
+    {
+        $this->assertFileExists(public_path('images/branding/logo-mark.jpg'));
+
+        $loginResponse = $this->get(route('login'));
+        $loginResponse->assertOk();
+        $loginResponse->assertSee('images/branding/logo-mark.jpg');
+        $loginResponse->assertSee('alt="Logo SEO TRACKER"', false);
+        $loginResponse->assertSee('SEO TRACKER');
+        $loginResponse->assertDontSee('>ST<', false);
+
+        $admin = User::factory()->admin()->create();
+        $dashboardResponse = $this->actingAs($admin)->get(route('dashboard'));
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertSee('images/branding/logo-mark.jpg');
+        $dashboardResponse->assertSee('alt="Logo SEO TRACKER"', false);
+        $dashboardResponse->assertSee('SEO TRACKER');
+        $dashboardResponse->assertDontSee('>ST<', false);
+    }
+
     public function test_not_found_page_renders_neobrutalism_error_template(): void
     {
         $response = $this->get('/halaman-yang-tidak-ada-404');
