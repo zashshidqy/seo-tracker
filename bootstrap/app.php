@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AddSecurityHeaders;
+use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Foundation\Application;
@@ -14,12 +15,24 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $trustedProxies = env('TRUSTED_PROXIES');
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            $proxies = trim($trustedProxies) === '*'
+                ? '*'
+                : array_values(array_filter(array_map('trim', explode(',', $trustedProxies))));
+
+            if ($proxies !== []) {
+                $middleware->trustProxies(at: $proxies);
+            }
+        }
+
         $middleware->web(append: [
             AddSecurityHeaders::class,
         ]);
 
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
+            'feature' => EnsureFeatureEnabled::class,
             'role' => EnsureUserHasRole::class,
         ]);
 

@@ -30,6 +30,11 @@ class ArticlePerformanceTest extends TestCase
     {
         parent::setUp();
 
+        config([
+            'seo.features.keyword_monitor' => true,
+            'seo.features.article_performance' => true,
+        ]);
+
         $this->admin = User::factory()->create([
             'role' => UserRole::Admin,
             'is_active' => true,

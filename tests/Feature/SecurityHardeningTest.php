@@ -29,10 +29,16 @@ class SecurityHardeningTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $authResponse->headers->get('Cache-Control'));
         $authResponse->assertSee('id="main-content" class="nb-content" tabindex="-1"', false);
 
-        // HTTPS request emits HSTS header
+        // HTTPS request emits HSTS header by default
         $httpsResponse = $this->actingAs($admin)->get('https://127.0.0.1/dashboard');
         $httpsResponse->assertOk();
         $httpsResponse->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+
+        // HSTS can be safely disabled during initial SSL verification
+        config(['seo.security.hsts_enabled' => false]);
+        $noHstsResponse = $this->actingAs($admin)->get('https://127.0.0.1/dashboard');
+        $noHstsResponse->assertOk();
+        $noHstsResponse->assertHeaderMissing('Strict-Transport-Security');
     }
 
     public function test_blade_escapes_xss_payloads_in_article_titles(): void

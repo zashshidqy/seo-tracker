@@ -41,4 +41,18 @@ return [
         'rest_app_password' => env('WP_REST_APP_PASSWORD', ''),
         'yoast_focus_field' => env('WP_YOAST_FOCUS_FIELD', 'yoast_focuskw'),
     ],
+
+    // Non-destructive module feature flags (internship report core scope defaults to false for post-MVP extensions).
+    'features' => [
+        'keyword_monitor' => (bool) env('SEO_FEATURE_KEYWORD_MONITOR', false),
+        'article_performance' => (bool) env('SEO_FEATURE_ARTICLE_PERFORMANCE', false),
+        'ai_assistant' => (bool) env('SEO_FEATURE_AI_ASSISTANT', false),
+    ],
+
+    // Production transport security controls (keep HSTS disabled during initial SSL verification).
+    'security' => [
+        'hsts_enabled' => (bool) env('SECURITY_HSTS_ENABLED', true),
+        'hsts_max_age' => (int) env('SECURITY_HSTS_MAX_AGE', 31_536_000),
+        'hsts_include_subdomains' => (bool) env('SECURITY_HSTS_INCLUDE_SUBDOMAINS', true),
+    ],
 ];

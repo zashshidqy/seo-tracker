@@ -189,6 +189,26 @@ class UiShellTest extends TestCase
         $mgmtResponse->assertDontSee('Settings');
     }
 
+    public function test_sidebar_and_login_display_official_brand_logo_instead_of_st_placeholder(): void
+    {
+        $this->assertFileExists(public_path('images/branding/logo-mark.jpg'));
+
+        $loginResponse = $this->get(route('login'));
+        $loginResponse->assertOk();
+        $loginResponse->assertSee('images/branding/logo-mark.jpg');
+        $loginResponse->assertSee('alt="Logo SEO TRACKER"', false);
+        $loginResponse->assertSee('SEO TRACKER');
+        $loginResponse->assertDontSee('>ST<', false);
+
+        $admin = User::factory()->admin()->create();
+        $dashboardResponse = $this->actingAs($admin)->get(route('dashboard'));
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertSee('images/branding/logo-mark.jpg');
+        $dashboardResponse->assertSee('alt="Logo SEO TRACKER"', false);
+        $dashboardResponse->assertSee('SEO TRACKER');
+        $dashboardResponse->assertDontSee('>ST<', false);
+    }
+
     public function test_not_found_page_renders_neobrutalism_error_template(): void
     {
         $response = $this->get('/halaman-yang-tidak-ada-404');
@@ -215,19 +235,14 @@ class UiShellTest extends TestCase
             route('audits.compare') => 'Audit History',
             route('seo-issues.index') => 'SEO Issues',
             route('seo-issues.show', $issue) => 'SEO Issues',
-            route('ai.assistant.index') => 'AI SEO Assistant',
-            route('ai.usage.index') => 'AI Usage &amp; Credits',
             route('performance.index') => 'GSC Performance',
             route('google.sync-runs.index') => 'GSC Performance',
-            route('keywords.index') => 'Keyword Monitor',
-            route('article-performance.index') => 'Article Performance',
             route('reports.index') => 'Reports',
             route('google.connection.show') => 'Google Connection',
             route('settings.edit') => 'Settings',
             route('users.index') => 'User Management',
             route('users.create') => 'User Management',
             route('operations.index') => 'Operations',
-            route('ai.usage.admin') => 'AI Admin &amp; Quotas',
             route('profile.show') => 'Profil Saya',
         ];
 
@@ -250,11 +265,16 @@ class UiShellTest extends TestCase
             );
 
             $this->assertSame(
-                2,
+                0,
                 substr_count($html, 'nb-sidebar-badge'),
-                "Expected GSC badges ONLY on Keyword Monitor and Article Performance in sidebar on {$url}."
+                "Expected no extra sidebar badges in core internship scope on {$url}."
             );
             $this->assertStringNotContainsString('SERP Ranking', $html);
+            $this->assertStringNotContainsString('Keyword Monitor', $html);
+            $this->assertStringNotContainsString('Article Performance', $html);
+            $this->assertStringNotContainsString('AI SEO Assistant', $html);
+            $this->assertStringNotContainsString('AI Usage &amp; Credits', $html);
+            $this->assertStringNotContainsString('AI Admin &amp; Quotas', $html);
 
             $this->assertMatchesRegularExpression(
                 '/class="nb-nav-link is-active"[\s\S]*?<span class="nb-sidebar-text">'.preg_quote($expectedLabel, '/').'<\/span>/m',

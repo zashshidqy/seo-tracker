@@ -7,9 +7,9 @@
         <div class="nb-card">
             <div class="nb-card-header nb-card-header-accent">
                 <div class="d-flex align-items-center gap-3">
-                    <span class="nb-brand-mark bg-white" aria-hidden="true">ST</span>
-                    <div>
-                        <h1 class="nb-card-title fs-5">{{ config('app.name', 'SEO TRACKER') }}</h1>
+                    <x-nb.brand-logo size="lg" />
+                    <div class="min-w-0">
+                        <h1 class="nb-card-title fs-5 mb-0">{{ config('app.name', 'SEO TRACKER') }}</h1>
                         <div class="small fw-semibold">Google Search Performance &amp; Article SEO Audit</div>
                     </div>
                 </div>

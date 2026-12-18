@@ -1,6 +1,9 @@
 @php
     $currentUser = auth()->user();
     $isAdmin = $currentUser?->isAdmin() ?? false;
+    $featureKeywordMonitor = (bool) config('seo.features.keyword_monitor', false);
+    $featureArticlePerformance = (bool) config('seo.features.article_performance', false);
+    $featureAiAssistant = (bool) config('seo.features.ai_assistant', false);
 
     $navActive = [
         'dashboard' => request()->routeIs('dashboard'),
@@ -42,8 +45,13 @@
 
 <aside id="nbSidebar" class="nb-sidebar" aria-label="Navigasi utama">
     <div class="nb-sidebar-header">
-        <a href="{{ route('dashboard') }}" class="nb-sidebar-brand flex-grow-1" title="{{ config('app.name', 'SEO TRACKER') }}">
-            <span class="nb-brand-mark" aria-hidden="true">ST</span>
+        <a
+            href="{{ route('dashboard') }}"
+            class="nb-sidebar-brand flex-grow-1"
+            title="{{ config('app.name', 'SEO TRACKER') }}"
+            aria-label="{{ config('app.name', 'SEO TRACKER') }} — Dashboard"
+        >
+            <x-nb.brand-logo size="md" />
             <span class="nb-sidebar-text min-w-0">
                 <span class="d-block nb-brand-title text-truncate">{{ config('app.name', 'SEO TRACKER') }}</span>
                 <span class="d-block nb-brand-subtitle text-truncate">SEO Audit &amp; Search Console</span>
@@ -143,32 +151,34 @@
                         </span>
                     </a>
                 </li>
-                <li>
-                    <a
-                        href="{{ route('ai.assistant.index') }}"
-                        class="nb-nav-link {{ $navActive['ai_assistant'] ? 'is-active' : '' }}"
-                        title="AI SEO Assistant"
-                        @if($navActive['ai_assistant']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-stars" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">AI SEO Assistant</span>
-                        </span>
-                    </a>
-                </li>
-                <li>
-                    <a
-                        href="{{ route('ai.usage.index') }}"
-                        class="nb-nav-link {{ $navActive['ai_usage'] ? 'is-active' : '' }}"
-                        title="AI Usage & Credits"
-                        @if($navActive['ai_usage']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">AI Usage &amp; Credits</span>
-                        </span>
-                    </a>
-                </li>
+                @if($featureAiAssistant)
+                    <li>
+                        <a
+                            href="{{ route('ai.assistant.index') }}"
+                            class="nb-nav-link {{ $navActive['ai_assistant'] ? 'is-active' : '' }}"
+                            title="AI SEO Assistant"
+                            @if($navActive['ai_assistant']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-stars" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">AI SEO Assistant</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ route('ai.usage.index') }}"
+                            class="nb-nav-link {{ $navActive['ai_usage'] ? 'is-active' : '' }}"
+                            title="AI Usage & Credits"
+                            @if($navActive['ai_usage']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">AI Usage &amp; Credits</span>
+                            </span>
+                        </a>
+                    </li>
+                @endif
             </ul>
         </nav>
 
@@ -189,34 +199,38 @@
                         </span>
                     </a>
                 </li>
-                <li>
-                    <a
-                        href="{{ route('keywords.index') }}"
-                        class="nb-nav-link {{ $navActive['keyword_monitor'] ? 'is-active' : '' }}"
-                        title="Keyword Monitor (GSC)"
-                        @if($navActive['keyword_monitor']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-binoculars-fill" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">Keyword Monitor</span>
-                        </span>
-                        <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
-                    </a>
-                </li>
-                <li>
-                    <a
-                        href="{{ route('article-performance.index') }}"
-                        class="nb-nav-link {{ $navActive['article_performance'] ? 'is-active' : '' }}"
-                        title="Article Performance (GSC)"
-                        @if($navActive['article_performance']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">Article Performance</span>
-                        </span>
-                        <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
-                    </a>
-                </li>
+                @if($featureKeywordMonitor)
+                    <li>
+                        <a
+                            href="{{ route('keywords.index') }}"
+                            class="nb-nav-link {{ $navActive['keyword_monitor'] ? 'is-active' : '' }}"
+                            title="Keyword Monitor (GSC)"
+                            @if($navActive['keyword_monitor']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-binoculars-fill" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Keyword Monitor</span>
+                            </span>
+                            <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
+                        </a>
+                    </li>
+                @endif
+                @if($featureArticlePerformance)
+                    <li>
+                        <a
+                            href="{{ route('article-performance.index') }}"
+                            class="nb-nav-link {{ $navActive['article_performance'] ? 'is-active' : '' }}"
+                            title="Article Performance (GSC)"
+                            @if($navActive['article_performance']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Article Performance</span>
+                            </span>
+                            <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
+                        </a>
+                    </li>
+                @endif
             </ul>
         </nav>
 
@@ -297,19 +311,21 @@
                             </span>
                         </a>
                     </li>
-                    <li>
-                        <a
-                            href="{{ route('ai.usage.admin') }}"
-                            class="nb-nav-link {{ $navActive['ai_admin'] ? 'is-active' : '' }}"
-                            title="AI Admin & Quotas"
-                            @if($navActive['ai_admin']) aria-current="page" @endif
-                        >
-                            <span class="nb-nav-link-left">
-                                <i class="bi bi-cpu-fill" aria-hidden="true"></i>
-                                <span class="nb-sidebar-text">AI Admin &amp; Quotas</span>
-                            </span>
-                        </a>
-                    </li>
+                    @if($featureAiAssistant)
+                        <li>
+                            <a
+                                href="{{ route('ai.usage.admin') }}"
+                                class="nb-nav-link {{ $navActive['ai_admin'] ? 'is-active' : '' }}"
+                                title="AI Admin & Quotas"
+                                @if($navActive['ai_admin']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-cpu-fill" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">AI Admin &amp; Quotas</span>
+                                </span>
+                            </a>
+                        </li>
+                    @endif
                 @endif
                 <li>
                     <a

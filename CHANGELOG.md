@@ -9,6 +9,13 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- **Internship Report Core Scope (`refactor/internship-report-scope`):**
+  - Menambahkan mekanisme feature flag non-destruktif di `config/seo.php` (`SEO_FEATURE_KEYWORD_MONITOR`, `SEO_FEATURE_ARTICLE_PERFORMANCE`, `SEO_FEATURE_AI_ASSISTANT` — seluruhnya default `false`) beserta middleware `EnsureFeatureEnabled` (`feature` alias di `bootstrap/app.php`).
+  - Menonaktifkan sementara akses rute, navigasi sidebar (desktop & mobile), quick actions Dashboard, tautan detail artikel/audit, referensi UI GSC Performance, dan jadwal mingguan `app:dispatch-keyword-monitor-sync` untuk **Keyword Monitor**, **Article Performance**, serta **AI SEO Assistant / AI Usage / AI Admin** tanpa menghapus source code, migration, atau data database.
+  - Mempertahankan penuh seluruh modul inti PRD v1.0 (Dashboard, Article Management + WordPress/Yoast Focus Keyphrase, SEO Checker, Audit History, SEO Issues, GSC Performance, Reports, Google Connection, Settings, User Management, Operations, dan Profil Saya).
+  - Menambahkan regression test `InternshipReportScopeTest` dan memperbarui `UiShellTest`; seluruh **151 tests (1,720 assertions)** lulus.
+
 ### Added
 - **Feature Module — AI SEO Assistant & AI Credits Dashboard (`feat/ai-seo-assistant`):**
   - Konfigurasi `config/ai.php` & placeholder `.env.example` (`GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_FEATURE_ENABLED=false`, `AI_DATA_SHARING_APPROVED=false`, `AI_MAX_REQUESTS_PER_USER_PER_DAY=5`, `AI_MAX_INPUT_CHARS=8000`, `AI_MAX_OUTPUT_TOKENS=800`, `AI_TIMEOUT_SECONDS=30`).

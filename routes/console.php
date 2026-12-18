@@ -14,8 +14,10 @@ Schedule::command('app:dispatch-gsc-sync')
     ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
 
-// Weekly Keyword Monitor (Beta) GSC sync — every Monday at 03:00 in app timezone (free GSC API only; never SERP scraping).
-Schedule::command('app:dispatch-keyword-monitor-sync')
-    ->weeklyOn(1, '03:00')
-    ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
-    ->withoutOverlapping();
+// Weekly Keyword Monitor (Beta) GSC sync — active only when the feature flag is enabled.
+if ((bool) config('seo.features.keyword_monitor', false)) {
+    Schedule::command('app:dispatch-keyword-monitor-sync')
+        ->weeklyOn(1, '03:00')
+        ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
+        ->withoutOverlapping();
+}

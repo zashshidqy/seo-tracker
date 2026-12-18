@@ -42,9 +42,11 @@
                 <x-nb.button :href="route('articles.show', $audit->article)" icon="bi-file-earmark-text">
                     Detail Artikel
                 </x-nb.button>
-                <x-nb.button :href="route('ai.assistant.index', ['article_id' => $audit->article->id])" variant="support" icon="bi-stars">
-                    AI SEO Assistant
-                </x-nb.button>
+                @if (config('seo.features.ai_assistant'))
+                    <x-nb.button :href="route('ai.assistant.index', ['article_id' => $audit->article->id])" variant="support" icon="bi-stars">
+                        AI SEO Assistant
+                    </x-nb.button>
+                @endif
                 @can('audit', $audit->article)
                     <form method="POST" action="{{ route('articles.audits.store', $audit->article) }}">
                         @csrf

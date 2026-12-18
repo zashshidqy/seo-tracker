@@ -53,11 +53,28 @@ class DeploymentReadinessCheckCommand extends Command
         $debugStatus = ($isProd && $debugOn) ? 'FAIL' : ($debugOn ? 'WARN' : 'PASS');
         $addCheck('APP_ENV / APP_DEBUG', $debugStatus, sprintf('env=%s, debug=%s', app()->environment(), $debugOn ? 'true' : 'false'));
 
-        // 3. Session Cookie Hardening
+        // 3. APP_URL HTTPS & Session Cookie Hardening
+        $appUrl = (string) config('app.url', '');
+        $urlIsHttps = str_starts_with($appUrl, 'https://');
+        $urlStatus = ($isProd && ! $urlIsHttps) ? 'FAIL' : ($urlIsHttps ? 'PASS' : 'WARN');
+        $addCheck('APP_URL Scheme', $urlStatus, $appUrl !== '' ? $appUrl : 'Missing APP_URL');
+
         $httpOnly = (bool) config('session.http_only', true);
         $sameSite = (string) config('session.same_site', '');
-        $sessionOk = $httpOnly && in_array($sameSite, ['lax', 'strict'], true);
-        $addCheck('Session Cookie Flags', $sessionOk ? 'PASS' : 'WARN', "http_only={$httpOnly}, same_site={$sameSite}");
+        $secureCookie = (bool) config('session.secure', false);
+        $sessionOk = $httpOnly && in_array($sameSite, ['lax', 'strict'], true) && (! $isProd || $secureCookie);
+        $addCheck(
+            'Session Cookie Flags',
+            $sessionOk ? 'PASS' : 'WARN',
+            sprintf('http_only=%d, secure=%d, same_site=%s', $httpOnly ? 1 : 0, $secureCookie ? 1 : 0, $sameSite)
+        );
+
+        // 3b. Storage & Built Frontend Assets
+        $storageWritable = is_writable(storage_path()) && is_writable(base_path('bootstrap/cache'));
+        $addCheck('Writable Storage & Cache', $storageWritable ? 'PASS' : 'FAIL', $storageWritable ? 'storage/ & bootstrap/cache writable' : 'Check directory permissions');
+
+        $hasViteManifest = is_file(public_path('build/manifest.json'));
+        $addCheck('Frontend Vite Assets', $hasViteManifest ? 'PASS' : 'WARN', $hasViteManifest ? 'public/build/manifest.json present' : 'Run npm run build');
 
         // 4. Database Connectivity & Core Tables
         try {

@@ -17,6 +17,8 @@ class AuthenticationTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('SEO TRACKER');
+        $response->assertSee('images/branding/logo-mark.jpg');
+        $response->assertDontSee('>ST<', false);
         $response->assertDontSee('/register');
         $this->get('/register')->assertNotFound();
     }
