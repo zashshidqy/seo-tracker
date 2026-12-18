@@ -35,8 +35,13 @@ class AddSecurityHeaders
             $response->headers->set('Content-Security-Policy', $csp);
         }
 
-        if ($request->isSecure()) {
-            $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        if ($request->isSecure() && (bool) config('seo.security.hsts_enabled', true)) {
+            $maxAge = max(0, (int) config('seo.security.hsts_max_age', 31_536_000));
+            $hsts = 'max-age='.$maxAge;
+            if ((bool) config('seo.security.hsts_include_subdomains', true)) {
+                $hsts .= '; includeSubDomains';
+            }
+            $response->headers->set('Strict-Transport-Security', $hsts);
         }
 
         // Prevent shared browser caching of authenticated internal pages.
