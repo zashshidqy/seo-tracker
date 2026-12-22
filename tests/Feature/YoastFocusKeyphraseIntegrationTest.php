@@ -9,6 +9,7 @@ use App\Enums\FocusKeywordSource;
 use App\Enums\UserRole;
 use App\Models\Article;
 use App\Models\User;
+use App\Services\Articles\FocusKeywordSyncService;
 use App\Services\Seo\Crawler\CrawlResult;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Parser\HtmlDocumentParser;
@@ -16,7 +17,9 @@ use App\Services\Seo\Rules\RuleContext;
 use App\Services\Seo\Rules\RuleRegistry;
 use App\Services\Seo\SeoAuditService;
 use App\Services\Sitemap\SitemapImporter;
+use App\Services\WordPress\YoastFocusKeyphraseResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -465,5 +468,193 @@ HTML;
             ->assertOk()
             ->assertSee('keyword artikel lama')
             ->assertSee('Manual');
+    }
+
+    public function test_authenticated_bulk_and_slug_requests_include_edit_context_basic_auth_and_no_cache_header(): void
+    {
+        config()->set('seo.wordpress.rest_username', 'wp-reader');
+        config()->set('seo.wordpress.rest_app_password', 'abcd efgh ijkl mnop');
+
+        Http::fake([
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/kunci-kartu-keamanan/',
+                    'slug' => 'kunci-kartu-keamanan',
+                    'yoast_focuskw' => 'Kunci Kartu',
+                ],
+            ], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+        ]);
+
+        $resolver = app(YoastFocusKeyphraseResolver::class);
+
+        // 1. Bulk endpoint
+        $map = $resolver->fetchFocusKeyphraseMap('https://blog.example.test/kunci-kartu-keamanan/');
+        $resolvedBulk = $resolver->resolveForUrl('https://blog.example.test/kunci-kartu-keamanan/', $map);
+        $this->assertSame(YoastFocusKeyphraseResolver::STATUS_FOUND, $resolvedBulk['status']);
+        $this->assertSame('Kunci Kartu', $resolvedBulk['keyword']);
+
+        // 2. Slug fallback endpoint (empty prefetched map)
+        $resolvedSlug = $resolver->resolveForUrl('https://blog.example.test/kunci-kartu-keamanan/', []);
+        $this->assertSame(YoastFocusKeyphraseResolver::STATUS_FOUND, $resolvedSlug['status']);
+        $this->assertSame('Kunci Kartu', $resolvedSlug['keyword']);
+
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            return str_contains($request->url(), '/wp-json/wp/v2/posts?per_page=100&page=1&context=edit&_fields=')
+                && $request->hasHeader('Authorization')
+                && str_starts_with((string) $request->header('Authorization')[0], 'Basic ')
+                && $request->hasHeader('Cache-Control', 'no-cache');
+        });
+
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            return str_contains($request->url(), '/wp-json/wp/v2/posts?slug=kunci-kartu-keamanan&context=edit&_fields=')
+                && $request->hasHeader('Authorization')
+                && str_starts_with((string) $request->header('Authorization')[0], 'Basic ')
+                && $request->hasHeader('Cache-Control', 'no-cache');
+        });
+    }
+
+    public function test_unauthenticated_and_partial_credential_requests_omit_edit_context_auth_and_no_cache_header(): void
+    {
+        $credentialCases = [
+            ['', ''],
+            ['wp-reader-only', ''],
+            ['', 'app-pass-only'],
+        ];
+
+        foreach ($credentialCases as [$username, $appPassword]) {
+            config()->set('seo.wordpress.rest_username', $username);
+            config()->set('seo.wordpress.rest_app_password', $appPassword);
+
+            Http::fake([
+                'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
+                    [
+                        'link' => 'https://blog.example.test/publik-tanpa-auth/',
+                        'slug' => 'publik-tanpa-auth',
+                        'yoast_focuskw' => null,
+                    ],
+                ], 200),
+                'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+            ]);
+
+            $resolver = app(YoastFocusKeyphraseResolver::class);
+            $map = $resolver->fetchFocusKeyphraseMap('https://blog.example.test/publik-tanpa-auth/');
+            $bulkResult = $resolver->resolveForUrl('https://blog.example.test/publik-tanpa-auth/', $map);
+            $slugResult = $resolver->resolveForUrl('https://blog.example.test/publik-tanpa-auth/', []);
+
+            $this->assertSame(YoastFocusKeyphraseResolver::STATUS_UNAVAILABLE, $bulkResult['status']);
+            $this->assertNull($bulkResult['keyword']);
+            $this->assertSame(YoastFocusKeyphraseResolver::STATUS_UNAVAILABLE, $slugResult['status']);
+            $this->assertNull($slugResult['keyword']);
+
+            Http::assertSent(function (HttpClientRequest $request): bool {
+                return str_contains($request->url(), '/wp-json/wp/v2/posts?')
+                    && ! str_contains($request->url(), 'context=edit')
+                    && ! $request->hasHeader('Authorization')
+                    && ! $request->hasHeader('Cache-Control');
+            });
+        }
+    }
+
+    public function test_resolver_distinguishes_available_empty_and_null_yoast_metadata_states(): void
+    {
+        config()->set('seo.wordpress.rest_username', 'wp-reader');
+        config()->set('seo.wordpress.rest_app_password', 'abcd efgh ijkl mnop');
+
+        Http::fake([
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/artikel-tersedia/',
+                    'slug' => 'artikel-tersedia',
+                    'yoast_focuskw' => 'Digital Lock',
+                ],
+                [
+                    'link' => 'https://blog.example.test/artikel-kosong/',
+                    'slug' => 'artikel-kosong',
+                    'yoast_focuskw' => '   ',
+                ],
+                [
+                    'link' => 'https://blog.example.test/artikel-null/',
+                    'slug' => 'artikel-null',
+                    'yoast_focuskw' => null,
+                ],
+            ], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+        ]);
+
+        $resolver = app(YoastFocusKeyphraseResolver::class);
+        $map = $resolver->fetchFocusKeyphraseMap('https://blog.example.test/artikel-tersedia/');
+
+        $found = $resolver->resolveForUrl('https://blog.example.test/artikel-tersedia/', $map);
+        $this->assertSame(YoastFocusKeyphraseResolver::STATUS_FOUND, $found['status']);
+        $this->assertSame('Digital Lock', $found['keyword']);
+
+        $empty = $resolver->resolveForUrl('https://blog.example.test/artikel-kosong/', $map);
+        $this->assertSame(YoastFocusKeyphraseResolver::STATUS_EMPTY, $empty['status']);
+        $this->assertNull($empty['keyword']);
+
+        $unavailable = $resolver->resolveForUrl('https://blog.example.test/artikel-null/', $map);
+        $this->assertSame(YoastFocusKeyphraseResolver::STATUS_UNAVAILABLE, $unavailable['status']);
+        $this->assertNull($unavailable['keyword']);
+    }
+
+    public function test_authenticated_sync_bypasses_stale_cached_public_null_response_with_edit_context(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $article = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Digital Lock untuk Kontrol Akses Pintu Modern',
+            'url' => 'https://blog.example.test/digital-lock-modern/',
+            'normalized_url' => 'https://blog.example.test/digital-lock-modern',
+            'focus_keyword' => null,
+            'focus_keyword_source' => FocusKeywordSource::None,
+        ]);
+
+        config()->set('seo.wordpress.rest_username', 'wp-reader');
+        config()->set('seo.wordpress.rest_app_password', 'abcd efgh ijkl mnop');
+
+        // Simulate WordPress origin cache returning stale cached public null on non-context=edit URLs
+        // while returning live Yoast focus keyphrase only when context=edit + Basic Auth + Cache-Control: no-cache are sent.
+        Http::fake(function (HttpClientRequest $request) {
+            $url = $request->url();
+
+            if (str_contains($url, '/wp-json/wp/v2/pages')) {
+                return Http::response([], 200);
+            }
+
+            if (
+                str_contains($url, 'context=edit')
+                && $request->hasHeader('Authorization')
+                && $request->hasHeader('Cache-Control', 'no-cache')
+            ) {
+                return Http::response([
+                    [
+                        'link' => 'https://blog.example.test/digital-lock-modern/',
+                        'slug' => 'digital-lock-modern',
+                        'yoast_focuskw' => 'Digital Lock',
+                    ],
+                ], 200, ['Cache-Control' => 'no-cache, must-revalidate, max-age=0, no-store, private']);
+            }
+
+            return Http::response([
+                [
+                    'link' => 'https://blog.example.test/digital-lock-modern/',
+                    'slug' => 'digital-lock-modern',
+                    'yoast_focuskw' => null,
+                ],
+            ], 200, ['Cache-Control' => 'max-age=31536000']);
+        });
+
+        $summary = app(FocusKeywordSyncService::class)->syncBatch($staff, limit: 10);
+
+        $this->assertSame(1, $summary['scanned']);
+        $this->assertSame(1, $summary['synced_yoast']);
+        $this->assertSame(0, $summary['unavailable']);
+
+        $article->refresh();
+        $this->assertSame('Digital Lock', $article->focus_keyword);
+        $this->assertSame('Digital Lock', $article->yoast_focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $article->focus_keyword_source);
     }
 }

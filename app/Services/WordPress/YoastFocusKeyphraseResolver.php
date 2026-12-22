@@ -72,10 +72,11 @@ class YoastFocusKeyphraseResolver
 
         $map = [];
         $fields = $this->restFieldsQueryParam();
+        $contextQuery = $this->contextQuerySegment();
 
         foreach (['posts', 'pages'] as $postType) {
             for ($page = 1; $page <= $maxPagesPerType; $page++) {
-                $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?per_page=100&page={$page}&_fields={$fields}";
+                $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?per_page=100&page={$page}{$contextQuery}&_fields={$fields}";
 
                 try {
                     $destination = $this->destinationValidator->validate($endpoint);
@@ -270,10 +271,11 @@ class YoastFocusKeyphraseResolver
         }
 
         $fields = $this->restFieldsQueryParam();
+        $contextQuery = $this->contextQuerySegment();
         $lastReason = 'Artikel tidak ditemukan pada WordPress REST API (posts/pages).';
 
         foreach (['posts', 'pages'] as $postType) {
-            $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?slug=".rawurlencode($slug)."&_fields={$fields}";
+            $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?slug=".rawurlencode($slug)."{$contextQuery}&_fields={$fields}";
 
             try {
                 $destination = $this->destinationValidator->validate($endpoint);
@@ -361,23 +363,41 @@ class YoastFocusKeyphraseResolver
 
     private function buildClient(ValidatedDestination $destination): PendingRequest
     {
-        $client = Http::withHeaders([
+        $headers = [
             'User-Agent' => (string) config('seo.crawler.user_agent', 'SEOTrackerBot/1.0'),
             'Accept' => 'application/json',
-        ])
+        ];
+
+        $authenticated = $this->hasRestCredentials();
+        if ($authenticated) {
+            $headers['Cache-Control'] = 'no-cache';
+        }
+
+        $client = Http::withHeaders($headers)
             ->timeout(8)
             ->connectTimeout(5)
             ->withoutRedirecting()
             ->withOptions($this->httpFetcher->buildTransportOptions($destination));
 
-        $username = trim((string) config('seo.wordpress.rest_username', ''));
-        $appPassword = trim((string) config('seo.wordpress.rest_app_password', ''));
-
-        if ($username !== '' && $appPassword !== '') {
-            $client = $client->withBasicAuth($username, $appPassword);
+        if ($authenticated) {
+            $client = $client->withBasicAuth(
+                trim((string) config('seo.wordpress.rest_username', '')),
+                trim((string) config('seo.wordpress.rest_app_password', '')),
+            );
         }
 
         return $client;
+    }
+
+    private function hasRestCredentials(): bool
+    {
+        return trim((string) config('seo.wordpress.rest_username', '')) !== ''
+            && trim((string) config('seo.wordpress.rest_app_password', '')) !== '';
+    }
+
+    private function contextQuerySegment(): string
+    {
+        return $this->hasRestCredentials() ? '&context=edit' : '';
     }
 
     private function restFieldsQueryParam(): string
