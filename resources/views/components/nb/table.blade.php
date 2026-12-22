@@ -9,7 +9,13 @@
         </div>
     @endisset
 
-    <div class="table-responsive">
+    @isset($mobileCards)
+        <div class="d-md-none nb-mobile-cards">
+            {{ $mobileCards }}
+        </div>
+    @endisset
+
+    <div class="table-responsive {{ isset($mobileCards) ? 'd-none d-md-block' : '' }}">
         <table class="table nb-table">
             @if ($caption)
                 <caption class="visually-hidden">{{ $caption }}</caption>

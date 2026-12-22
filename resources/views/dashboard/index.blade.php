@@ -28,16 +28,29 @@
 @endphp
 
 @section('content')
+    @php
+        $isAdmin = $user?->isAdmin() ?? false;
+        $tz = (string) config('app.timezone', 'Asia/Jakarta');
+        $healthOverall = $health['overall'];
+        $healthGoogle = $health['google'];
+        $healthWordPress = $health['wordpress'];
+        $healthQueue = $health['queue'];
+        $healthDb = $health['database'];
+    @endphp
+
     <x-nb.page-header
-        title="Ringkasan Kondisi SEO &amp; Performa Pencarian"
-        description="Pantau performa Google Search Console, skor audit SEO artikel internal, isu prioritas, dan status integrasi dalam satu tampilan terpisah sesuai sumber datanya."
+        title="Ringkasan Kondisi SEO & Performa Pencarian"
+        description="Pantau status aplikasi, koneksi Google Search Console, skor audit SEO artikel internal, dan isu prioritas secara ringkas."
         :accent="true"
     >
         <x-slot:actions>
-            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
+            <x-nb.button :href="route('monitoring.index')" size="sm" icon="bi-heart-pulse-fill">
+                System Health
+            </x-nb.button>
+            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text" class="d-none d-sm-inline-flex">
                 Article Management
             </x-nb.button>
-            <x-nb.button :href="route('audits.index')" size="sm" icon="bi-search">
+            <x-nb.button :href="route('audits.index')" size="sm" icon="bi-search" class="d-none d-sm-inline-flex">
                 SEO Checker
             </x-nb.button>
             <x-nb.button :href="route('performance.index')" size="sm" variant="primary" icon="bi-graph-up-arrow">
@@ -45,6 +58,116 @@
             </x-nb.button>
         </x-slot:actions>
     </x-nb.page-header>
+
+    {{-- Section 0: Monitoring-First System & Integration Overview (Prioritized on Mobile & Desktop) --}}
+    <section aria-labelledby="heading-monitoring-overview" class="mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h2 id="heading-monitoring-overview" class="h5 fw-bold mb-0">Monitoring Kondisi Sistem</h2>
+                <p class="small text-muted mb-0">
+                    Status langsung layanan aplikasi, koneksi Google Search Console, WordPress, dan antrean proses.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <x-nb.badge :variant="$healthOverall['variant']">
+                    {{ $healthOverall['status'] }}
+                </x-nb.badge>
+                <a href="{{ route('monitoring.index') }}" class="small fw-bold text-decoration-underline">
+                    Detail Monitoring
+                </a>
+            </div>
+        </div>
+
+        @if ($healthGoogle['needs_reauth'])
+            <x-nb.alert variant="fail" title="Koneksi Google Perlu Autentikasi Ulang" class="mb-3">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span>{{ $healthGoogle['friendly_error'] }}</span>
+                    @if ($isAdmin)
+                        <x-nb.button :href="route('google.connection.show')" size="sm" variant="primary" icon="bi-google">
+                            Hubungkan Ulang
+                        </x-nb.button>
+                    @endif
+                </div>
+            </x-nb.alert>
+        @endif
+
+        <div class="nb-health-strip">
+            <div class="nb-health-tile">
+                <div class="nb-health-tile-head">
+                    <span class="nb-health-tile-label">
+                        <i class="bi bi-hdd-stack-fill" aria-hidden="true"></i>
+                        Aplikasi &amp; DB
+                    </span>
+                    <x-nb.badge :variant="$healthDb['variant']">
+                        {{ $healthDb['status'] }}
+                    </x-nb.badge>
+                </div>
+                <div class="nb-health-tile-value">{{ $healthDb['summary'] }}</div>
+                <div class="nb-health-tile-meta">
+                    Artikel: <strong class="text-dark">{{ number_format($audit['total_articles']) }}</strong> &middot;
+                    SEO Issues: <strong class="text-dark">{{ number_format($audit['open_issues_total']) }}</strong>
+                </div>
+            </div>
+
+            <div class="nb-health-tile">
+                <div class="nb-health-tile-head">
+                    <span class="nb-health-tile-label">
+                        <i class="bi bi-google" aria-hidden="true"></i>
+                        Google API (GSC)
+                    </span>
+                    <x-nb.badge :variant="$healthGoogle['variant']">
+                        {{ $healthGoogle['status'] }}
+                    </x-nb.badge>
+                </div>
+                <div class="nb-health-tile-value">{{ $healthGoogle['summary'] }}</div>
+                <div class="nb-health-tile-meta">
+                    @if ($healthGoogle['last_sync_at'])
+                        Sync terakhir: <strong class="text-dark">{{ $healthGoogle['last_sync_at']->timezone($tz)->format('d M H:i') }}</strong>
+                    @else
+                        {{ $healthGoogle['token_status'] }}
+                    @endif
+                </div>
+            </div>
+
+            <div class="nb-health-tile">
+                <div class="nb-health-tile-head">
+                    <span class="nb-health-tile-label">
+                        <i class="bi bi-wordpress" aria-hidden="true"></i>
+                        WordPress
+                    </span>
+                    <x-nb.badge :variant="$healthWordPress['variant']">
+                        {{ $healthWordPress['status'] }}
+                    </x-nb.badge>
+                </div>
+                <div class="nb-health-tile-value">{{ $healthWordPress['summary'] }}</div>
+                <div class="nb-health-tile-meta">
+                    @if ($healthWordPress['last_yoast_sync_at'])
+                        Yoast sync: <strong class="text-dark">{{ $healthWordPress['last_yoast_sync_at']->timezone($tz)->format('d M H:i') }}</strong>
+                    @else
+                        Host: <strong class="text-dark">{{ count($healthWordPress['allowed_hosts']) > 0 ? implode(', ', $healthWordPress['allowed_hosts']) : 'Belum diatur' }}</strong>
+                    @endif
+                </div>
+            </div>
+
+            <div class="nb-health-tile">
+                <div class="nb-health-tile-head">
+                    <span class="nb-health-tile-label">
+                        <i class="bi bi-cpu-fill" aria-hidden="true"></i>
+                        Antrean &amp; Audit
+                    </span>
+                    <x-nb.badge :variant="$healthQueue['variant']">
+                        {{ $healthQueue['status'] }}
+                    </x-nb.badge>
+                </div>
+                <div class="nb-health-tile-value">{{ $healthQueue['summary'] }}</div>
+                <div class="nb-health-tile-meta">
+                    Pending: <strong class="text-dark">{{ number_format($healthQueue['pending_jobs']) }}</strong> &middot;
+                    Failed: <strong class="text-dark">{{ number_format($healthQueue['failed_jobs']) }}</strong> &middot;
+                    Audit Aktif: <strong class="text-dark">{{ number_format($healthQueue['running_audits']) }}</strong>
+                </div>
+            </div>
+        </div>
+    </section>
 
     {{-- Section A: Google Search Console Performance (Terpisah tegas dari Internal SEO Audit) --}}
     <section aria-labelledby="heading-gsc" class="mb-4">
@@ -67,7 +190,7 @@
 
         @if ($gscState === 'sync_failed')
             <x-nb.alert variant="fail" title="Sinkronisasi GSC terakhir gagal" class="mb-3">
-                {{ $gsc['last_sync_run']?->error_message ?: 'Periksa koneksi Google OAuth atau izin properti GSC.' }}
+                {{ $healthGoogle['friendly_error'] ?: 'Periksa koneksi Google OAuth atau izin properti GSC.' }}
             </x-nb.alert>
         @elseif ($gscState === 'partial')
             <x-nb.alert variant="warning" title="Data sinkronisasi GSC bersifat parsial" class="mb-3">
@@ -190,7 +313,31 @@
                             description="Tambahkan URL artikel WordPress pada modul Article Management (PHASE 4) lalu jalankan SEO Audit (PHASE 5–6) untuk melihat skor internal dan temuan issue di sini."
                         />
                     @else
-                        <div class="table-responsive">
+                        <div class="d-md-none d-flex flex-column gap-2">
+                            @foreach ($audit['recent_audits'] as $recentAudit)
+                                @php
+                                    $statusVariant = match ($recentAudit->status?->value) {
+                                        'completed' => 'pass',
+                                        'partial' => 'warning',
+                                        'failed', 'blocked' => 'fail',
+                                        default => 'info',
+                                    };
+                                @endphp
+                                <div class="nb-mobile-card-item">
+                                    <div class="d-flex align-items-start justify-content-between gap-2">
+                                        <div class="nb-mobile-card-title">{{ $recentAudit->article?->title ?: 'Tanpa Judul' }}</div>
+                                        <x-nb.badge :variant="$statusVariant">{{ $recentAudit->status?->label() }}</x-nb.badge>
+                                    </div>
+                                    <div class="nb-mobile-card-url">{{ $recentAudit->article?->normalized_url }}</div>
+                                    <div class="nb-mobile-card-meta">
+                                        <span>Score: <strong class="text-dark">{{ $recentAudit->seo_score !== null ? number_format($recentAudit->seo_score, 1) : '—' }}</strong></span>
+                                        <span>Coverage: <strong class="text-dark">{{ number_format((float) $recentAudit->coverage_pct, 0) }}%</strong></span>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+
+                        <div class="table-responsive d-none d-md-block">
                             <table class="table nb-table">
                                 <caption class="visually-hidden">Daftar snapshot audit terbaru</caption>
                                 <thead>
@@ -212,11 +359,11 @@
                                             };
                                         @endphp
                                         <tr>
-                                            <td>
-                                                <div class="fw-bold text-truncate" style="max-width: 260px;">
+                                            <td class="nb-url-cell">
+                                                <div class="fw-bold nb-clamp-2">
                                                     {{ $recentAudit->article?->title ?: 'Tanpa Judul' }}
                                                 </div>
-                                                <div class="small text-muted text-truncate" style="max-width: 260px;">
+                                                <div class="small text-muted text-break">
                                                     {{ $recentAudit->article?->normalized_url }}
                                                 </div>
                                             </td>
@@ -225,7 +372,7 @@
                                                     {{ $recentAudit->status?->label() }}
                                                 </x-nb.badge>
                                             </td>
-                                            <td class="text-end fw-bold">
+                                            <td class="text-end fw-bold tabular-nums">
                                                 @if ($recentAudit->seo_score !== null)
                                                     {{ number_format($recentAudit->seo_score, 1) }}
                                                     @if ($recentAudit->isProvisional())
@@ -235,7 +382,7 @@
                                                     <span class="text-muted">—</span>
                                                 @endif
                                             </td>
-                                            <td class="text-end">
+                                            <td class="text-end tabular-nums">
                                                 {{ number_format((float) $recentAudit->coverage_pct, 0) }}%
                                             </td>
                                         </tr>

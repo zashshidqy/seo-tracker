@@ -69,57 +69,47 @@
     @endif
 
     @can('create', App\Models\Article::class)
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div class="small text-muted">
-                Domain allowlist aktif:
-                @if (count($allowedHosts) > 0)
-                    <span class="fw-bold text-dark">{{ implode(', ', $allowedHosts) }}</span>
-                @else
-                    <span class="fw-semibold">Belum diatur</span>
-                @endif
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                <x-nb.button :href="route('articles.create')" variant="primary" icon="bi-plus-lg">
-                    Tambah Artikel
-                </x-nb.button>
-                <x-nb.button
-                    variant="secondary"
-                    icon="bi-filetype-csv"
-                    data-bs-toggle="modal"
-                    data-bs-target="#importCsvModal"
-                >
-                    Import CSV
-                </x-nb.button>
-                <x-nb.button
-                    variant="support"
-                    icon="bi-diagram-3-fill"
-                    data-bs-toggle="modal"
-                    data-bs-target="#importSitemapModal"
-                >
-                    Import Sitemap
-                </x-nb.button>
-                @if (($untitledCount ?? 0) > 0)
-                    <form method="POST" action="{{ route('articles.backfill-titles') }}" data-submit-lock>
-                        @csrf
-                        <x-nb.button type="submit" icon="bi-card-heading" data-loading-text="Mengambil Judul...">
-                            Ambil Judul Kosong ({{ $untitledCount }})
-                        </x-nb.button>
-                    </form>
-                @endif
-                <form method="POST" action="{{ route('articles.sync-yoast-keywords') }}" data-submit-lock>
+        <div class="d-flex flex-wrap align-items-center justify-content-start justify-content-md-end gap-2 mb-3">
+            <x-nb.button :href="route('articles.create')" variant="primary" icon="bi-plus-lg">
+                Tambah Artikel
+            </x-nb.button>
+            <x-nb.button
+                variant="secondary"
+                icon="bi-filetype-csv"
+                data-bs-toggle="modal"
+                data-bs-target="#importCsvModal"
+            >
+                Import CSV
+            </x-nb.button>
+            <x-nb.button
+                variant="support"
+                icon="bi-diagram-3-fill"
+                data-bs-toggle="modal"
+                data-bs-target="#importSitemapModal"
+            >
+                Import Sitemap
+            </x-nb.button>
+            @if (($untitledCount ?? 0) > 0)
+                <form method="POST" action="{{ route('articles.backfill-titles') }}" data-submit-lock>
                     @csrf
-                    <x-nb.button type="submit" icon="bi-key-fill" loading-text="Sinkronisasi Yoast...">
-                        Sync Yoast Keyword{{ ($missingKeywordCount ?? 0) > 0 ? ' ('.$missingKeywordCount.' kosong)' : '' }}
+                    <x-nb.button type="submit" icon="bi-card-heading" data-loading-text="Mengambil Judul...">
+                        Ambil Judul Kosong ({{ $untitledCount }})
                     </x-nb.button>
                 </form>
-            </div>
+            @endif
+            <form method="POST" action="{{ route('articles.sync-yoast-keywords') }}" data-submit-lock>
+                @csrf
+                <x-nb.button type="submit" icon="bi-key-fill" loading-text="Sinkronisasi Yoast...">
+                    Sync Yoast Keyword{{ ($missingKeywordCount ?? 0) > 0 ? ' ('.$missingKeywordCount.' kosong)' : '' }}
+                </x-nb.button>
+            </form>
         </div>
     @endcan
 
     <x-nb.table caption="Daftar artikel WordPress yang dimonitor">
         <x-slot:toolbar>
             <form method="GET" action="{{ route('articles.index') }}" class="row g-2 align-items-end">
-                <div class="col-12 col-md-5">
+                <div class="col-12 col-lg-4">
                     <label for="q" class="nb-label mb-1">Cari Judul / URL / Keyword</label>
                     <input
                         id="q"
@@ -130,7 +120,7 @@
                         placeholder="Cari artikel..."
                     >
                 </div>
-                <div class="col-6 col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label for="source" class="nb-label mb-1">Sumber</label>
                     <select id="source" name="source" class="form-select nb-input">
                         <option value="">Semua Sumber</option>
@@ -141,15 +131,15 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-6 col-md-2">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label for="status" class="nb-label mb-1">Status</label>
                     <select id="status" name="status" class="form-select nb-input">
-                        <option value="">Semua</option>
+                        <option value="">Semua Status</option>
                         <option value="active" @selected($filters['status'] === 'active')>Aktif</option>
                         <option value="inactive" @selected($filters['status'] === 'inactive')>Nonaktif</option>
                     </select>
                 </div>
-                <div class="col-12 col-md-2 d-flex gap-2">
+                <div class="col-12 col-lg-2 d-flex gap-2">
                     <x-nb.button type="submit" variant="primary" class="flex-grow-1" icon="bi-funnel-fill">
                         Filter
                     </x-nb.button>
@@ -161,6 +151,63 @@
                 </div>
             </form>
         </x-slot:toolbar>
+
+        <x-slot:mobileCards>
+            @forelse ($articles as $article)
+                @php($kwSource = $article->effectiveFocusKeywordSource())
+                <div class="nb-mobile-card-item">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <a href="{{ route('articles.show', $article) }}" class="nb-mobile-card-title text-decoration-underline">
+                            {{ $article->title ?: 'Tanpa Judul' }}
+                        </a>
+                        @if ($article->is_active)
+                            <x-nb.badge variant="pass">Aktif</x-nb.badge>
+                        @else
+                            <x-nb.badge variant="neutral">Nonaktif</x-nb.badge>
+                        @endif
+                    </div>
+                    <div class="nb-mobile-card-url">{{ $article->normalized_url }}</div>
+                    <div class="nb-mobile-card-meta">
+                        <span>Keyword: <strong class="text-dark">{{ $article->hasFocusKeyword() ? $article->focus_keyword : 'Belum ditentukan' }}</strong></span>
+                        <x-nb.badge :variant="$kwSource->badgeVariant()">{{ $kwSource->label() }}</x-nb.badge>
+                    </div>
+                    <div class="nb-mobile-card-meta">
+                        @if ($article->latestAudit)
+                            <span>Score: <strong class="text-dark">{{ $article->latestAudit->seo_score !== null ? number_format($article->latestAudit->seo_score, 1) : '—' }}</strong> ({{ number_format((float) $article->latestAudit->coverage_pct, 0) }}%)</span>
+                            <span>Status Audit: <strong class="text-dark">{{ $article->latestAudit->status?->label() }}</strong></span>
+                        @else
+                            <span>Audit: Belum diaudit</span>
+                        @endif
+                    </div>
+                    <div class="nb-mobile-card-actions">
+                        <x-nb.button :href="route('articles.show', $article)" size="sm" icon="bi-eye">
+                            Detail
+                        </x-nb.button>
+                        @can('audit', $article)
+                            <form method="POST" action="{{ route('articles.audits.store', $article) }}">
+                                @csrf
+                                <input type="hidden" name="run_mode" value="queue">
+                                <x-nb.button type="submit" variant="primary" size="sm" icon="bi-search">
+                                    Audit
+                                </x-nb.button>
+                            </form>
+                        @endcan
+                        @can('update', $article)
+                            <x-nb.button :href="route('articles.edit', $article)" size="sm" icon="bi-pencil-square">
+                                Edit
+                            </x-nb.button>
+                        @endcan
+                    </div>
+                </div>
+            @empty
+                <x-nb.state
+                    variant="empty"
+                    icon="bi-file-earmark-text"
+                    title="Belum ada artikel terdaftar"
+                    description="Tambahkan URL artikel secara manual, unggah file CSV, atau impor dari sitemap WordPress perusahaan yang diizinkan."
+                />
+            @endforelse
+        </x-slot:mobileCards>
 
         <x-slot:head>
             <tr>

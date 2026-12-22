@@ -64,7 +64,7 @@
 
     <div class="row g-4 mb-4">
         <div class="col-12 col-lg-7">
-            <x-nb.card title="Focus Keyword &amp; Integrasi Yoast SEO" :accent="true">
+            <x-nb.card title="Focus Keyword & Integrasi Yoast SEO" :accent="true">
                 <x-slot:headerActions>
                     <x-nb.badge :variant="$kwSource->badgeVariant()" icon="bi-key-fill">
                         {{ $kwSource->label() }}

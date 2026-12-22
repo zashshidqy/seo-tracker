@@ -19,11 +19,15 @@
             @include('partials.topbar')
 
             <main id="main-content" class="nb-content" tabindex="-1">
-                @include('partials.alerts')
-                @yield('content')
+                <div class="nb-content-inner">
+                    @include('partials.alerts')
+                    @yield('content')
+                </div>
             </main>
         </div>
     </div>
+
+    @include('partials.mobile-nav')
 
     @stack('scripts')
 </body>

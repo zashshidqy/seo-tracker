@@ -6,7 +6,7 @@
 
 @section('content')
     <x-nb.page-header
-        title="SEO Checker &amp; Audit Snapshots"
+        title="SEO Checker & Audit Snapshots"
         description="Tinjau hasil pemeriksaan 21 aturan SEO on-page per artikel, cek persentase coverage, dan telusuri isu teknis maupun konten."
         :accent="true"
     >
@@ -50,6 +50,46 @@
                 </div>
             </form>
         </x-slot:toolbar>
+
+        <x-slot:mobileCards>
+            @forelse ($audits as $audit)
+                @php
+                    $badgeVariant = match ($audit->status?->value) {
+                        'completed' => 'pass',
+                        'partial' => 'warning',
+                        'failed', 'blocked' => 'fail',
+                        default => 'info',
+                    };
+                @endphp
+                <div class="nb-mobile-card-item">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="nb-mobile-card-title">#{{ $audit->id }} — {{ $audit->article?->title ?: 'Tanpa Judul' }}</div>
+                        <x-nb.badge :variant="$badgeVariant">{{ $audit->status?->label() }}</x-nb.badge>
+                    </div>
+                    <div class="nb-mobile-card-url">{{ $audit->article?->normalized_url }}</div>
+                    <div class="nb-mobile-card-meta">
+                        <span>Score: <strong class="text-dark">{{ $audit->seo_score !== null ? number_format($audit->seo_score, 1) : '—' }}</strong></span>
+                        <span>Coverage: <strong class="text-dark">{{ number_format((float) $audit->coverage_pct, 0) }}%</strong></span>
+                        <span>Issues: <strong class="text-dark">{{ $audit->issues_count }}</strong></span>
+                    </div>
+                    <div class="nb-mobile-card-meta">
+                        <span>{{ $audit->created_at?->format('d M Y H:i') }} (v{{ $audit->scoring_version }})</span>
+                    </div>
+                    <div class="nb-mobile-card-actions">
+                        <x-nb.button :href="route('audits.show', $audit)" size="sm" variant="primary" icon="bi-eye">
+                            Lihat Detail Audit
+                        </x-nb.button>
+                    </div>
+                </div>
+            @empty
+                <x-nb.state
+                    variant="empty"
+                    icon="bi-search"
+                    title="Belum ada snapshot audit"
+                    description="Buka menu Articles lalu klik Jalankan Audit pada artikel aktif untuk membuat snapshot audit pertama."
+                />
+            @endforelse
+        </x-slot:mobileCards>
 
         <x-slot:head>
             <tr>

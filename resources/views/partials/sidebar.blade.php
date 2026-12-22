@@ -7,6 +7,7 @@
 
     $navActive = [
         'dashboard' => request()->routeIs('dashboard'),
+        'monitoring' => request()->routeIs('monitoring.index'),
         'articles' => request()->routeIs(
             'articles.index',
             'articles.create',
@@ -82,6 +83,19 @@
                         <span class="nb-nav-link-left">
                             <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
                             <span class="nb-sidebar-text">Dashboard</span>
+                        </span>
+                    </a>
+                </li>
+                <li>
+                    <a
+                        href="{{ route('monitoring.index') }}"
+                        class="nb-nav-link {{ $navActive['monitoring'] ? 'is-active' : '' }}"
+                        title="System Health"
+                        @if($navActive['monitoring']) aria-current="page" @endif
+                    >
+                        <span class="nb-nav-link-left">
+                            <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
+                            <span class="nb-sidebar-text">System Health</span>
                         </span>
                     </a>
                 </li>

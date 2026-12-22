@@ -6,7 +6,7 @@
 
 @section('content')
     <x-nb.page-header
-        title="Pengaturan Aplikasi &amp; Crawler"
+        title="Pengaturan Aplikasi & Crawler"
         description="Atur domain allowlist perusahaan, URL sitemap WordPress terverifikasi, dan parameter batas crawler aman."
         :accent="true"
     />

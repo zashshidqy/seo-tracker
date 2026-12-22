@@ -29,7 +29,7 @@
         </div>
 
         @isset($actions)
-            <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+            <div class="nb-page-header-actions d-flex flex-wrap align-items-center gap-2">
                 {{ $actions }}
             </div>
         @endisset
