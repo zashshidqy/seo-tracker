@@ -657,4 +657,192 @@ HTML;
         $this->assertSame('Digital Lock', $article->yoast_focus_keyword);
         $this->assertSame(FocusKeywordSource::Yoast, $article->focus_keyword_source);
     }
+
+    public function test_unavailable_status_preserves_existing_yoast_focus_keyphrase_on_older_article_while_syncing_new_article(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $olderArticle = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Artikel Lama Sudah Memiliki Yoast Keyword',
+            'url' => 'https://blog.example.test/artikel-lama-yoast/',
+            'normalized_url' => 'https://blog.example.test/artikel-lama-yoast',
+            'focus_keyword' => 'keamanan akses kantor',
+            'focus_keyword_source' => FocusKeywordSource::Yoast,
+            'yoast_focus_keyword' => 'keamanan akses kantor',
+            'focus_keyword_synced_at' => now()->subDays(7),
+        ]);
+
+        $newArticle = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Artikel Baru Belum Tersinkronisasi',
+            'url' => 'https://blog.example.test/artikel-baru-belum-sync/',
+            'normalized_url' => 'https://blog.example.test/artikel-baru-belum-sync',
+            'focus_keyword' => null,
+            'focus_keyword_source' => FocusKeywordSource::None,
+            'yoast_focus_keyword' => null,
+            'focus_keyword_synced_at' => null,
+        ]);
+
+        config()->set('seo.wordpress.rest_username', 'wp-reader');
+        config()->set('seo.wordpress.rest_app_password', 'abcd efgh ijkl mnop');
+
+        Http::fake([
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/artikel-lama-yoast/',
+                    'slug' => 'artikel-lama-yoast',
+                    'yoast_focuskw' => null,
+                ],
+                [
+                    'link' => 'https://blog.example.test/artikel-baru-belum-sync/',
+                    'slug' => 'artikel-baru-belum-sync',
+                    'yoast_focuskw' => 'sistem absensi biometrik',
+                ],
+            ], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+        ]);
+
+        $summary = app(FocusKeywordSyncService::class)->syncBatch($staff, limit: 20);
+
+        $this->assertSame(2, $summary['scanned']);
+        $this->assertSame(1, $summary['synced_yoast']);
+        $this->assertSame(1, $summary['unavailable']);
+        $this->assertSame(0, $summary['empty']);
+
+        // Older article MUST retain its previously stored Yoast focus keyphrase when STATUS_UNAVAILABLE occurs.
+        $olderArticle->refresh();
+        $this->assertSame('keamanan akses kantor', $olderArticle->focus_keyword);
+        $this->assertSame('keamanan akses kantor', $olderArticle->yoast_focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $olderArticle->focus_keyword_source);
+
+        // Newly published article receives its Yoast focus keyphrase.
+        $newArticle->refresh();
+        $this->assertSame('sistem absensi biometrik', $newArticle->focus_keyword);
+        $this->assertSame('sistem absensi biometrik', $newArticle->yoast_focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $newArticle->focus_keyword_source);
+        $this->assertNotNull($newArticle->focus_keyword_synced_at);
+
+        // Ensure minimal _fields projection is preserved (never fetching heavy content/excerpt blobs).
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            return str_contains($request->url(), '_fields=link,slug,meta,yoast_meta,yoast_head_json,yoast_focuskw')
+                && ! str_contains($request->url(), 'content')
+                && ! str_contains($request->url(), 'excerpt');
+        });
+    }
+
+    public function test_authenticated_sync_handles_pages_with_and_without_focus_keyphrase_distinctly(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $pageWithKeyword = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Layanan Integrasi Security System',
+            'url' => 'https://blog.example.test/layanan-security-system/',
+            'normalized_url' => 'https://blog.example.test/layanan-security-system',
+            'focus_keyword' => null,
+            'focus_keyword_source' => FocusKeywordSource::None,
+        ]);
+
+        $pageWithoutKeyword = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Kebijakan Privasi Perusahaan',
+            'url' => 'https://blog.example.test/kebijakan-privasi/',
+            'normalized_url' => 'https://blog.example.test/kebijakan-privasi',
+            'focus_keyword' => null,
+            'focus_keyword_source' => FocusKeywordSource::None,
+        ]);
+
+        config()->set('seo.wordpress.rest_username', 'wp-reader');
+        config()->set('seo.wordpress.rest_app_password', 'abcd efgh ijkl mnop');
+
+        Http::fake([
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([
+                [
+                    'link' => 'https://blog.example.test/layanan-security-system/',
+                    'slug' => 'layanan-security-system',
+                    'yoast_focuskw' => 'jasa security system perusahaan',
+                ],
+                [
+                    'link' => 'https://blog.example.test/kebijakan-privasi/',
+                    'slug' => 'kebijakan-privasi',
+                    'yoast_focuskw' => '',
+                ],
+            ], 200),
+        ]);
+
+        $summary = app(FocusKeywordSyncService::class)->syncBatch($staff, limit: 20);
+
+        $this->assertSame(2, $summary['scanned']);
+        $this->assertSame(1, $summary['synced_yoast']);
+        $this->assertSame(1, $summary['empty']);
+        $this->assertSame(0, $summary['unavailable']);
+
+        $pageWithKeyword->refresh();
+        $this->assertSame('jasa security system perusahaan', $pageWithKeyword->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $pageWithKeyword->focus_keyword_source);
+        $this->assertNotNull($pageWithKeyword->focus_keyword_synced_at);
+
+        $pageWithoutKeyword->refresh();
+        $this->assertNull($pageWithoutKeyword->focus_keyword);
+        $this->assertNull($pageWithoutKeyword->yoast_focus_keyword);
+        $this->assertSame(FocusKeywordSource::None, $pageWithoutKeyword->focus_keyword_source);
+        $this->assertNotNull($pageWithoutKeyword->focus_keyword_synced_at);
+
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            return str_contains($request->url(), '/wp-json/wp/v2/pages?per_page=100&page=1&context=edit&_fields=')
+                && $request->hasHeader('Authorization')
+                && $request->hasHeader('Cache-Control', 'no-cache');
+        });
+    }
+
+    public function test_out_of_scope_post_type_is_classified_unavailable_without_errors_or_wiping_existing_keyword(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
+
+        $productNoKeyword = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Produk Kamera CCTV Outdoor',
+            'url' => 'https://blog.example.test/product/kamera-cctv-outdoor/',
+            'normalized_url' => 'https://blog.example.test/product/kamera-cctv-outdoor',
+            'focus_keyword' => null,
+            'focus_keyword_source' => FocusKeywordSource::None,
+        ]);
+
+        $productWithManualKeyword = Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Produk Mesin Absensi Wajah',
+            'url' => 'https://blog.example.test/product/mesin-absensi-wajah/',
+            'normalized_url' => 'https://blog.example.test/product/mesin-absensi-wajah',
+            'focus_keyword' => 'mesin absensi wajah',
+            'focus_keyword_source' => FocusKeywordSource::Manual,
+            'manual_focus_keyword' => 'mesin absensi wajah',
+        ]);
+
+        config()->set('seo.wordpress.rest_username', 'wp-reader');
+        config()->set('seo.wordpress.rest_app_password', 'abcd efgh ijkl mnop');
+
+        // WordPress posts and pages endpoints do not include custom post types such as `product`.
+        Http::fake([
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([], 200),
+            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([], 200),
+        ]);
+
+        $summary = app(FocusKeywordSyncService::class)->syncBatch($staff, limit: 20);
+
+        $this->assertSame(2, $summary['scanned']);
+        $this->assertSame(0, $summary['synced_yoast']);
+        $this->assertSame(0, $summary['empty']);
+        $this->assertSame(2, $summary['unavailable']);
+
+        $productNoKeyword->refresh();
+        $this->assertNull($productNoKeyword->focus_keyword);
+        $this->assertSame(FocusKeywordSource::None, $productNoKeyword->focus_keyword_source);
+
+        $productWithManualKeyword->refresh();
+        $this->assertSame('mesin absensi wajah', $productWithManualKeyword->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Manual, $productWithManualKeyword->focus_keyword_source);
+        $this->assertSame('mesin absensi wajah', $productWithManualKeyword->manual_focus_keyword);
+    }
 }

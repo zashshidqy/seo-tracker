@@ -84,8 +84,8 @@ WP_YOAST_FOCUS_FIELD=yoast_focuskw
 
 Class `App\Services\WordPress\YoastFocusKeyphraseResolver` membaca endpoint WordPress REST API pada domain allowlist (dengan proteksi SSRF `DestinationValidator` & `SafeHttpFetcher`):
 
-- `GET /wp-json/wp/v2/posts?_fields=link,slug,meta,yoast_meta,yoast_head_json,yoast_focuskw`
-- `GET /wp-json/wp/v2/pages?_fields=link,slug,meta,yoast_meta,yoast_head_json,yoast_focuskw`
+- `GET /wp-json/wp/v2/posts?per_page=100&page=1&context=edit&_fields=link,slug,meta,yoast_meta,yoast_head_json,yoast_focuskw` (dengan `context=edit`, Basic Auth, dan header `Cache-Control: no-cache` saat `WP_REST_USERNAME` & `WP_REST_APP_PASSWORD` tersedia agar melewati cache REST publik yang berpotensi menyimpan nilai `null`).
+- `GET /wp-json/wp/v2/pages?per_page=100&page=1&context=edit&_fields=link,slug,meta,yoast_meta,yoast_head_json,yoast_focuskw` (tanpa autentikasi, parameter `context=edit` dan header `Cache-Control: no-cache` tidak dikirim).
 
 Urutan ekstraksi field Focus Keyphrase yang didukung (hanya dari sumber Yoast autentik, tidak pernah dari tags atau GSC):
 1. Custom REST field sesuai `WP_YOAST_FOCUS_FIELD` (default: `yoast_focuskw`).
