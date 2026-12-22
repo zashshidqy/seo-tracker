@@ -20,7 +20,7 @@
         <form method="GET" action="{{ route('audits.compare') }}" class="row g-3 align-items-end">
             <div class="col-12 col-lg-4">
                 <label for="article_id" class="nb-label">Artikel</label>
-                <select id="article_id" name="article_id" class="form-select nb-input" onchange="this.form.submit()">
+                <select id="article_id" name="article_id" class="form-select nb-input" data-auto-submit>
                     @forelse ($articles as $article)
                         <option value="{{ $article->id }}" @selected($selectedArticleId === $article->id)>
                             {{ $article->title ?: $article->normalized_url }}

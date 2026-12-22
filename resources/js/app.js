@@ -68,6 +68,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // CSP-safe confirmation prompts on destructive forms (replaces inline onsubmit)
+    document.querySelectorAll('form[data-confirm]').forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            const message = form.getAttribute('data-confirm') || 'Lanjutkan tindakan ini?';
+            if (!window.confirm(message)) {
+                event.preventDefault();
+            }
+        });
+    });
+
+    // CSP-safe auto-submit on selects (replaces inline onchange)
+    document.querySelectorAll('[data-auto-submit]').forEach((control) => {
+        control.addEventListener('change', () => {
+            if (control.form) {
+                control.form.submit();
+            }
+        });
+    });
+
     // Prevent accidental double submission on forms marked with data-submit-lock
     document.querySelectorAll('form[data-submit-lock]').forEach((form) => {
         form.addEventListener('submit', () => {

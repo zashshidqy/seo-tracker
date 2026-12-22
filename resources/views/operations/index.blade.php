@@ -101,7 +101,7 @@
                                 <form
                                     method="POST"
                                     action="{{ route('operations.failed-jobs.forget', $job['uuid']) }}"
-                                    onsubmit="return confirm('Hapus failed job ini dari daftar?');"
+                                    data-confirm="Hapus failed job ini dari daftar?"
                                 >
                                     @csrf
                                     @method('DELETE')

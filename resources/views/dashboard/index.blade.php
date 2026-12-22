@@ -5,6 +5,15 @@
 @section('page_title', 'Dashboard')
 
 @php
+    $isAdmin = $user?->isAdmin() ?? false;
+    $tz = (string) config('app.timezone', 'Asia/Jakarta');
+    $checkedAtFormatted = $health['checked_at']->timezone($tz)->format('d M Y, H:i').' '.$tz;
+    $healthOverall = $health['overall'];
+    $healthGoogle = $health['google'];
+    $healthWordPress = $health['wordpress'];
+    $healthQueue = $health['queue'];
+    $healthDb = $health['database'];
+
     $gscState = $gsc['state'];
     $gscMetrics = $gsc['metrics'];
 
@@ -28,21 +37,30 @@
 @endphp
 
 @section('content')
-    @php
-        $isAdmin = $user?->isAdmin() ?? false;
-        $tz = (string) config('app.timezone', 'Asia/Jakarta');
-        $healthOverall = $health['overall'];
-        $healthGoogle = $health['google'];
-        $healthWordPress = $health['wordpress'];
-        $healthQueue = $health['queue'];
-        $healthDb = $health['database'];
-    @endphp
-
     <x-nb.page-header
         title="Ringkasan Kondisi SEO & Performa Pencarian"
-        description="Pantau status aplikasi, koneksi Google Search Console, skor audit SEO artikel internal, dan isu prioritas secara ringkas."
+        description="Pantau status aplikasi, koneksi Google Search Console, WordPress, skor audit SEO artikel internal, dan isu prioritas dalam satu tampilan terstruktur."
         :accent="true"
     >
+        <x-slot:badges>
+            <x-nb.badge :variant="$healthOverall['variant']">
+                {{ $healthOverall['status'] }}
+            </x-nb.badge>
+        </x-slot:badges>
+
+        <x-slot:meta>
+            <span>
+                <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                Diperiksa: <strong class="text-dark">{{ $checkedAtFormatted }}</strong>
+            </span>
+            @if ($gsc['property_url'])
+                <span class="text-break">
+                    <i class="bi bi-globe2 me-1" aria-hidden="true"></i>
+                    Properti GSC: <strong class="text-dark">{{ $gsc['property_url'] }}</strong>
+                </span>
+            @endif
+        </x-slot:meta>
+
         <x-slot:actions>
             <x-nb.button :href="route('monitoring.index')" size="sm" icon="bi-heart-pulse-fill">
                 System Health
@@ -59,16 +77,19 @@
         </x-slot:actions>
     </x-nb.page-header>
 
-    {{-- Section 0: Monitoring-First System & Integration Overview (Prioritized on Mobile & Desktop) --}}
+    {{-- Section 0: Monitoring-First System & Integration Overview --}}
     <section aria-labelledby="heading-monitoring-overview" class="mb-4">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div>
-                <h2 id="heading-monitoring-overview" class="h5 fw-bold mb-0">Monitoring Kondisi Sistem</h2>
-                <p class="small text-muted mb-0">
-                    Status langsung layanan aplikasi, koneksi Google Search Console, WordPress, dan antrean proses.
+        <div class="nb-section-header">
+            <div class="nb-section-heading">
+                <h2 id="heading-monitoring-overview" class="nb-section-title">
+                    <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
+                    <span>Monitoring Kondisi Sistem</span>
+                </h2>
+                <p class="nb-section-desc">
+                    Status langsung layanan aplikasi, koneksi Google Search Console, WordPress, dan antrean proses latar belakang.
                 </p>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="nb-section-meta">
                 <x-nb.badge :variant="$healthOverall['variant']">
                     {{ $healthOverall['status'] }}
                 </x-nb.badge>
@@ -92,7 +113,7 @@
         @endif
 
         <div class="nb-health-strip">
-            <div class="nb-health-tile">
+            <div class="nb-health-tile nb-health-tile-{{ $healthDb['dot'] }}">
                 <div class="nb-health-tile-head">
                     <span class="nb-health-tile-label">
                         <i class="bi bi-hdd-stack-fill" aria-hidden="true"></i>
@@ -109,7 +130,7 @@
                 </div>
             </div>
 
-            <div class="nb-health-tile">
+            <div class="nb-health-tile nb-health-tile-{{ $healthGoogle['dot'] }}">
                 <div class="nb-health-tile-head">
                     <span class="nb-health-tile-label">
                         <i class="bi bi-google" aria-hidden="true"></i>
@@ -129,11 +150,11 @@
                 </div>
             </div>
 
-            <div class="nb-health-tile">
+            <div class="nb-health-tile nb-health-tile-{{ $healthWordPress['dot'] }}">
                 <div class="nb-health-tile-head">
                     <span class="nb-health-tile-label">
                         <i class="bi bi-wordpress" aria-hidden="true"></i>
-                        WordPress
+                        WordPress &amp; Yoast
                     </span>
                     <x-nb.badge :variant="$healthWordPress['variant']">
                         {{ $healthWordPress['status'] }}
@@ -149,7 +170,7 @@
                 </div>
             </div>
 
-            <div class="nb-health-tile">
+            <div class="nb-health-tile nb-health-tile-{{ $healthQueue['dot'] }}">
                 <div class="nb-health-tile-head">
                     <span class="nb-health-tile-label">
                         <i class="bi bi-cpu-fill" aria-hidden="true"></i>
@@ -171,21 +192,26 @@
 
     {{-- Section A: Google Search Console Performance (Terpisah tegas dari Internal SEO Audit) --}}
     <section aria-labelledby="heading-gsc" class="mb-4">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div>
-                <h2 id="heading-gsc" class="h5 fw-bold mb-0">Google Search Console Performance</h2>
-                <p class="small text-muted mb-0">
+        <div class="nb-section-header">
+            <div class="nb-section-heading">
+                <h2 id="heading-gsc" class="nb-section-title">
+                    <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
+                    <span>Google Search Console Performance</span>
+                </h2>
+                <p class="nb-section-desc">
                     Sumber data: Google Search Console API (read-only).
                     @if ($gsc['property_url'])
-                        Properti aktif: <span class="fw-semibold text-dark">{{ $gsc['property_url'] }}</span>.
+                        Properti aktif: <strong class="text-dark text-break">{{ $gsc['property_url'] }}</strong>.
                     @else
                         Metrik hanya tampil setelah OAuth dan sinkronisasi aktif.
                     @endif
                 </p>
             </div>
-            <x-nb.badge :variant="$gscBadgeMeta['variant']" :icon="$gscBadgeMeta['icon']">
-                {{ $gscBadgeMeta['text'] }}
-            </x-nb.badge>
+            <div class="nb-section-meta">
+                <x-nb.badge :variant="$gscBadgeMeta['variant']" :icon="$gscBadgeMeta['icon']">
+                    {{ $gscBadgeMeta['text'] }}
+                </x-nb.badge>
+            </div>
         </div>
 
         @if ($gscState === 'sync_failed')
@@ -247,20 +273,25 @@
 
     {{-- Section B: Internal Rule-Based SEO Audit --}}
     <section aria-labelledby="heading-audit" class="mb-4">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div>
-                <h2 id="heading-audit" class="h5 fw-bold mb-0">Article SEO Audit (Internal Rule Engine)</h2>
-                <p class="small text-muted mb-0">
+        <div class="nb-section-header">
+            <div class="nb-section-heading">
+                <h2 id="heading-audit" class="nb-section-title">
+                    <i class="bi bi-layers-fill" aria-hidden="true"></i>
+                    <span>Article SEO Audit (Internal Rule Engine)</span>
+                </h2>
+                <p class="nb-section-desc">
                     Sumber data: Pemeriksaan HTML berbasis aturan internal aplikasi — <strong>bukan skor resmi Google</strong> dan bukan prediksi ranking.
                 </p>
             </div>
-            <x-nb.badge variant="info" icon="bi-layers-fill">
-                Internal Rule Engine v{{ config('seo.scoring.version') }}
-            </x-nb.badge>
+            <div class="nb-section-meta">
+                <x-nb.badge variant="info" icon="bi-layers-fill">
+                    Internal Rule Engine v{{ config('seo.scoring.version') }}
+                </x-nb.badge>
+            </div>
         </div>
 
         <div class="row g-3 mb-3">
-            <div class="col-12 col-sm-4">
+            <div class="col-12 col-md-4">
                 <x-nb.metric-card
                     label="Artikel Aktif"
                     :value="number_format($audit['total_articles'])"
@@ -270,7 +301,7 @@
                     source="Internal DB"
                 />
             </div>
-            <div class="col-12 col-sm-4">
+            <div class="col-12 col-md-4">
                 <x-nb.metric-card
                     label="Total Snapshot Audit"
                     :value="number_format($audit['total_audits'])"
@@ -280,7 +311,7 @@
                     source="Internal DB"
                 />
             </div>
-            <div class="col-12 col-sm-4">
+            <div class="col-12 col-md-4">
                 <x-nb.metric-card
                     label="SEO Issues Terbuka"
                     :value="number_format($audit['open_issues_total'])"
@@ -292,9 +323,9 @@
             </div>
         </div>
 
-        <div class="row g-3">
-            <div class="col-12 col-lg-7">
-                <x-nb.card title="Snapshot Audit Terbaru" subtitle="Skor SEO internal ditampilkan bersama persentase coverage">
+        <div class="row g-3 align-items-stretch">
+            <div class="col-12 col-xl-7">
+                <x-nb.card title="Snapshot Audit Terbaru" subtitle="Skor SEO internal ditampilkan bersama persentase coverage" class="h-100">
                     <x-slot:headerActions>
                         @if ($audit['has_partial_audits'])
                             <x-nb.badge variant="warning">Ada Audit Parsial</x-nb.badge>
@@ -310,7 +341,7 @@
                             variant="empty"
                             icon="bi-journal-check"
                             title="Belum ada artikel atau snapshot audit"
-                            description="Tambahkan URL artikel WordPress pada modul Article Management (PHASE 4) lalu jalankan SEO Audit (PHASE 5–6) untuk melihat skor internal dan temuan issue di sini."
+                            description="Tambahkan URL artikel WordPress pada modul Article Management lalu jalankan SEO Audit untuk melihat skor internal dan temuan issue di sini."
                         />
                     @else
                         <div class="d-md-none d-flex flex-column gap-2">
@@ -325,7 +356,9 @@
                                 @endphp
                                 <div class="nb-mobile-card-item">
                                     <div class="d-flex align-items-start justify-content-between gap-2">
-                                        <div class="nb-mobile-card-title">{{ $recentAudit->article?->title ?: 'Tanpa Judul' }}</div>
+                                        <a href="{{ route('audits.show', $recentAudit) }}" class="nb-mobile-card-title text-decoration-underline">
+                                            {{ $recentAudit->article?->title ?: 'Tanpa Judul' }}
+                                        </a>
                                         <x-nb.badge :variant="$statusVariant">{{ $recentAudit->status?->label() }}</x-nb.badge>
                                     </div>
                                     <div class="nb-mobile-card-url">{{ $recentAudit->article?->normalized_url }}</div>
@@ -360,9 +393,9 @@
                                         @endphp
                                         <tr>
                                             <td class="nb-url-cell">
-                                                <div class="fw-bold nb-clamp-2">
+                                                <a href="{{ route('audits.show', $recentAudit) }}" class="fw-bold nb-clamp-2 text-decoration-underline text-dark">
                                                     {{ $recentAudit->article?->title ?: 'Tanpa Judul' }}
-                                                </div>
+                                                </a>
                                                 <div class="small text-muted text-break">
                                                     {{ $recentAudit->article?->normalized_url }}
                                                 </div>
@@ -394,65 +427,75 @@
                 </x-nb.card>
             </div>
 
-            <div class="col-12 col-lg-5 d-flex flex-column gap-3">
+            <div class="col-12 col-xl-5 d-flex flex-column gap-3">
                 <x-nb.card title="Ringkasan Open Issues per Severity">
+                    <x-slot:headerActions>
+                        <a href="{{ route('seo-issues.index') }}" class="small fw-bold text-decoration-underline">
+                            Lihat Semua
+                        </a>
+                    </x-slot:headerActions>
                     <div class="nb-severity-pill-grid">
-                        <div class="border border-2 border-dark rounded p-2 text-center bg-danger-subtle">
-                            <div class="small fw-bold text-danger-emphasis">Critical</div>
-                            <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['critical'] }}</div>
+                        <div class="nb-severity-tile nb-severity-critical">
+                            <span class="nb-severity-tile-label">Critical</span>
+                            <span class="nb-severity-tile-count">{{ $audit['open_issues_by_severity']['critical'] }}</span>
                         </div>
-                        <div class="border border-2 border-dark rounded p-2 text-center bg-warning-subtle">
-                            <div class="small fw-bold text-warning-emphasis">High</div>
-                            <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['high'] }}</div>
+                        <div class="nb-severity-tile nb-severity-high">
+                            <span class="nb-severity-tile-label">High</span>
+                            <span class="nb-severity-tile-count">{{ $audit['open_issues_by_severity']['high'] }}</span>
                         </div>
-                        <div class="border border-2 border-dark rounded p-2 text-center bg-info-subtle">
-                            <div class="small fw-bold text-info-emphasis">Medium</div>
-                            <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['medium'] }}</div>
+                        <div class="nb-severity-tile nb-severity-medium">
+                            <span class="nb-severity-tile-label">Medium</span>
+                            <span class="nb-severity-tile-count">{{ $audit['open_issues_by_severity']['medium'] }}</span>
                         </div>
-                        <div class="border border-2 border-dark rounded p-2 text-center bg-light">
-                            <div class="small fw-bold text-secondary">Low</div>
-                            <div class="fs-4 fw-bold">{{ $audit['open_issues_by_severity']['low'] }}</div>
+                        <div class="nb-severity-tile nb-severity-low">
+                            <span class="nb-severity-tile-label">Low</span>
+                            <span class="nb-severity-tile-count">{{ $audit['open_issues_by_severity']['low'] }}</span>
                         </div>
                     </div>
                 </x-nb.card>
 
-                <x-nb.card title="Status Konfigurasi Sistem" :accent="true">
-                    <dl class="row mb-0 small g-2">
-                        <dt class="col-5 text-muted">Pengguna Aktif</dt>
-                        <dd class="col-7 fw-bold mb-0">{{ $user->name }}</dd>
-
-                        <dt class="col-5 text-muted">Role Akses</dt>
-                        <dd class="col-7 mb-0">
-                            <x-nb.badge variant="primary" icon="bi-shield-check">
-                                {{ $user->role?->label() }}
-                            </x-nb.badge>
-                        </dd>
-
-                        <dt class="col-5 text-muted">Perusahaan</dt>
-                        <dd class="col-7 mb-0">
-                            {{ $system['company_name'] !== '' ? $system['company_name'] : 'Belum dikonfigurasi (placeholder)' }}
-                        </dd>
-
-                        <dt class="col-5 text-muted">Allowlist Domain</dt>
-                        <dd class="col-7 mb-0">
-                            @if (count($system['allowed_hosts']) > 0)
-                                {{ implode(', ', $system['allowed_hosts']) }}
-                            @else
-                                <x-nb.badge variant="warning">Belum dikonfigurasi</x-nb.badge>
-                            @endif
-                        </dd>
-
-                        <dt class="col-5 text-muted">OAuth GSC Env</dt>
-                        <dd class="col-7 mb-0">
-                            @if ($system['gsc_env_configured'])
-                                <x-nb.badge variant="pass">Tersedia di .env</x-nb.badge>
-                            @else
-                                <x-nb.badge variant="neutral" icon="bi-key">Pending kredensial</x-nb.badge>
-                            @endif
-                        </dd>
-
-                        <dt class="col-5 text-muted">Zona Waktu UI</dt>
-                        <dd class="col-7 fw-semibold mb-0">{{ $system['timezone'] }}</dd>
+                <x-nb.card title="Status Konfigurasi Sistem" :accent="true" class="flex-grow-1">
+                    <dl class="nb-kv-list">
+                        <div class="nb-kv-row">
+                            <dt>Pengguna Aktif</dt>
+                            <dd class="fw-bold">{{ $user->name }}</dd>
+                        </div>
+                        <div class="nb-kv-row">
+                            <dt>Role Akses</dt>
+                            <dd>
+                                <x-nb.badge variant="primary" icon="bi-shield-check">
+                                    {{ $user->role?->label() }}
+                                </x-nb.badge>
+                            </dd>
+                        </div>
+                        <div class="nb-kv-row">
+                            <dt>Perusahaan</dt>
+                            <dd>{{ $system['company_name'] !== '' ? $system['company_name'] : 'Belum dikonfigurasi (placeholder)' }}</dd>
+                        </div>
+                        <div class="nb-kv-row">
+                            <dt>Allowlist Domain</dt>
+                            <dd>
+                                @if (count($system['allowed_hosts']) > 0)
+                                    {{ implode(', ', $system['allowed_hosts']) }}
+                                @else
+                                    <x-nb.badge variant="warning">Belum dikonfigurasi</x-nb.badge>
+                                @endif
+                            </dd>
+                        </div>
+                        <div class="nb-kv-row">
+                            <dt>OAuth GSC Env</dt>
+                            <dd>
+                                @if ($system['gsc_env_configured'])
+                                    <x-nb.badge variant="pass">Tersedia di .env</x-nb.badge>
+                                @else
+                                    <x-nb.badge variant="neutral" icon="bi-key">Pending kredensial</x-nb.badge>
+                                @endif
+                            </dd>
+                        </div>
+                        <div class="nb-kv-row">
+                            <dt>Zona Waktu UI</dt>
+                            <dd class="fw-semibold">{{ $system['timezone'] }}</dd>
+                        </div>
                     </dl>
                 </x-nb.card>
             </div>

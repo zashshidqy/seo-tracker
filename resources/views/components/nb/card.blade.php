@@ -8,7 +8,7 @@
 <div {{ $attributes->merge(['class' => 'nb-card']) }}>
     @if ($title || isset($headerActions))
         <div class="nb-card-header {{ $accent ? 'nb-card-header-accent' : '' }}">
-            <div>
+            <div class="nb-card-header-copy">
                 @if ($title)
                     <h2 class="nb-card-title">{{ $title }}</h2>
                 @endif
@@ -17,7 +17,7 @@
                 @endif
             </div>
             @isset($headerActions)
-                <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="nb-card-header-actions">
                     {{ $headerActions }}
                 </div>
             @endisset

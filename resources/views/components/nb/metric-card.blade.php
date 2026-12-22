@@ -19,26 +19,28 @@
 
 <div {{ $attributes->merge(['class' => trim("nb-metric-card {$accentClass}")]) }}>
     <div class="nb-metric-label">
-        <span>{{ $label }}</span>
+        <span class="min-w-0">{{ $label }}</span>
         @if ($icon)
-            <i class="bi {{ $icon }}" aria-hidden="true"></i>
+            <span class="nb-metric-icon" aria-hidden="true">
+                <i class="bi {{ $icon }}"></i>
+            </span>
         @endif
     </div>
 
-    <div class="d-flex align-items-baseline justify-content-between gap-2">
+    <div class="d-flex align-items-baseline justify-content-between gap-2 min-w-0">
         <div class="nb-metric-value {{ $muted ? 'text-muted' : '' }}">{{ $value }}</div>
         @isset($comparison)
-            <div>{{ $comparison }}</div>
+            <div class="flex-shrink-0">{{ $comparison }}</div>
         @endisset
     </div>
 
     @if ($meta || $source)
         <div class="nb-metric-meta d-flex flex-wrap align-items-center justify-content-between gap-1">
             @if ($meta)
-                <span>{{ $meta }}</span>
+                <span class="min-w-0">{{ $meta }}</span>
             @endif
             @if ($source)
-                <span class="fw-semibold">{{ $source }}</span>
+                <span class="fw-semibold text-dark">{{ $source }}</span>
             @endif
         </div>
     @endif

@@ -21,7 +21,7 @@
             @if ($mobileActive['dashboard']) aria-current="true" @endif
         >
             <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
-            <span>Dashboard</span>
+            <span>Home</span>
         </a>
 
         <a

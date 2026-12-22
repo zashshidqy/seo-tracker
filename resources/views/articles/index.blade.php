@@ -285,7 +285,7 @@
                             </x-nb.button>
                         @endcan
                         @can('delete', $article)
-                            <form method="POST" action="{{ route('articles.destroy', $article) }}" onsubmit="return confirm('Arsipkan artikel ini? Riwayat audit tetap dipertahankan.');">
+                            <form method="POST" action="{{ route('articles.destroy', $article) }}" data-confirm="Arsipkan artikel ini? Riwayat audit tetap dipertahankan.">
                                 @csrf
                                 @method('DELETE')
                                 <x-nb.button type="submit" variant="danger" size="sm" icon="bi-archive">

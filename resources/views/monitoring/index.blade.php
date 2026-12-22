@@ -72,41 +72,45 @@
 
         <div class="row g-3">
             <div class="col-12 col-md-6">
-                <dl class="row mb-0 small g-2">
-                    <dt class="col-5 text-muted">Status Koneksi</dt>
-                    <dd class="col-7 fw-bold mb-0">
-                        {{ $google['is_connected'] ? 'Terhubung' : 'Belum Terhubung' }}
-                    </dd>
-
-                    <dt class="col-5 text-muted">Autentikasi</dt>
-                    <dd class="col-7 mb-0">{{ $google['auth_status'] }}</dd>
-
-                    <dt class="col-5 text-muted">Status Token</dt>
-                    <dd class="col-7 mb-0">{{ $google['token_status'] }}</dd>
+                <dl class="nb-kv-list">
+                    <div class="nb-kv-row">
+                        <dt>Status Koneksi</dt>
+                        <dd class="fw-bold">{{ $google['is_connected'] ? 'Terhubung' : 'Belum Terhubung' }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Autentikasi</dt>
+                        <dd>{{ $google['auth_status'] }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Status Token</dt>
+                        <dd>{{ $google['token_status'] }}</dd>
+                    </div>
                 </dl>
             </div>
 
             <div class="col-12 col-md-6">
-                <dl class="row mb-0 small g-2">
-                    <dt class="col-5 text-muted">Properti Aktif</dt>
-                    <dd class="col-7 mb-0 text-break fw-semibold">
-                        {{ $google['property_url'] ?: 'Belum dipilih' }}
-                    </dd>
-
-                    <dt class="col-5 text-muted">Sinkronisasi Terakhir</dt>
-                    <dd class="col-7 mb-0">
-                        @if ($google['last_sync_at'])
-                            {{ $google['last_sync_at']->timezone($tz)->format('d M Y H:i') }}
-                            @if ($google['last_sync_status'])
-                                <span class="text-muted">({{ $google['last_sync_status'] }})</span>
+                <dl class="nb-kv-list">
+                    <div class="nb-kv-row">
+                        <dt>Properti Aktif</dt>
+                        <dd class="fw-semibold">{{ $google['property_url'] ?: 'Belum dipilih' }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Sinkronisasi Terakhir</dt>
+                        <dd>
+                            @if ($google['last_sync_at'])
+                                {{ $google['last_sync_at']->timezone($tz)->format('d M Y H:i') }}
+                                @if ($google['last_sync_status'])
+                                    <span class="text-muted">({{ $google['last_sync_status'] }})</span>
+                                @endif
+                            @else
+                                <span class="text-muted">Belum pernah sinkronisasi</span>
                             @endif
-                        @else
-                            <span class="text-muted">Belum pernah sinkronisasi</span>
-                        @endif
-                    </dd>
-
-                    <dt class="col-5 text-muted">Ringkasan</dt>
-                    <dd class="col-7 mb-0">{{ $google['summary'] }}</dd>
+                        </dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Ringkasan</dt>
+                        <dd>{{ $google['summary'] }}</dd>
+                    </div>
                 </dl>
             </div>
         </div>
@@ -143,7 +147,7 @@
         <div class="row g-3">
             {{-- Application --}}
             <div class="col-12 col-md-6 col-xl-4">
-                <x-nb.card title="Aplikasi">
+                <x-nb.card title="Aplikasi" class="h-100">
                     <x-slot:headerActions>
                         <x-nb.badge :variant="$app['variant']">
                             {{ $app['status'] }}
@@ -160,7 +164,7 @@
 
             {{-- Database --}}
             <div class="col-12 col-md-6 col-xl-4">
-                <x-nb.card title="Database">
+                <x-nb.card title="Database" class="h-100">
                     <x-slot:headerActions>
                         <x-nb.badge :variant="$database['variant']">
                             {{ $database['status'] }}
@@ -182,7 +186,7 @@
 
             {{-- WordPress API --}}
             <div class="col-12 col-md-6 col-xl-4">
-                <x-nb.card title="WordPress & Yoast API">
+                <x-nb.card title="WordPress & Yoast API" class="h-100">
                     <x-slot:headerActions>
                         <x-nb.badge :variant="$wordpress['variant']">
                             {{ $wordpress['status'] }}
@@ -201,7 +205,7 @@
 
             {{-- Queue & Background Jobs --}}
             <div class="col-12 col-md-6 col-xl-6">
-                <x-nb.card title="Antrean & Proses Latar Belakang">
+                <x-nb.card title="Antrean & Proses Latar Belakang" class="h-100">
                     <x-slot:headerActions>
                         <x-nb.badge :variant="$queue['variant']">
                             {{ $queue['status'] }}
@@ -227,7 +231,7 @@
 
             {{-- Data Sync & SEO Audit Summary --}}
             <div class="col-12 col-md-6 col-xl-6">
-                <x-nb.card title="Ringkasan Data & Audit SEO">
+                <x-nb.card title="Ringkasan Data & Audit SEO" class="h-100">
                     <x-slot:headerActions>
                         <x-nb.badge :variant="$syncAudit['variant']">
                             {{ $syncAudit['status'] }}

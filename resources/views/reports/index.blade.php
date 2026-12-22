@@ -56,7 +56,7 @@
                 </select>
             </div>
 
-            <div class="col-6 col-md-4 col-lg-2">
+            <div class="col-12 col-sm-6 col-md-4 col-lg-2">
                 <label for="start_date" class="form-label fw-bold small mb-1">Start Date</label>
                 <input
                     type="date"
@@ -67,7 +67,7 @@
                 >
             </div>
 
-            <div class="col-6 col-md-4 col-lg-2">
+            <div class="col-12 col-sm-6 col-md-4 col-lg-2">
                 <label for="end_date" class="form-label fw-bold small mb-1">End Date</label>
                 <input
                     type="date"
@@ -78,7 +78,7 @@
                 >
             </div>
 
-            <div class="col-6 col-md-3 col-lg-2">
+            <div class="col-12 col-sm-6 col-md-3 col-lg-2">
                 <label for="issue_status" class="form-label fw-bold small mb-1">Status Issue</label>
                 <select id="issue_status" name="issue_status" class="form-select nb-select">
                     <option value="">Semua Status</option>
@@ -90,7 +90,7 @@
                 </select>
             </div>
 
-            <div class="col-6 col-md-3 col-lg-3">
+            <div class="col-12 col-sm-6 col-md-3 col-lg-3">
                 <label for="issue_severity" class="form-label fw-bold small mb-1">Severity Issue</label>
                 <select id="issue_severity" name="issue_severity" class="form-select nb-select">
                     <option value="">Semua Severity</option>
@@ -188,6 +188,25 @@
                         <span class="nb-badge nb-badge-neutral">{{ $report['article_audits']->count() }} baris</span>
                     </x-slot:toolbar>
 
+                    <x-slot:mobileCards>
+                        @forelse ($report['article_audits'] as $audit)
+                            <div class="nb-mobile-card-item">
+                                <div class="d-flex align-items-start justify-content-between gap-2">
+                                    <div class="nb-mobile-card-title">#{{ $audit->id }} — {{ $audit->article?->title ?: '(Tanpa Judul)' }}</div>
+                                    <x-nb.badge variant="neutral">{{ $audit->status->label() }}</x-nb.badge>
+                                </div>
+                                <div class="nb-mobile-card-url">{{ $audit->article?->url }}</div>
+                                <div class="nb-mobile-card-meta">
+                                    <span>Score: <strong class="text-dark">{{ $audit->seo_score !== null ? number_format((float) $audit->seo_score, 1) : '—' }}</strong></span>
+                                    <span>Coverage: <strong class="text-dark">{{ $audit->coverage_pct !== null ? number_format((float) $audit->coverage_pct, 1) . '%' : '—' }}</strong></span>
+                                    <span>{{ $audit->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</span>
+                                </div>
+                            </div>
+                        @empty
+                            <x-nb.state variant="empty" title="Belum ada snapshot audit SEO pada rentang filter ini." />
+                        @endforelse
+                    </x-slot:mobileCards>
+
                     <x-slot:head>
                         <tr>
                             <th scope="col">ID</th>
@@ -236,6 +255,26 @@
                         <div class="fw-bold">Pratinjau SEO Issues (Maks. 50 baris)</div>
                         <span class="nb-badge nb-badge-neutral">{{ $report['seo_issues']->count() }} issue</span>
                     </x-slot:toolbar>
+
+                    <x-slot:mobileCards>
+                        @forelse ($report['seo_issues'] as $issue)
+                            <div class="nb-mobile-card-item">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <x-nb.badge variant="warning">{{ $issue->severity->label() }}</x-nb.badge>
+                                    <x-nb.badge variant="neutral">{{ $issue->status->label() }}</x-nb.badge>
+                                </div>
+                                <div class="nb-mobile-card-title">#{{ $issue->id }} — {{ $issue->title }}</div>
+                                <div class="nb-mobile-card-url">
+                                    {{ $issue->audit?->article?->url ?? '—' }} &middot; <code>{{ $issue->issue_key }}</code>
+                                </div>
+                                <div class="nb-mobile-card-meta">
+                                    <span>{{ $issue->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</span>
+                                </div>
+                            </div>
+                        @empty
+                            <x-nb.state variant="empty" title="Tidak ada SEO issue pada filter aktif ini." />
+                        @endforelse
+                    </x-slot:mobileCards>
 
                     <x-slot:head>
                         <tr>

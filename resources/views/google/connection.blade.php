@@ -64,23 +64,26 @@
                         </x-slot:actions>
                     </x-nb.state>
                 @else
-                    <dl class="row g-3 small mb-4">
-                        <dt class="col-4 text-muted">Properti Aktif</dt>
-                        <dd class="col-8 fw-bold mb-0 text-break">
-                            {{ $connection->property_url ?: 'Belum dipilih' }}
-                        </dd>
-
-                        <dt class="col-4 text-muted">Scope Izin</dt>
-                        <dd class="col-8 mb-0"><code>{{ $scope }}</code> (read-only)</dd>
-
-                        <dt class="col-4 text-muted">Terhubung Sejak</dt>
-                        <dd class="col-8 mb-0">{{ $connection->connected_at?->format('d M Y H:i') }}</dd>
-
-                        <dt class="col-4 text-muted">Masa Access Token</dt>
-                        <dd class="col-8 mb-0">
-                            {{ $connection->token_expires_at?->format('d M Y H:i') ?? '—' }}
-                            <span class="text-muted">(token tersimpan terenkripsi di server)</span>
-                        </dd>
+                    <dl class="nb-kv-list mb-4">
+                        <div class="nb-kv-row">
+                            <dt>Properti Aktif</dt>
+                            <dd class="fw-bold">{{ $connection->property_url ?: 'Belum dipilih' }}</dd>
+                        </div>
+                        <div class="nb-kv-row">
+                            <dt>Scope Izin</dt>
+                            <dd><code>{{ $scope }}</code> (read-only)</dd>
+                        </div>
+                        <div class="nb-kv-row">
+                            <dt>Terhubung Sejak</dt>
+                            <dd>{{ $connection->connected_at?->format('d M Y H:i') }}</dd>
+                        </div>
+                        <div class="nb-kv-row">
+                            <dt>Masa Access Token</dt>
+                            <dd>
+                                {{ $connection->token_expires_at?->format('d M Y H:i') ?? '—' }}
+                                <span class="text-muted">(token tersimpan terenkripsi di server)</span>
+                            </dd>
+                        </div>
                     </dl>
 
                     <div class="d-flex flex-wrap gap-2">
@@ -106,7 +109,7 @@
                         <form
                             method="POST"
                             action="{{ route('google.disconnect') }}"
-                            onsubmit="return confirm('Putuskan koneksi Google Search Console dan hapus token lokal terenkripsi?');"
+                            data-confirm="Putuskan koneksi Google Search Console dan hapus token lokal terenkripsi?"
                         >
                             @csrf
                             <input type="hidden" name="revoke_google" value="1">

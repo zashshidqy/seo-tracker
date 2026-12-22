@@ -48,7 +48,7 @@
             </p>
         </div>
 
-        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+        <div class="d-flex flex-wrap gap-2">
             <a href="{{ route('google.sync-runs.index') }}" class="btn-nb btn-nb-sm">
                 <i class="bi bi-list-task" aria-hidden="true"></i>
                 Riwayat Sync
@@ -116,7 +116,7 @@
                 </select>
             </div>
 
-            <div class="col-6 col-lg-2">
+            <div class="col-12 col-sm-6 col-lg-2">
                 <label for="start_date" class="nb-label mb-1">Start Date (PT)</label>
                 <input
                     type="date"
@@ -127,7 +127,7 @@
                 >
             </div>
 
-            <div class="col-6 col-lg-2">
+            <div class="col-12 col-sm-6 col-lg-2">
                 <label for="end_date" class="nb-label mb-1">End Date (PT)</label>
                 <input
                     type="date"
