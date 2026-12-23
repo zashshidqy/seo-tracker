@@ -129,6 +129,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Ranking Monitor (Beta — admin-toggleable without deleting historical data)
     Route::middleware('ranking-beta')->group(function () {
         Route::get('/ranking-monitor', [RankingMonitorController::class, 'index'])->name('ranking-monitor.index');
+        Route::post('/ranking-monitor/check-article', [RankingMonitorController::class, 'checkArticle'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('ranking-monitor.check-article');
         Route::post('/ranking-monitor/keywords', [RankingMonitorController::class, 'store'])
             ->middleware('throttle:sensitive-mutations')
             ->name('ranking-monitor.keywords.store');

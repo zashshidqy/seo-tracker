@@ -252,4 +252,144 @@ class RankingMonitorBetaTest extends TestCase
             ->assertOk()
             ->assertSee('network security bandung');
     }
+
+    public function test_article_first_workflow_enforces_exact_target_url_matching_and_honest_error_states(): void
+    {
+        $staff = User::factory()->create([
+            'role' => UserRole::SeoStaff,
+            'is_active' => true,
+        ]);
+
+        $targetArticle = Article::factory()->create([
+            'title' => 'Panduan Memilih Kunci Kartu Hotel',
+            'url' => 'https://asatechid.com/panduan-kunci-kartu-hotel',
+            'normalized_url' => 'https://asatechid.com/panduan-kunci-kartu-hotel',
+            'focus_keyword' => 'kunci kartu hotel',
+            'wp_post_type' => 'post',
+            'wp_post_status' => 'publish',
+            'is_active' => true,
+        ]);
+
+        // Provider returns Desktop (#8 with ads excluded + UTM param) and Mobile (another domain URL only -> NOT FOUND in 100 results!).
+        $this->app->bind(RankingProviderInterface::class, static fn () => new class implements RankingProviderInterface
+        {
+            public function providerKey(): string
+            {
+                return 'verified_serp_test';
+            }
+
+            public function providerLabel(): string
+            {
+                return 'Verified Test SERP';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function costNotice(): string
+            {
+                return 'Test';
+            }
+
+            public function checkKeyword(ManagedKeyword $keyword, SerpDevice $device): RankingCheckResult
+            {
+                if ($device === SerpDevice::Desktop) {
+                    return new RankingCheckResult(
+                        status: SerpCheckStatus::Found,
+                        provider: $this->providerKey(),
+                        rawItems: [
+                            ['type' => 'ad', 'url' => 'https://asatechid.com/panduan-kunci-kartu-hotel'],
+                            ['type' => 'organic', 'url' => 'https://comp1.example/a'],
+                            ['type' => 'organic', 'url' => 'https://asatechid.com/panduan-kunci-kartu-hotel/?utm_source=google'],
+                        ],
+                        checkedLimit: 30,
+                    );
+                }
+
+                return new RankingCheckResult(
+                    status: SerpCheckStatus::Found,
+                    provider: $this->providerKey(),
+                    rawItems: [
+                        ['type' => 'organic', 'url' => 'https://asatechid.com/artikel-berbeda-lainnya'],
+                        ['type' => 'organic', 'url' => 'https://comp2.example/b'],
+                    ],
+                    checkedLimit: 100,
+                );
+            }
+        });
+
+        $this->actingAs($staff)
+            ->post(route('ranking-monitor.check-article'), [
+                'article_id' => $targetArticle->id,
+                'keyword' => 'kunci kartu hotel',
+                'device_scope' => 'both',
+            ])
+            ->assertRedirect();
+
+        $kw = ManagedKeyword::query()->where('keyword', 'kunci kartu hotel')->firstOrFail();
+
+        $desktopSnap = SerpRankSnapshot::query()
+            ->where('managed_keyword_id', $kw->id)
+            ->where('device', SerpDevice::Desktop->value)
+            ->firstOrFail();
+        $mobileSnap = SerpRankSnapshot::query()
+            ->where('managed_keyword_id', $kw->id)
+            ->where('device', SerpDevice::Mobile->value)
+            ->firstOrFail();
+
+        // Desktop matched exact target article at organic #2 (ad excluded).
+        $this->assertSame(SerpCheckStatus::Found, $desktopSnap->status);
+        $this->assertSame(2, $desktopSnap->target_url_rank);
+        $this->assertTrue($desktopSnap->target_url_found);
+
+        // Mobile only had a DIFFERENT article from asatechid.com -> target article is strictly NotFoundWithinLimit!
+        $this->assertSame(SerpCheckStatus::NotFoundWithinLimit, $mobileSnap->status);
+        $this->assertNull($mobileSnap->target_url_rank);
+        $this->assertFalse($mobileSnap->target_url_found);
+
+        // Verify rate-limit & timeout failures are never classified as NotFoundWithinLimit.
+        $this->app->bind(RankingProviderInterface::class, static fn () => new class implements RankingProviderInterface
+        {
+            public function providerKey(): string
+            {
+                return 'verified_serp_test';
+            }
+
+            public function providerLabel(): string
+            {
+                return 'Verified Test SERP';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function costNotice(): string
+            {
+                return 'Test';
+            }
+
+            public function checkKeyword(ManagedKeyword $keyword, SerpDevice $device): RankingCheckResult
+            {
+                return new RankingCheckResult(
+                    status: SerpCheckStatus::Failed,
+                    provider: $this->providerKey(),
+                    errorCode: $device === SerpDevice::Desktop ? 'RATE_LIMITED' : 'TIMEOUT',
+                    errorMessage: 'Simulated provider limit/timeout.',
+                );
+            }
+        });
+
+        $this->actingAs($staff)->post(route('ranking-monitor.keywords.check', $kw), ['device' => 'desktop']);
+        $this->actingAs($staff)->post(route('ranking-monitor.keywords.check', $kw), ['device' => 'mobile']);
+
+        $this->actingAs($staff)
+            ->get(route('ranking-monitor.show', $kw))
+            ->assertOk()
+            ->assertSee('Rate Limit Tercapai')
+            ->assertSee('Request Timeout');
+    }
 }

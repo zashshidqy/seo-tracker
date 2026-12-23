@@ -1,49 +1,69 @@
 @extends('layouts.app')
 
-@section('title', $keyword->keyword.' — Ranking Monitor (Beta)')
-@section('breadcrumb', 'SEO TRACKER / Search Performance / Ranking Monitor / Detail')
-@section('page_title', 'Detail Keyword Ranking')
+@section('title', $keyword->keyword.' — Ranking Monitor')
+@section('breadcrumb', 'SEO TRACKER / SEO Tools / Ranking Monitor / Detail')
+@section('page_title', 'Hasil & Riwayat Ranking')
 
 @section('content')
     <x-nb.page-header
-        :title="$keyword->keyword"
-        description="Perbandingan posisi organik Desktop vs Mobile secara terpisah beserta histori pemeriksaan dan referensi metrik Google Search Console."
+        :title="'Keyword: '.$keyword->keyword"
+        :description="$keyword->article ? 'Artikel target: '.($keyword->article->title ?: '(Tanpa Judul)').' — '.$keyword->article->normalized_url : 'Pantau hasil posisi organik Desktop & Mobile secara terpisah beserta riwayat pemeriksaan.'"
         :accent="true"
     >
         <x-slot:badges>
             <x-nb.badge variant="warning" icon="bi-flask-fill">BETA</x-nb.badge>
             <x-nb.badge variant="neutral" icon="bi-geo-alt-fill">{{ $keyword->location_name }}</x-nb.badge>
-            <x-nb.badge variant="neutral">Kedalaman: {{ $keyword->search_depth }} hasil organik</x-nb.badge>
+            <x-nb.badge variant="neutral" icon="bi-translate">Google ({{ strtoupper($keyword->language_code) }})</x-nb.badge>
         </x-slot:badges>
 
         <x-slot:actions>
             <a href="{{ route('ranking-monitor.index') }}" class="btn-nb btn-nb-sm">
                 <i class="bi bi-arrow-left" aria-hidden="true"></i>
-                Kembali ke Daftar
+                Kembali ke Ranking Monitor
             </a>
         </x-slot:actions>
     </x-nb.page-header>
 
-    {{-- Separate Desktop vs Mobile Cards (NEVER Averaged or Merged) --}}
+    {{-- Separate Desktop, Mobile, and GSC Reference Cards (NEVER Mixed or Averaged) --}}
     <div class="row g-4 mb-4">
         <div class="col-12 col-lg-4">
-            <x-nb.card title="SERP Organik — Desktop" :accent="true" class="h-100">
+            <x-nb.card title="Organic Rank — Desktop" :accent="true" class="h-100">
                 <x-slot:headerActions>
                     <x-nb.badge :variant="$desktopLatest['variant']">{{ $desktopLatest['rank_label'] }}</x-nb.badge>
                 </x-slot:headerActions>
 
                 <dl class="nb-kv-list mb-3">
                     <div class="nb-kv-row">
-                        <dt>Halaman Google</dt>
+                        <dt>Status</dt>
+                        <dd class="fw-semibold">{{ $desktopLatest['status_label'] }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Perubahan</dt>
+                        <dd>
+                            @if ($desktopDelta['delta'] !== null)
+                                <x-nb.badge :variant="$desktopDelta['variant']">{{ $desktopDelta['label'] }}</x-nb.badge>
+                            @else
+                                <span class="text-muted">—</span>
+                            @endif
+                        </dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Halaman</dt>
                         <dd class="fw-bold">{{ $desktopLatest['page_label'] }}</dd>
                     </div>
+                    @if ($desktopLatest['absolute_position'] !== null)
+                        <div class="nb-kv-row">
+                            <dt>Absolute SERP Pos</dt>
+                            <dd>#{{ $desktopLatest['absolute_position'] }}</dd>
+                        </div>
+                    @endif
                     <div class="nb-kv-row">
-                        <dt>Sumber Data</dt>
-                        <dd>{{ $desktopLatest['source_label'] }}</dd>
+                        <dt>Waktu Pemeriksaan</dt>
+                        <dd>{{ $desktopLatest['checked_at_label'] ?? 'Belum pernah' }}</dd>
                     </div>
                     <div class="nb-kv-row">
-                        <dt>Diperiksa</dt>
-                        <dd>{{ $desktopLatest['checked_at_label'] ?? 'Belum pernah' }}</dd>
+                        <dt>Sumber / Provider</dt>
+                        <dd>{{ $desktopLatest['source_label'] }}</dd>
                     </div>
                     <div class="nb-kv-row">
                         <dt>URL Ditemukan</dt>
@@ -62,7 +82,7 @@
                         <input type="hidden" name="redirect" value="show">
                         <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm w-100" data-loading-text="Memeriksa Desktop...">
                             <i class="bi bi-laptop" aria-hidden="true"></i>
-                            Cek Ranking Desktop
+                            Periksa Ulang Desktop
                         </button>
                     </form>
                 @endif
@@ -70,23 +90,43 @@
         </div>
 
         <div class="col-12 col-lg-4">
-            <x-nb.card title="SERP Organik — Mobile" :accent="true" class="h-100">
+            <x-nb.card title="Organic Rank — Mobile" :accent="true" class="h-100">
                 <x-slot:headerActions>
                     <x-nb.badge :variant="$mobileLatest['variant']">{{ $mobileLatest['rank_label'] }}</x-nb.badge>
                 </x-slot:headerActions>
 
                 <dl class="nb-kv-list mb-3">
                     <div class="nb-kv-row">
-                        <dt>Halaman Google</dt>
+                        <dt>Status</dt>
+                        <dd class="fw-semibold">{{ $mobileLatest['status_label'] }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Perubahan</dt>
+                        <dd>
+                            @if ($mobileDelta['delta'] !== null)
+                                <x-nb.badge :variant="$mobileDelta['variant']">{{ $mobileDelta['label'] }}</x-nb.badge>
+                            @else
+                                <span class="text-muted">—</span>
+                            @endif
+                        </dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Halaman</dt>
                         <dd class="fw-bold">{{ $mobileLatest['page_label'] }}</dd>
                     </div>
+                    @if ($mobileLatest['absolute_position'] !== null)
+                        <div class="nb-kv-row">
+                            <dt>Absolute SERP Pos</dt>
+                            <dd>#{{ $mobileLatest['absolute_position'] }}</dd>
+                        </div>
+                    @endif
                     <div class="nb-kv-row">
-                        <dt>Sumber Data</dt>
-                        <dd>{{ $mobileLatest['source_label'] }}</dd>
+                        <dt>Waktu Pemeriksaan</dt>
+                        <dd>{{ $mobileLatest['checked_at_label'] ?? 'Belum pernah' }}</dd>
                     </div>
                     <div class="nb-kv-row">
-                        <dt>Diperiksa</dt>
-                        <dd>{{ $mobileLatest['checked_at_label'] ?? 'Belum pernah' }}</dd>
+                        <dt>Sumber / Provider</dt>
+                        <dd>{{ $mobileLatest['source_label'] }}</dd>
                     </div>
                     <div class="nb-kv-row">
                         <dt>URL Ditemukan</dt>
@@ -105,7 +145,7 @@
                         <input type="hidden" name="redirect" value="show">
                         <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm w-100" data-loading-text="Memeriksa Mobile...">
                             <i class="bi bi-phone" aria-hidden="true"></i>
-                            Cek Ranking Mobile
+                            Periksa Ulang Mobile
                         </button>
                     </form>
                 @endif
@@ -144,17 +184,158 @@
                 @endif
 
                 <div class="p-2 border border-2 border-dark rounded bg-light small text-muted">
-                    <strong>Penting:</strong> Average Position GSC adalah nilai rata-rata dari Google Search Console (desimal) dan tidak pernah dibulatkan menjadi ranking organik SERP.
+                    <strong>Catatan:</strong> Average Position GSC adalah rata-rata impresi dari Search Console (desimal) dan tidak pernah dipakai sebagai pengganti Organic SERP Rank.
                 </div>
             </x-nb.card>
         </div>
     </div>
 
+    {{-- History Period Filter & Dual-Series Ranking History Chart --}}
+    <x-nb.card title="Grafik Riwayat Organic Ranking (Desktop vs Mobile)" class="mb-4">
+        <x-slot:headerActions>
+            <div class="nb-preset-tabs" role="navigation" aria-label="Filter periode riwayat ranking">
+                @foreach (['7d' => '7 Hari', '30d' => '30 Hari', '90d' => '90 Hari', 'all' => 'Semua'] as $key => $label)
+                    <a
+                        href="{{ route('ranking-monitor.show', ['managedKeyword' => $keyword, 'period' => $key]) }}"
+                        class="nb-preset-tab {{ $period === $key ? 'is-active' : '' }}"
+                    >
+                        {{ $label }}
+                    </a>
+                @endforeach
+            </div>
+        </x-slot:headerActions>
+
+        @if (count($historyChart['labels']) > 0)
+            <div class="nb-chart-box">
+                <canvas
+                    aria-label="Grafik riwayat ranking organik Desktop dan Mobile"
+                    role="img"
+                    data-ranking-history-chart="{{ json_encode($historyChart, JSON_UNESCAPED_SLASHES) }}"
+                ></canvas>
+            </div>
+            <div class="small text-muted mt-2">
+                Posisi lebih kecil (#1) berada di atas. Titik hanya ditampilkan pada tanggal pemeriksaan aktual (tidak mengisi tanggal kosong dengan data perkiraan).
+            </div>
+        @else
+            <x-nb.state
+                variant="empty"
+                icon="bi-graph-up"
+                title="Belum Ada Data Grafik Riwayat"
+                description="Grafik akan tampil otomatis setelah tersedia hasil pemeriksaan ranking organik yang valid untuk Desktop atau Mobile pada periode ini."
+            />
+        @endif
+    </x-nb.card>
+
+    {{-- Sibling Keywords on Same Article --}}
+    @if ($siblingKeywords->isNotEmpty())
+        <x-nb.card title="Keyword Lain untuk Artikel Ini" class="mb-4">
+            <div class="d-flex flex-wrap gap-2">
+                @foreach ($siblingKeywords as $sib)
+                    <a href="{{ route('ranking-monitor.show', $sib) }}" class="btn-nb btn-nb-sm">
+                        <i class="bi bi-key" aria-hidden="true"></i>
+                        {{ $sib->keyword }}
+                    </a>
+                @endforeach
+            </div>
+        </x-nb.card>
+    @endif
+
+    {{-- Separate History Tables: Desktop & Mobile --}}
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-xl-6">
+            <x-nb.table caption="Histori pemeriksaan ranking Desktop">
+                <x-slot:toolbar>
+                    <div class="fw-bold">
+                        <i class="bi bi-laptop me-1" aria-hidden="true"></i>
+                        Riwayat Desktop
+                    </div>
+                    <span class="nb-badge nb-badge-neutral">{{ $desktopSnapshots->count() }} catatan</span>
+                </x-slot:toolbar>
+
+                <x-slot:head>
+                    <tr>
+                        <th scope="col">Tanggal</th>
+                        <th scope="col">Organic Rank</th>
+                        <th scope="col">Status &amp; URL</th>
+                    </tr>
+                </x-slot:head>
+
+                @forelse ($desktopSnapshots as $snap)
+                    @php $fmt = $rankingService->formatSnapshot($snap); @endphp
+                    <tr>
+                        <td class="small text-nowrap">{{ $fmt['checked_at_label'] ?? '—' }}</td>
+                        <td>
+                            <x-nb.badge :variant="$fmt['variant']">{{ $fmt['rank_label'] }}</x-nb.badge>
+                        </td>
+                        <td class="small">
+                            <div class="fw-semibold">{{ $fmt['status_label'] }}</div>
+                            @if ($fmt['found_url'])
+                                <div class="text-muted text-break">{{ $fmt['found_url'] }}</div>
+                            @elseif ($fmt['error_message'])
+                                <div class="text-danger">{{ $fmt['error_message'] }}</div>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="3" class="text-center text-muted py-4 small">
+                            Belum ada histori pemeriksaan Desktop pada periode ini.
+                        </td>
+                    </tr>
+                @endforelse
+            </x-nb.table>
+        </div>
+
+        <div class="col-12 col-xl-6">
+            <x-nb.table caption="Histori pemeriksaan ranking Mobile">
+                <x-slot:toolbar>
+                    <div class="fw-bold">
+                        <i class="bi bi-phone me-1" aria-hidden="true"></i>
+                        Riwayat Mobile
+                    </div>
+                    <span class="nb-badge nb-badge-neutral">{{ $mobileSnapshots->count() }} catatan</span>
+                </x-slot:toolbar>
+
+                <x-slot:head>
+                    <tr>
+                        <th scope="col">Tanggal</th>
+                        <th scope="col">Organic Rank</th>
+                        <th scope="col">Status &amp; URL</th>
+                    </tr>
+                </x-slot:head>
+
+                @forelse ($mobileSnapshots as $snap)
+                    @php $fmt = $rankingService->formatSnapshot($snap); @endphp
+                    <tr>
+                        <td class="small text-nowrap">{{ $fmt['checked_at_label'] ?? '—' }}</td>
+                        <td>
+                            <x-nb.badge :variant="$fmt['variant']">{{ $fmt['rank_label'] }}</x-nb.badge>
+                        </td>
+                        <td class="small">
+                            <div class="fw-semibold">{{ $fmt['status_label'] }}</div>
+                            @if ($fmt['found_url'])
+                                <div class="text-muted text-break">{{ $fmt['found_url'] }}</div>
+                            @elseif ($fmt['error_message'])
+                                <div class="text-danger">{{ $fmt['error_message'] }}</div>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="3" class="text-center text-muted py-4 small">
+                            Belum ada histori pemeriksaan Mobile pada periode ini.
+                        </td>
+                    </tr>
+                @endforelse
+            </x-nb.table>
+        </div>
+    </div>
+
     {{-- Edit Keyword & Link Article --}}
     @if ($canManage)
-        <div class="row g-4 mb-4">
+        <div class="row g-4">
             <div class="col-12 col-lg-8">
-                <x-nb.card title="Edit Keyword &amp; Tautan Artikel">
+                <x-nb.card title="Kelola Keyword &amp; Tautan Artikel">
                     <form method="POST" action="{{ route('ranking-monitor.keywords.update', $keyword) }}" data-submit-lock>
                         @csrf
                         @method('PUT')
@@ -216,98 +397,7 @@
                 </x-nb.card>
             </div>
         </div>
-    @endif
 
-    {{-- Separate History Tables: Desktop & Mobile --}}
-    <div class="row g-4">
-        <div class="col-12 col-xl-6">
-            <x-nb.table caption="Histori pemeriksaan ranking Desktop">
-                <x-slot:toolbar>
-                    <div class="fw-bold">
-                        <i class="bi bi-laptop me-1" aria-hidden="true"></i>
-                        Histori Desktop (Terbaru)
-                    </div>
-                </x-slot:toolbar>
-
-                <x-slot:head>
-                    <tr>
-                        <th scope="col">Tanggal</th>
-                        <th scope="col">Ranking</th>
-                        <th scope="col">Sumber / Keterangan</th>
-                    </tr>
-                </x-slot:head>
-
-                @forelse ($desktopSnapshots as $snap)
-                    @php $fmt = $rankingService->formatSnapshot($snap); @endphp
-                    <tr>
-                        <td class="small text-nowrap">{{ $fmt['checked_at_label'] ?? '—' }}</td>
-                        <td>
-                            <x-nb.badge :variant="$fmt['variant']">{{ $fmt['rank_label'] }}</x-nb.badge>
-                        </td>
-                        <td class="small">
-                            <div class="fw-semibold">{{ $fmt['source_label'] }}</div>
-                            @if ($fmt['found_url'])
-                                <div class="text-muted text-break">{{ $fmt['found_url'] }}</div>
-                            @elseif ($fmt['error_message'])
-                                <div class="text-danger">{{ $fmt['error_message'] }}</div>
-                            @endif
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="3" class="text-center text-muted py-4 small">
-                            Belum ada histori pemeriksaan Desktop.
-                        </td>
-                    </tr>
-                @endforelse
-            </x-nb.table>
-        </div>
-
-        <div class="col-12 col-xl-6">
-            <x-nb.table caption="Histori pemeriksaan ranking Mobile">
-                <x-slot:toolbar>
-                    <div class="fw-bold">
-                        <i class="bi bi-phone me-1" aria-hidden="true"></i>
-                        Histori Mobile (Terbaru)
-                    </div>
-                </x-slot:toolbar>
-
-                <x-slot:head>
-                    <tr>
-                        <th scope="col">Tanggal</th>
-                        <th scope="col">Ranking</th>
-                        <th scope="col">Sumber / Keterangan</th>
-                    </tr>
-                </x-slot:head>
-
-                @forelse ($mobileSnapshots as $snap)
-                    @php $fmt = $rankingService->formatSnapshot($snap); @endphp
-                    <tr>
-                        <td class="small text-nowrap">{{ $fmt['checked_at_label'] ?? '—' }}</td>
-                        <td>
-                            <x-nb.badge :variant="$fmt['variant']">{{ $fmt['rank_label'] }}</x-nb.badge>
-                        </td>
-                        <td class="small">
-                            <div class="fw-semibold">{{ $fmt['source_label'] }}</div>
-                            @if ($fmt['found_url'])
-                                <div class="text-muted text-break">{{ $fmt['found_url'] }}</div>
-                            @elseif ($fmt['error_message'])
-                                <div class="text-danger">{{ $fmt['error_message'] }}</div>
-                            @endif
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="3" class="text-center text-muted py-4 small">
-                            Belum ada histori pemeriksaan Mobile.
-                        </td>
-                    </tr>
-                @endforelse
-            </x-nb.table>
-        </div>
-    </div>
-
-    @if ($canManage)
         <x-nb.modal id="deleteKeywordModal" title="Hapus Keyword dari Daftar Pantauan" variant="danger">
             <p class="small mb-0">
                 Keyword <strong>{{ $keyword->keyword }}</strong> akan dinonaktifkan dari daftar pantauan Ranking Monitor. Seluruh histori snapshot sebelumnya tetap tersimpan secara aman di basis data.

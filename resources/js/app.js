@@ -231,6 +231,130 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 4000);
     });
 
+    // Ranking Monitor: Article-first Yoast Focus Keyphrase autofill & quick-keyword chips
+    document.querySelectorAll('[data-ranking-article-checker]').forEach((form) => {
+        const keywordInput = form.querySelector('[data-ranking-keyword-input]');
+        const yoastBox = form.querySelector('[data-ranking-yoast-box]');
+        const yoastText = form.querySelector('[data-ranking-yoast-text]');
+        const useYoastBtn = form.querySelector('[data-ranking-use-yoast]');
+
+        form.addEventListener('nb:article-selected', (event) => {
+            const article = event.detail || {};
+            if (yoastBox) {
+                yoastBox.classList.remove('d-none');
+            }
+            if (article.focus_keyword) {
+                if (yoastText) {
+                    yoastText.textContent = article.focus_keyword;
+                }
+                if (useYoastBtn) {
+                    useYoastBtn.classList.remove('d-none');
+                    useYoastBtn.dataset.keyword = article.focus_keyword;
+                }
+                if (keywordInput && keywordInput.value.trim() === '') {
+                    keywordInput.value = article.focus_keyword;
+                }
+            } else {
+                if (yoastText) {
+                    yoastText.textContent = 'Belum ditentukan di Yoast (isi keyword manual di samping)';
+                }
+                if (useYoastBtn) {
+                    useYoastBtn.classList.add('d-none');
+                    useYoastBtn.dataset.keyword = '';
+                }
+            }
+        });
+
+        form.addEventListener('nb:article-cleared', () => {
+            yoastBox?.classList.add('d-none');
+        });
+
+        useYoastBtn?.addEventListener('click', () => {
+            const kw = useYoastBtn.dataset.keyword || '';
+            if (keywordInput && kw !== '') {
+                keywordInput.value = kw;
+                keywordInput.focus();
+            }
+        });
+
+        form.querySelectorAll('[data-ranking-quick-kw]').forEach((chip) => {
+            chip.addEventListener('click', () => {
+                if (keywordInput) {
+                    keywordInput.value = chip.getAttribute('data-ranking-quick-kw') || '';
+                    keywordInput.focus();
+                }
+            });
+        });
+    });
+
+    // Ranking Monitor: Dual-Series Desktop vs Mobile History Chart (inverted Y-axis, no interpolated fake dates)
+    document.querySelectorAll('canvas[data-ranking-history-chart]').forEach((canvas) => {
+        const rawPayload = canvas.getAttribute('data-ranking-history-chart');
+        if (!rawPayload) {
+            return;
+        }
+        try {
+            const data = JSON.parse(rawPayload);
+            if (!Array.isArray(data.labels) || data.labels.length === 0) {
+                return;
+            }
+            new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels: data.labels,
+                    datasets: [
+                        {
+                            label: 'Desktop (Organic Rank)',
+                            data: data.desktop || [],
+                            borderColor: '#171717',
+                            backgroundColor: '#FACC15',
+                            borderWidth: 3,
+                            pointRadius: 5,
+                            pointBorderColor: '#171717',
+                            pointBackgroundColor: '#FACC15',
+                            spanGaps: false,
+                            tension: 0.15,
+                        },
+                        {
+                            label: 'Mobile (Organic Rank)',
+                            data: data.mobile || [],
+                            borderColor: '#1D4ED8',
+                            backgroundColor: '#93C5FD',
+                            borderWidth: 3,
+                            pointRadius: 5,
+                            pointBorderColor: '#171717',
+                            pointBackgroundColor: '#93C5FD',
+                            spanGaps: false,
+                            tension: 0.15,
+                        },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: '#171717', font: { family: 'Plus Jakarta Sans', weight: 'bold' } },
+                        },
+                    },
+                    scales: {
+                        x: { ticks: { color: '#171717' }, grid: { color: '#E5E7EB' } },
+                        y: {
+                            reverse: true,
+                            min: 1,
+                            ticks: { color: '#171717', precision: 0, callback: (val) => `#${val}` },
+                            title: { display: true, text: 'Organic Position (#1 Terbaik)', color: '#171717' },
+                        },
+                    },
+                },
+            });
+        } catch {
+            // Ignore malformed chart payload
+        }
+    });
+
     // Initialize GSC Performance Chart.js canvases (daily line trend or active-preset top-10 bar)
     document.querySelectorAll('canvas[data-gsc-trend-chart]').forEach((canvas) => {
         const rawPayload = canvas.getAttribute('data-gsc-trend-chart');
