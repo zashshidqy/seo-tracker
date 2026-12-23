@@ -45,7 +45,6 @@ class ArticleSearchController extends Controller
                 'normalized_url',
                 'focus_keyword',
                 'focus_keyword_source',
-                'focus_keyword_status',
             ]);
 
         $paginator = $query->paginate($perPage);
