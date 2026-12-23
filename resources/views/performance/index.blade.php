@@ -85,6 +85,28 @@
         @endforeach
     </div>
 
+    {{-- Plain-language Metric Glossary for Staff & Management --}}
+    <div class="p-3 mb-3 border border-2 border-dark rounded bg-white small">
+        <div class="fw-bold mb-1">
+            <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>
+            Cara Membaca Metrik Google Search Console
+        </div>
+        <div class="row g-2 text-muted">
+            <div class="col-12 col-sm-6 col-xl-3">
+                <strong class="text-dark">Clicks:</strong> Jumlah klik pengguna dari Google ke website.
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <strong class="text-dark">Impressions:</strong> Berapa kali link tampil di hasil pencarian Google.
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <strong class="text-dark">CTR:</strong> Persentase impresi yang menghasilkan klik (Clicks &divide; Impressions).
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <strong class="text-dark">Average Position:</strong> Rata-rata posisi impresi GSC — <em>bukan</em> ranking aktual pasti.
+            </div>
+        </div>
+    </div>
+
     @if ($dateFilterError)
         <x-nb.alert variant="warning" title="Filter Tanggal Tidak Valid" class="mb-3">
             {{ $dateFilterError }}

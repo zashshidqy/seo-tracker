@@ -454,50 +454,91 @@
                     </div>
                 </x-nb.card>
 
-                <x-nb.card title="Status Konfigurasi Sistem" :accent="true" class="flex-grow-1">
-                    <dl class="nb-kv-list">
-                        <div class="nb-kv-row">
-                            <dt>Pengguna Aktif</dt>
-                            <dd class="fw-bold">{{ $user->name }}</dd>
+                @if ($isAdmin)
+                    <x-nb.card title="Status Konfigurasi Sistem" :accent="true" class="flex-grow-1">
+                        <dl class="nb-kv-list">
+                            <div class="nb-kv-row">
+                                <dt>Pengguna Aktif</dt>
+                                <dd class="fw-bold">{{ $user->name }}</dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>Role Akses</dt>
+                                <dd>
+                                    <x-nb.badge variant="primary" icon="bi-shield-check">
+                                        {{ $user->role?->label() }}
+                                    </x-nb.badge>
+                                </dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>Perusahaan</dt>
+                                <dd>{{ $system['company_name'] !== '' ? $system['company_name'] : 'Belum dikonfigurasi (placeholder)' }}</dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>Allowlist Domain</dt>
+                                <dd>
+                                    @if (count($system['allowed_hosts']) > 0)
+                                        {{ implode(', ', $system['allowed_hosts']) }}
+                                    @else
+                                        <x-nb.badge variant="warning">Belum dikonfigurasi</x-nb.badge>
+                                    @endif
+                                </dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>OAuth GSC Env</dt>
+                                <dd>
+                                    @if ($system['gsc_env_configured'])
+                                        <x-nb.badge variant="pass">Tersedia di .env</x-nb.badge>
+                                    @else
+                                        <x-nb.badge variant="neutral" icon="bi-key">Pending kredensial</x-nb.badge>
+                                    @endif
+                                </dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>Zona Waktu UI</dt>
+                                <dd class="fw-semibold">{{ $system['timezone'] }}</dd>
+                            </div>
+                        </dl>
+                    </x-nb.card>
+                @else
+                    <x-nb.card title="Ringkasan Ranking &amp; Aksi Cepat" :accent="true" class="flex-grow-1">
+                        @if ($rankingOverview !== null)
+                            <dl class="nb-kv-list mb-3">
+                                <div class="nb-kv-row">
+                                    <dt>Keyword Dipantau</dt>
+                                    <dd class="fw-bold">{{ number_format($rankingOverview['total_keywords']) }} keyword</dd>
+                                </div>
+                                <div class="nb-kv-row">
+                                    <dt>Artikel Ditemukan (Desktop)</dt>
+                                    <dd class="fw-bold">{{ number_format($rankingOverview['desktop_found']) }}</dd>
+                                </div>
+                                <div class="nb-kv-row">
+                                    <dt>Artikel Ditemukan (Mobile)</dt>
+                                    <dd class="fw-bold">{{ number_format($rankingOverview['mobile_found']) }}</dd>
+                                </div>
+                                <div class="nb-kv-row">
+                                    <dt>Pemeriksaan Terakhir</dt>
+                                    <dd>
+                                        {{ $rankingOverview['latest_checked_at'] ? $rankingOverview['latest_checked_at']->timezone($tz)->format('d M Y, H:i') : 'Belum pernah' }}
+                                    </dd>
+                                </div>
+                            </dl>
+                        @endif
+
+                        <div class="d-flex flex-wrap gap-2">
+                            @if ($rankingOverview !== null)
+                                <x-nb.button :href="route('ranking-monitor.index')" size="sm" variant="primary" icon="bi-bar-chart-steps">
+                                    Cek Ranking Artikel
+                                </x-nb.button>
+                            @endif
+                            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
+                                Daftar Artikel
+                            </x-nb.button>
+                            <x-nb.button :href="route('reports.index')" size="sm" icon="bi-file-earmark-bar-graph">
+                                Buka Reports
+                            </x-nb.button>
                         </div>
-                        <div class="nb-kv-row">
-                            <dt>Role Akses</dt>
-                            <dd>
-                                <x-nb.badge variant="primary" icon="bi-shield-check">
-                                    {{ $user->role?->label() }}
-                                </x-nb.badge>
-                            </dd>
-                        </div>
-                        <div class="nb-kv-row">
-                            <dt>Perusahaan</dt>
-                            <dd>{{ $system['company_name'] !== '' ? $system['company_name'] : 'Belum dikonfigurasi (placeholder)' }}</dd>
-                        </div>
-                        <div class="nb-kv-row">
-                            <dt>Allowlist Domain</dt>
-                            <dd>
-                                @if (count($system['allowed_hosts']) > 0)
-                                    {{ implode(', ', $system['allowed_hosts']) }}
-                                @else
-                                    <x-nb.badge variant="warning">Belum dikonfigurasi</x-nb.badge>
-                                @endif
-                            </dd>
-                        </div>
-                        <div class="nb-kv-row">
-                            <dt>OAuth GSC Env</dt>
-                            <dd>
-                                @if ($system['gsc_env_configured'])
-                                    <x-nb.badge variant="pass">Tersedia di .env</x-nb.badge>
-                                @else
-                                    <x-nb.badge variant="neutral" icon="bi-key">Pending kredensial</x-nb.badge>
-                                @endif
-                            </dd>
-                        </div>
-                        <div class="nb-kv-row">
-                            <dt>Zona Waktu UI</dt>
-                            <dd class="fw-semibold">{{ $system['timezone'] }}</dd>
-                        </div>
-                    </dl>
-                </x-nb.card>
+                    </x-nb.card>
+                @endif
             </div>
         </div>
     </section>

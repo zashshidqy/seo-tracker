@@ -13,26 +13,21 @@
         $scope = $report['scope'];
     @endphp
 
-    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
-        <div>
-            <p class="text-muted small mb-1">
-                Ekspor laporan berdasarkan filter aktif dengan stempel waktu ({{ config('app.timezone') }}).
-                Data <strong>Google Search Console Performance</strong> dan <strong>Audit SEO Internal</strong>
-                dipisahkan secara tegas.
-            </p>
-            <div class="d-flex flex-wrap gap-2">
-                <span class="nb-badge nb-badge-neutral">
-                    <i class="bi bi-clock" aria-hidden="true"></i>
-                    Pratinjau: {{ $report['generated_at']->format('d M Y H:i') }} ({{ config('app.timezone') }})
-                </span>
-                <span class="nb-badge nb-badge-info">
-                    <i class="bi bi-shield-check" aria-hidden="true"></i>
-                    Excel Formula-Injection Safe
-                </span>
-            </div>
-        </div>
+    <x-nb.page-header
+        title="Reports & Export"
+        description="Ekspor ringkasan Audit SEO Internal dan performa Google Search Console berdasarkan filter periode. Kedua sumber data dipisahkan secara tegas."
+        :accent="true"
+    >
+        <x-slot:badges>
+            <x-nb.badge variant="neutral" icon="bi-clock">
+                Pratinjau: {{ $report['generated_at']->format('d M Y H:i') }} ({{ config('app.timezone') }})
+            </x-nb.badge>
+            <x-nb.badge variant="info" icon="bi-shield-check">
+                Excel Formula-Injection Safe
+            </x-nb.badge>
+        </x-slot:badges>
 
-        <div class="d-flex flex-wrap gap-2">
+        <x-slot:actions>
             <a href="{{ route('reports.export.pdf', $queryParams) }}" class="btn-nb btn-nb-primary btn-nb-sm">
                 <i class="bi bi-file-earmark-pdf-fill" aria-hidden="true"></i>
                 Export PDF
@@ -41,8 +36,8 @@
                 <i class="bi bi-file-earmark-spreadsheet-fill" aria-hidden="true"></i>
                 Export Excel (.xlsx)
             </a>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-nb.page-header>
 
     {{-- Filter Form --}}
     <x-nb.card class="mb-4" title="Filter Laporan">
