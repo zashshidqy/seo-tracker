@@ -338,15 +338,14 @@
                 />
 
                 <div class="mb-3">
-                    <label for="article_id" class="nb-label">Hubungkan Artikel Published (Opsional)</label>
-                    <select id="article_id" name="article_id" class="form-select nb-input">
-                        <option value="">— Tidak dihubungkan ke artikel tertentu —</option>
-                        @foreach ($articles as $article)
-                            <option value="{{ $article->id }}" @selected((int) old('article_id') === (int) $article->id)>
-                                {{ $article->title ?: '(Tanpa Judul)' }}
-                            </option>
-                        @endforeach
-                    </select>
+                    <x-nb.article-search
+                        id="modal_ranking_article_search"
+                        name="article_id"
+                        label="Hubungkan Artikel Published (Opsional)"
+                        placeholder="Cari judul, slug, atau URL artikel..."
+                        :selected-article="$selectedArticle"
+                        helper="Hanya menampilkan blog post WordPress berstatus publish."
+                    />
                 </div>
 
                 <x-nb.input

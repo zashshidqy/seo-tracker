@@ -84,9 +84,10 @@ class RankingMonitorController extends Controller
             }
         }
 
-        $articles = Article::publishedPosts()
-            ->orderBy('title')
-            ->get(['id', 'title', 'normalized_url', 'focus_keyword']);
+        $oldArticleId = (int) old('article_id', $request->query('article_id', 0));
+        $selectedArticle = $oldArticleId > 0
+            ? Article::publishedPosts()->find($oldArticleId, ['id', 'title', 'url', 'normalized_url', 'focus_keyword', 'focus_keyword_source'])
+            : null;
 
         return view('ranking.index', [
             'keywords' => $keywords,
@@ -95,7 +96,7 @@ class RankingMonitorController extends Controller
             'devices' => SerpDevice::all(),
             'search' => $search,
             'summary' => $summary,
-            'articles' => $articles,
+            'selectedArticle' => $selectedArticle,
             'provider' => $this->rankingService->provider(),
             'canManage' => $request->user()?->can('create', ManagedKeyword::class) ?? false,
         ]);
@@ -136,10 +137,6 @@ class RankingMonitorController extends Controller
 
         $gscReferences = $this->rankingService->latestGscReferences(collect([$managedKeyword]));
 
-        $articles = Article::publishedPosts()
-            ->orderBy('title')
-            ->get(['id', 'title', 'normalized_url']);
-
         return view('ranking.show', [
             'keyword' => $managedKeyword,
             'desktopLatest' => $this->rankingService->formatSnapshot($desktopSnapshots->first()),
@@ -147,7 +144,6 @@ class RankingMonitorController extends Controller
             'desktopSnapshots' => $desktopSnapshots,
             'mobileSnapshots' => $mobileSnapshots,
             'gscReference' => $gscReferences[$managedKeyword->keyword_hash] ?? null,
-            'articles' => $articles,
             'provider' => $this->rankingService->provider(),
             'canManage' => $request->user()?->can('update', $managedKeyword) ?? false,
             'rankingService' => $this->rankingService,

@@ -4,6 +4,7 @@ use App\Http\Controllers\AiSeoAssistantController;
 use App\Http\Controllers\AiUsageController;
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\ArticlePerformanceController;
+use App\Http\Controllers\ArticleSearchController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
@@ -46,6 +47,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // Article Management & Imports (authorization enforced via ArticlePolicy)
     Route::get('/articles', [ArticleController::class, 'index'])->name('articles.index');
+    Route::get('/articles/search', ArticleSearchController::class)
+        ->middleware('throttle:60,1')
+        ->name('articles.search');
     Route::get('/articles/create', [ArticleController::class, 'create'])->name('articles.create');
     Route::post('/articles', [ArticleController::class, 'store'])->name('articles.store');
     Route::post('/articles/import/csv', [ArticleController::class, 'importCsv'])

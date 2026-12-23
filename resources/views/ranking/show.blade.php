@@ -167,15 +167,14 @@
                         />
 
                         <div class="mb-3">
-                            <label for="edit_article_id" class="nb-label">Artikel WordPress Published</label>
-                            <select id="edit_article_id" name="article_id" class="form-select nb-input">
-                                <option value="">— Tidak dihubungkan ke artikel tertentu —</option>
-                                @foreach ($articles as $article)
-                                    <option value="{{ $article->id }}" @selected((int) old('article_id', $keyword->article_id) === (int) $article->id)>
-                                        {{ $article->title ?: '(Tanpa Judul)' }}
-                                    </option>
-                                @endforeach
-                            </select>
+                            <x-nb.article-search
+                                id="edit_ranking_article_search"
+                                name="article_id"
+                                label="Artikel WordPress Published"
+                                placeholder="Cari judul, slug, atau URL artikel..."
+                                :selected-article="$keyword->article"
+                                helper="Pilih artikel published target yang akan dicocokkan URL-nya pada hasil pencarian organik."
+                            />
                         </div>
 
                         <x-nb.input

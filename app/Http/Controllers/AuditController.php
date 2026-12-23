@@ -135,12 +135,22 @@ class AuditController extends Controller
     {
         Gate::authorize('compare', Audit::class);
 
-        $articles = Article::query()
-            ->whereHas('audits')
-            ->orderBy('title')
-            ->get(['id', 'title', 'normalized_url']);
+        $requestedArticleId = (int) $request->query('article_id', 0);
 
-        $selectedArticleId = (int) $request->query('article_id', $articles->first()?->id ?? 0);
+        $selectedArticle = $requestedArticleId > 0
+            ? Article::query()
+                ->publishedPosts()
+                ->whereHas('audits')
+                ->select(['id', 'title', 'url', 'normalized_url', 'focus_keyword', 'focus_keyword_source'])
+                ->find($requestedArticleId)
+            : Article::query()
+                ->publishedPosts()
+                ->whereHas('audits')
+                ->orderByDesc('updated_at')
+                ->select(['id', 'title', 'url', 'normalized_url', 'focus_keyword', 'focus_keyword_source'])
+                ->first();
+
+        $selectedArticleId = (int) ($selectedArticle?->id ?? 0);
 
         $snapshots = $selectedArticleId > 0
             ? Audit::query()
@@ -163,7 +173,7 @@ class AuditController extends Controller
         }
 
         return view('audits.compare', [
-            'articles' => $articles,
+            'selectedArticle' => $selectedArticle,
             'selectedArticleId' => $selectedArticleId,
             'snapshots' => $snapshots,
             'baseAuditId' => $baseId,

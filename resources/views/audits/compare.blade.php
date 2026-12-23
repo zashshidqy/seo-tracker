@@ -19,16 +19,15 @@
     <x-nb.card title="Pilih Artikel & Dua Snapshot Audit" :accent="true" class="mb-4">
         <form method="GET" action="{{ route('audits.compare') }}" class="row g-3 align-items-end">
             <div class="col-12 col-lg-4">
-                <label for="article_id" class="nb-label">Artikel</label>
-                <select id="article_id" name="article_id" class="form-select nb-input" data-auto-submit>
-                    @forelse ($articles as $article)
-                        <option value="{{ $article->id }}" @selected($selectedArticleId === $article->id)>
-                            {{ $article->title ?: $article->normalized_url }}
-                        </option>
-                    @empty
-                        <option value="">Belum ada artikel yang pernah diaudit</option>
-                    @endforelse
-                </select>
+                <x-nb.article-search
+                    id="audit_compare_article_search"
+                    name="article_id"
+                    label="Artikel (Pernah Diaudit)"
+                    placeholder="Cari judul atau URL artikel..."
+                    :selected-article="$selectedArticle"
+                    :has-audits-only="true"
+                    :auto-submit="true"
+                />
             </div>
 
             <div class="col-12 col-md-5 col-lg-3">

@@ -32,26 +32,28 @@ class AiSeoAssistantController extends Controller
         $readiness = $this->configService->readinessState();
         $dailySummary = $this->quotaService->getUserDailySummary($user);
 
-        $articles = Article::query()
-            ->publishedPosts()
-            ->orderBy('title')
-            ->limit(250)
-            ->get(['id', 'title', 'url', 'focus_keyword']);
-
-        $selectedArticleId = (int) $request->query('article_id', old('article_id', $articles->first()?->id ?? 0));
+        $hasArticles = Article::query()->publishedPosts()->exists();
+        $requestedArticleId = (int) $request->query('article_id', old('article_id', 0));
         $selectedRequestType = AiRequestType::tryFrom((string) $request->query('request_type', old('request_type', AiRequestType::FullAnalysis->value)))
             ?? AiRequestType::FullAnalysis;
 
         $activeAnalysis = null;
         $requestedAnalysisId = (int) $request->query('analysis_id', 0);
         if ($requestedAnalysisId > 0) {
-            $candidate = AiSeoAnalysis::query()->with('article:id,title,url')->find($requestedAnalysisId);
+            $candidate = AiSeoAnalysis::query()->with('article:id,title,url,normalized_url,focus_keyword,focus_keyword_source')->find($requestedAnalysisId);
             if ($candidate !== null && $user->can('view', $candidate)) {
                 $activeAnalysis = $candidate;
-                $selectedArticleId = (int) $candidate->article_id;
+                $requestedArticleId = (int) $candidate->article_id;
                 $selectedRequestType = $candidate->request_type;
             }
         }
+
+        $selectedArticle = $requestedArticleId > 0
+            ? Article::query()
+                ->publishedPosts()
+                ->select(['id', 'title', 'url', 'normalized_url', 'focus_keyword', 'focus_keyword_source'])
+                ->find($requestedArticleId)
+            : null;
 
         // History strictly scoped to the authenticated user's own analyses.
         $history = AiSeoAnalysis::query()
@@ -65,9 +67,9 @@ class AiSeoAssistantController extends Controller
             'settings' => $settings,
             'readiness' => $readiness,
             'dailySummary' => $dailySummary,
-            'articles' => $articles,
+            'hasArticles' => $hasArticles,
+            'selectedArticle' => $selectedArticle,
             'requestTypes' => AiRequestType::cases(),
-            'selectedArticleId' => $selectedArticleId,
             'selectedRequestType' => $selectedRequestType,
             'activeAnalysis' => $activeAnalysis,
             'history' => $history,

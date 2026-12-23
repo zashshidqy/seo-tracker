@@ -98,7 +98,7 @@
         {{-- Left: Article Selector & Analysis Form --}}
         <div class="col-12 col-lg-7">
             <x-nb.card title="Analisis Artikel dengan AI" :accent="true">
-                @if ($articles->isEmpty())
+                @if (! $hasArticles)
                     <x-nb.state
                         variant="empty"
                         icon="bi-file-earmark-text"
@@ -116,19 +116,15 @@
                         @csrf
 
                         <div class="mb-3">
-                            <label for="article_id" class="nb-label">
-                                Pilih Artikel Aktif <span class="text-danger" aria-hidden="true">*</span>
-                            </label>
-                            <select id="article_id" name="article_id" class="form-select nb-input" required>
-                                @foreach ($articles as $article)
-                                    <option value="{{ $article->id }}" @selected((int) $selectedArticleId === (int) $article->id)>
-                                        {{ $article->title ?: '(Tanpa Judul)' }} — {{ $article->url }}
-                                    </option>
-                                @endforeach
-                            </select>
-                            @error('article_id')
-                                <div class="nb-error-text" role="alert">{{ $message }}</div>
-                            @enderror
+                            <x-nb.article-search
+                                id="ai_article_search"
+                                name="article_id"
+                                label="Cari & Pilih Artikel Published"
+                                placeholder="Ketik minimal 2 karakter judul, slug, atau URL artikel..."
+                                :selected-article="$selectedArticle"
+                                :required="true"
+                                helper="Hanya menampilkan artikel blog WordPress published (post_type=post)."
+                            />
                         </div>
 
                         <div class="mb-3">
