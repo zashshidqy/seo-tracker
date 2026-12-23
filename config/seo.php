@@ -46,7 +46,7 @@ return [
     'features' => [
         'keyword_monitor' => (bool) env('SEO_FEATURE_KEYWORD_MONITOR', false),
         'article_performance' => (bool) env('SEO_FEATURE_ARTICLE_PERFORMANCE', false),
-        'ai_assistant' => (bool) env('SEO_FEATURE_AI_ASSISTANT', false),
+        'ai_assistant' => (bool) env('SEO_FEATURE_AI_ASSISTANT', true),
     ],
 
     // Production transport security controls (keep HSTS disabled during initial SSL verification).

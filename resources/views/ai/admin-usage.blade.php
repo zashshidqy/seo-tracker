@@ -143,10 +143,10 @@
                             name="ai_gemini_model"
                             class="form-control nb-input"
                             value="{{ old('ai_gemini_model', $settings['model']) }}"
-                            placeholder="gemini-2.5-flash"
+                            placeholder="gemini-3.5-flash-lite"
                         >
                         <div class="nb-help-text">
-                            Gunakan model Flash yang tersedia di project Google AI Studio Anda. API key hanya dikonfigurasi melalui <code>GEMINI_API_KEY</code> di <code>.env</code> server.
+                            Gunakan model Gemini Flash aktif yang tersedia di Google AI Studio (rekomendasi: <code>gemini-3.5-flash-lite</code>). API key hanya dikonfigurasi melalui <code>GEMINI_API_KEY</code> di <code>.env</code> server.
                         </div>
                         @error('ai_gemini_model')
                             <div class="nb-error-text" role="alert">{{ $message }}</div>

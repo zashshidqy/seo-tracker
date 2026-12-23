@@ -235,6 +235,8 @@ class UiShellTest extends TestCase
             route('audits.compare') => 'Audit History',
             route('seo-issues.index') => 'SEO Issues',
             route('seo-issues.show', $issue) => 'SEO Issues',
+            route('ai.assistant.index') => 'AI SEO Assistant',
+            route('ai.usage.index') => 'AI Usage &amp; Credits',
             route('performance.index') => 'GSC Performance',
             route('google.sync-runs.index') => 'GSC Performance',
             route('reports.index') => 'Reports',
@@ -243,6 +245,7 @@ class UiShellTest extends TestCase
             route('users.index') => 'User Management',
             route('users.create') => 'User Management',
             route('operations.index') => 'Operations',
+            route('ai.usage.admin') => 'AI Admin &amp; Quotas',
             route('profile.show') => 'Profil Saya',
         ];
 
@@ -272,9 +275,6 @@ class UiShellTest extends TestCase
             $this->assertStringNotContainsString('SERP Ranking', $html);
             $this->assertStringNotContainsString('Keyword Monitor', $html);
             $this->assertStringNotContainsString('Article Performance', $html);
-            $this->assertStringNotContainsString('AI SEO Assistant', $html);
-            $this->assertStringNotContainsString('AI Usage &amp; Credits', $html);
-            $this->assertStringNotContainsString('AI Admin &amp; Quotas', $html);
 
             $this->assertMatchesRegularExpression(
                 '/class="nb-nav-link is-active"[\s\S]*?<span class="nb-sidebar-text">'.preg_quote($expectedLabel, '/').'<\/span>/m',

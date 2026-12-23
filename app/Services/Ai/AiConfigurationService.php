@@ -60,18 +60,18 @@ class AiConfigurationService
 
         $model = isset($rows['ai_gemini_model']) && filled($rows['ai_gemini_model']->value)
             ? trim((string) $rows['ai_gemini_model']->value)
-            : trim((string) config('ai.gemini.model', 'gemini-2.5-flash'));
+            : trim((string) config('ai.gemini.model', 'gemini-3.5-flash-lite'));
 
         return [
             'enabled' => $enabled,
             'data_sharing_approved' => $dataSharingApproved,
             'api_key_configured' => $this->apiKey() !== '',
             'provider' => (string) config('ai.provider', 'gemini'),
-            'model' => $model !== '' ? $model : 'gemini-2.5-flash',
+            'model' => $model !== '' ? $model : 'gemini-3.5-flash-lite',
             'prompt_version' => (string) config('ai.prompt_version', 'v1.0'),
             'default_daily_credits' => $defaultDailyCredits,
             'max_input_chars' => max(500, (int) config('ai.limits.max_input_chars', 8000)),
-            'max_output_tokens' => max(200, (int) config('ai.limits.max_output_tokens', 800)),
+            'max_output_tokens' => max(200, (int) config('ai.limits.max_output_tokens', 2048)),
             'timeout_seconds' => max(5, (int) config('ai.limits.timeout_seconds', 30)),
             'max_gsc_queries' => max(1, (int) config('ai.limits.max_gsc_queries', 15)),
             'cache_ttl_hours' => max(1, (int) config('ai.limits.cache_ttl_hours', 24)),

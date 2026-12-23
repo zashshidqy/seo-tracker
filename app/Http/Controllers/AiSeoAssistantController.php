@@ -33,7 +33,7 @@ class AiSeoAssistantController extends Controller
         $dailySummary = $this->quotaService->getUserDailySummary($user);
 
         $articles = Article::query()
-            ->where('is_active', true)
+            ->publishedPosts()
             ->orderBy('title')
             ->limit(250)
             ->get(['id', 'title', 'url', 'focus_keyword']);
@@ -78,7 +78,7 @@ class AiSeoAssistantController extends Controller
     public function analyze(RunAiAnalysisRequest $request): RedirectResponse
     {
         $validated = $request->validated();
-        $article = Article::query()->where('is_active', true)->findOrFail((int) $validated['article_id']);
+        $article = Article::query()->publishedPosts()->findOrFail((int) $validated['article_id']);
         $requestType = AiRequestType::from((string) $validated['request_type']);
 
         $analysis = $this->assistantService->analyze(

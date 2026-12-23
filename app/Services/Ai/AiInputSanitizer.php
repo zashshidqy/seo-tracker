@@ -3,10 +3,12 @@
 namespace App\Services\Ai;
 
 use App\Enums\GscReportType;
+use App\Enums\IssueStatus;
 use App\Enums\SyncStatus;
 use App\Models\Article;
 use App\Models\GscPerformanceRow;
 use App\Models\GscSyncRun;
+use App\Models\SeoIssue;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Seo\Crawler\SafeHttpFetcher;
 use App\Services\Seo\Parser\HtmlDocumentParser;
@@ -67,14 +69,16 @@ class AiInputSanitizer
         }
 
         $gscQueries = $includeGscQueries ? $this->fetchBoundedGscQueries() : [];
+        $seoIssues = $this->fetchOpenSeoIssues($article);
 
-        // Reserve budget for metadata/headings/queries, then truncate main content strictly to max_input_chars.
+        // Reserve budget for metadata/headings/issues/queries, then truncate main content strictly to max_input_chars.
         $metadataBudget = mb_strlen($title)
             + mb_strlen((string) $article->url)
             + mb_strlen((string) ($article->focus_keyword ?? ''))
             + mb_strlen($metaDescription)
             + mb_strlen(implode(' ', $h1))
             + mb_strlen(implode(' ', $h2))
+            + mb_strlen(implode(' ', $seoIssues))
             + mb_strlen(implode(' ', $gscQueries));
 
         $contentBudget = max(250, $limit - $metadataBudget);
@@ -88,6 +92,7 @@ class AiInputSanitizer
             'h2' => array_values(array_filter($h2, static fn (string $v): bool => $v !== '')),
             'meta_description' => $this->truncate($metaDescription, 320),
             'content_excerpt' => $truncatedBody,
+            'seo_issues' => $seoIssues,
             'gsc_queries' => $gscQueries,
             'content_source' => $source,
             'input_chars' => $metadataBudget + mb_strlen($truncatedBody),
@@ -140,6 +145,38 @@ class AiInputSanitizer
         }
 
         return rtrim(mb_substr($text, 0, max(1, $maxChars - 3))).'...';
+    }
+
+    /**
+     * Fetch concise open SEO Checker issues from the article's latest audit (if available).
+     *
+     * @return list<string>
+     */
+    private function fetchOpenSeoIssues(Article $article): array
+    {
+        if (! $article->exists) {
+            return [];
+        }
+
+        $latestAudit = $article->latestAudit()->first();
+        if ($latestAudit === null) {
+            return [];
+        }
+
+        return SeoIssue::query()
+            ->where('audit_id', $latestAudit->id)
+            ->whereIn('status', [IssueStatus::Open->value, IssueStatus::InProgress->value])
+            ->orderBy('id')
+            ->limit(10)
+            ->get(['severity', 'title'])
+            ->map(fn (SeoIssue $issue): string => sprintf(
+                '[%s] %s',
+                strtoupper($issue->severity->value),
+                $this->sanitizePlainText((string) $issue->title)
+            ))
+            ->filter(static fn (string $line): bool => $line !== '')
+            ->values()
+            ->all();
     }
 
     /**

@@ -24,9 +24,6 @@ class InternshipReportScopeTest extends TestCase
             '/article-performance',
             '/serp-ranking',
             '/manage-keywords',
-            '/ai-seo-assistant',
-            '/ai-usage',
-            '/ai-usage/admin',
         ];
 
         foreach ($disabledGetRoutes as $uri) {
@@ -37,6 +34,14 @@ class InternshipReportScopeTest extends TestCase
 
         $this->actingAs($admin)->post('/keywords/sync')->assertNotFound();
         $this->actingAs($admin)->post('/article-performance/sync')->assertNotFound();
+
+        // AI Assistant is restored by default, and can still be disabled cleanly via feature flag.
+        $this->actingAs($admin)->get('/ai-seo-assistant')->assertOk();
+        $this->actingAs($admin)->get('/ai-usage')->assertOk();
+        $this->actingAs($admin)->get('/ai-usage/admin')->assertOk();
+
+        config(['seo.features.ai_assistant' => false]);
+        $this->actingAs($admin)->get('/ai-seo-assistant')->assertNotFound();
         $this->actingAs($admin)->post('/ai-seo-assistant/analyze')->assertNotFound();
     }
 
@@ -70,9 +75,9 @@ class InternshipReportScopeTest extends TestCase
             $response->assertOk();
             $response->assertDontSee('Keyword Monitor');
             $response->assertDontSee('Article Performance');
-            $response->assertDontSee('AI SEO Assistant');
-            $response->assertDontSee('AI Usage &amp; Credits', false);
-            $response->assertDontSee('AI Admin &amp; Quotas', false);
+            $response->assertSee('AI SEO Assistant');
+            $response->assertSee('AI Usage &amp; Credits', false);
+            $response->assertSee('AI Admin &amp; Quotas', false);
         }
     }
 

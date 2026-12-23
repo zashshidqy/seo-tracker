@@ -47,6 +47,17 @@ class GeminiClient
         $endpoint = "{$baseUrl}/models/{$model}:generateContent";
         $timeout = (int) $settings['timeout_seconds'];
 
+        // Disable hidden thinking tokens on Gemini 2.5 Flash models for structured JSON outputs
+        // so the token budget is never exhausted before visible JSON output is emitted.
+        if (
+            str_starts_with(strtolower($model), 'gemini-2.5-flash')
+            && isset($payload['generationConfig'])
+            && is_array($payload['generationConfig'])
+            && ! isset($payload['generationConfig']['thinkingConfig'])
+        ) {
+            $payload['generationConfig']['thinkingConfig'] = ['thinkingBudget' => 0];
+        }
+
         $lastException = null;
 
         for ($attempt = 1; $attempt <= self::MAX_TRANSIENT_ATTEMPTS; $attempt++) {
@@ -124,7 +135,7 @@ class GeminiClient
             if ($status === 404 || str_contains($providerMessage, 'not found') || str_contains($providerMessage, 'not supported')) {
                 throw new AiProviderException(
                     'INVALID_MODEL',
-                    "Model Gemini '{$model}' tidak tersedia atau tidak mendukung generateContent.",
+                    "Model Gemini '{$model}' tidak tersedia atau sudah tidak mendukung generateContent. Perbarui model pada panel AI Admin (misalnya gemini-3.5-flash-lite).",
                     $status,
                     false
                 );

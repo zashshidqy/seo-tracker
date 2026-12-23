@@ -47,20 +47,33 @@ class GeminiResponseParser
 
         $rawText = '';
         foreach ($parts as $part) {
-            if (is_array($part) && isset($part['text']) && is_string($part['text'])) {
+            if (! is_array($part) || ! empty($part['thought'])) {
+                continue;
+            }
+            if (isset($part['text']) && is_string($part['text'])) {
                 $rawText .= $part['text'];
             }
         }
 
+        $finishReason = strtoupper((string) ($candidates[0]['finishReason'] ?? ''));
+
         $trimmed = $this->stripCodeFences(trim($rawText));
         if ($trimmed === '') {
-            throw new AiProviderException('EMPTY_RESPONSE', 'Teks output Gemini kosong.', 200, false);
+            $message = $finishReason === 'MAX_TOKENS'
+                ? 'Output Gemini terpotong karena batas max_output_tokens terlalu kecil.'
+                : 'Teks output Gemini kosong.';
+
+            throw new AiProviderException('EMPTY_RESPONSE', $message, 200, false);
         }
 
         try {
             $decoded = json_decode($trimmed, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
-            throw new AiProviderException('MALFORMED_JSON', 'Respons AI tidak berupa JSON terstruktur yang valid.', 200, false);
+            $message = $finishReason === 'MAX_TOKENS'
+                ? 'Respons JSON Gemini terpotong akibat batas token output (MAX_TOKENS).'
+                : 'Respons AI tidak berupa JSON terstruktur yang valid.';
+
+            throw new AiProviderException('MALFORMED_JSON', $message, 200, false);
         }
 
         if (! is_array($decoded)) {

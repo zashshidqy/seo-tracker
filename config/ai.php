@@ -11,7 +11,7 @@ return [
 
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY', ''),
-        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
         'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
     ],
 
@@ -22,7 +22,7 @@ return [
 
     'limits' => [
         'max_input_chars' => max(500, (int) env('AI_MAX_INPUT_CHARS', 8000)),
-        'max_output_tokens' => max(200, (int) env('AI_MAX_OUTPUT_TOKENS', 800)),
+        'max_output_tokens' => max(200, (int) env('AI_MAX_OUTPUT_TOKENS', 2048)),
         'timeout_seconds' => max(5, (int) env('AI_TIMEOUT_SECONDS', 30)),
         'max_gsc_queries' => 15,
         'cache_ttl_hours' => 24,

@@ -63,9 +63,61 @@ class AiServicesUnitTest extends TestCase
         $this->assertStringNotContainsString('Approved GSC Related Queries', $payloadWithoutGsc['contents'][0]['parts'][0]['text']);
 
         $context['gsc_queries'] = ['harga cctv pabrik', 'kamera gudang'];
+        $context['seo_issues'] = ['[HIGH] Meta description terlalu pendek'];
         $payloadWithGsc = $builder->buildPayload(AiRequestType::KeywordSuggestions, $context, 600);
         $this->assertStringContainsString('Approved GSC Related Queries', $payloadWithGsc['contents'][0]['parts'][0]['text']);
         $this->assertStringContainsString('harga cctv pabrik', $payloadWithGsc['contents'][0]['parts'][0]['text']);
+        $this->assertStringContainsString('Open SEO Checker Issues', $payloadWithGsc['contents'][0]['parts'][0]['text']);
+        $this->assertStringContainsString('Meta description terlalu pendek', $payloadWithGsc['contents'][0]['parts'][0]['text']);
+    }
+
+    public function test_response_parser_ignores_thinking_parts_and_flags_max_tokens_cleanly(): void
+    {
+        $parser = new GeminiResponseParser;
+
+        $jsonBody = json_encode([
+            'search_intent' => [
+                'classification' => 'informational',
+                'explanation' => 'Artikel edukasi pemilihan kamera.',
+                'suggested_content_angle' => 'Panduan langkah demi langkah.',
+                'related_recommendations' => ['Tambahkan FAQ singkat'],
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $parsed = $parser->parse([
+            'candidates' => [
+                [
+                    'finishReason' => 'STOP',
+                    'content' => [
+                        'parts' => [
+                            ['thought' => true, 'text' => 'Internal reasoning that is not JSON'],
+                            ['text' => $jsonBody],
+                        ],
+                    ],
+                ],
+            ],
+        ], AiRequestType::SearchIntent);
+
+        $this->assertSame('informational', $parsed['result']['search_intent']['classification']);
+
+        try {
+            $parser->parse([
+                'candidates' => [
+                    [
+                        'finishReason' => 'MAX_TOKENS',
+                        'content' => [
+                            'parts' => [
+                                ['thought' => true, 'text' => 'Thought consumed all tokens'],
+                            ],
+                        ],
+                    ],
+                ],
+            ], AiRequestType::FullAnalysis);
+            $this->fail('Expected AiProviderException when MAX_TOKENS leaves empty visible output');
+        } catch (AiProviderException $exception) {
+            $this->assertSame('EMPTY_RESPONSE', $exception->errorCode);
+            $this->assertStringContainsString('max_output_tokens', $exception->getMessage());
+        }
     }
 
     public function test_response_parser_computes_laravel_char_lengths_maps_usage_and_rejects_malformed_json(): void
