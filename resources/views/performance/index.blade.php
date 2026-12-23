@@ -24,31 +24,20 @@
             || $hasTextOrDeviceFilter;
     @endphp
 
-    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
-        <div class="min-w-0">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                <span class="nb-badge nb-badge-info">
-                    <i class="bi bi-google" aria-hidden="true"></i>
-                    Sumber: Google Search Console API
-                </span>
-                @if ($connection && filled($connection->property_url))
-                    <span class="nb-badge nb-badge-neutral text-truncate" style="max-width: 100%;">
-                        <i class="bi bi-globe2" aria-hidden="true"></i>
-                        {{ $connection->property_url }}
-                    </span>
-                @endif
-                <span class="nb-badge nb-badge-neutral">
-                    <i class="bi bi-clock" aria-hidden="true"></i>
-                    Tanggal GSC: PT (America/Los_Angeles)
-                </span>
-            </div>
-            <p class="text-muted small mb-0">
-                Data performa pencarian resmi Google Search Console (Clicks, Impressions, CTR, dan <strong>Posisi Rata-rata / Average Position</strong> — bukan ranking aktual real-time).
-                Terpisah secara ketat dari penilaian Audit SEO Internal.
-            </p>
-        </div>
+    <x-nb.page-header
+        title="Google Search Console Performance"
+        description="Data performa pencarian resmi Google Search Console (Clicks, Impressions, CTR, dan Posisi Rata-rata / Average Position — bukan ranking aktual real-time). Terpisah secara ketat dari penilaian Audit SEO Internal."
+        :accent="true"
+    >
+        <x-slot:badges>
+            <x-nb.badge variant="info" icon="bi-google">Sumber: Google Search Console API</x-nb.badge>
+            @if ($connection && filled($connection->property_url))
+                <x-nb.badge variant="neutral" icon="bi-globe2">{{ $connection->property_url }}</x-nb.badge>
+            @endif
+            <x-nb.badge variant="neutral" icon="bi-clock">Tanggal GSC: PT (America/Los_Angeles)</x-nb.badge>
+        </x-slot:badges>
 
-        <div class="d-flex flex-wrap gap-2">
+        <x-slot:actions>
             <a href="{{ route('google.sync-runs.index') }}" class="btn-nb btn-nb-sm">
                 <i class="bi bi-list-task" aria-hidden="true"></i>
                 Riwayat Sync
@@ -64,31 +53,33 @@
                     Sync GSC Sekarang
                 </button>
             @endif
+        </x-slot:actions>
+    </x-nb.page-header>
+
+    {{-- Quick Dimension Preset Switcher (horizontally scrollable on smartphone, wrapped on tablet/desktop) --}}
+    <div class="nb-preset-tabs-wrap mb-3">
+        <div class="nb-preset-tabs" role="navigation" aria-label="Preset dimensi GSC">
+            @foreach ($presets as $option)
+                <a
+                    href="{{ route('performance.index', array_filter([
+                        'preset' => $option->value,
+                        'report_type' => $reportType->value,
+                        'period' => $periodRange->isExplicit ? $periodRange->preset->value : null,
+                        'start_date' => $periodRange->preset === \App\Enums\PeriodPreset::Custom && $periodRange->isValid ? $periodRange->startDate : null,
+                        'end_date' => $periodRange->preset === \App\Enums\PeriodPreset::Custom && $periodRange->isValid ? $periodRange->endDate : null,
+                    ])) }}"
+                    class="nb-preset-tab {{ $preset === $option ? 'is-active' : '' }}"
+                    @if ($preset === $option) aria-current="true" @endif
+                >
+                    {{ $option->label() }}
+                </a>
+            @endforeach
         </div>
     </div>
 
-    {{-- Quick Dimension Preset Switcher --}}
-    <div class="nb-preset-tabs mb-3" role="navigation" aria-label="Preset dimensi GSC">
-        @foreach ($presets as $option)
-            <a
-                href="{{ route('performance.index', array_filter([
-                    'preset' => $option->value,
-                    'report_type' => $reportType->value,
-                    'period' => $periodRange->isExplicit ? $periodRange->preset->value : null,
-                    'start_date' => $periodRange->preset === \App\Enums\PeriodPreset::Custom && $periodRange->isValid ? $periodRange->startDate : null,
-                    'end_date' => $periodRange->preset === \App\Enums\PeriodPreset::Custom && $periodRange->isValid ? $periodRange->endDate : null,
-                ])) }}"
-                class="nb-preset-tab {{ $preset === $option ? 'is-active' : '' }}"
-                @if ($preset === $option) aria-current="true" @endif
-            >
-                {{ $option->label() }}
-            </a>
-        @endforeach
-    </div>
-
     {{-- Plain-language Metric Glossary for Staff & Management --}}
-    <div class="p-3 mb-3 border border-2 border-dark rounded bg-white small">
-        <div class="fw-bold mb-1">
+    <div class="nb-info-strip mb-3 small">
+        <div class="fw-bold mb-2">
             <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>
             Cara Membaca Metrik Google Search Console
         </div>
@@ -135,7 +126,7 @@
     </x-nb.card>
 
     {{-- Dimension, Device & Search Filter Bar --}}
-    <x-nb.card class="mb-4">
+    <x-nb.card class="mb-4" title="Filter Laporan & Pencarian">
         <form method="GET" action="{{ route('performance.index') }}" class="row g-3 align-items-end">
             @if ($periodRange->isExplicit && $periodRange->isValid)
                 <input type="hidden" name="period" value="{{ $periodRange->preset->value }}">
@@ -144,6 +135,7 @@
                     <input type="hidden" name="end_date" value="{{ $periodRange->endDate }}">
                 @endif
             @endif
+
             <div class="col-12 col-sm-6 col-lg-3">
                 <label for="preset" class="nb-label mb-1">Preset Dimensi</label>
                 <select id="preset" name="preset" class="form-select nb-input">
@@ -344,10 +336,10 @@
             </x-nb.alert>
         @endif
 
-        {{-- Summary Metric Cards (Strict Aggregate CTR & Weighted Position) --}}
+        {{-- Summary Metric Cards (2x2 on mobile/tablet, 4-col on xl desktop) --}}
         @if ($summary !== null)
             <div class="row g-3 mb-4">
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <x-nb.metric-card
                         label="Total Clicks"
                         :value="number_format($summary['clicks'])"
@@ -357,7 +349,7 @@
                         source="GSC API"
                     />
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <x-nb.metric-card
                         label="Total Impressions"
                         :value="number_format($summary['impressions'])"
@@ -367,7 +359,7 @@
                         source="GSC API"
                     />
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <x-nb.metric-card
                         label="Aggregate CTR"
                         :value="$summary['ctr_pct'] !== null ? number_format($summary['ctr_pct'], 2) . '%' : '—'"
@@ -377,7 +369,7 @@
                         source="GSC API"
                     />
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <x-nb.metric-card
                         label="Avg. Position"
                         :value="$summary['avg_position'] !== null ? number_format($summary['avg_position'], 2) : '—'"
@@ -420,7 +412,7 @@
             </x-nb.card>
         @endif
 
-        {{-- Dimension Table or Empty State --}}
+        {{-- Dimension Table (Desktop/Tablet) + Clean Card List (Mobile) or Empty State --}}
         @if ($state === 'empty')
             <x-nb.state
                 variant="empty"
@@ -455,15 +447,15 @@
                         <div class="small text-muted">
                             @if (($report['source'] ?? 'synced_db') === 'live_api')
                                 Sumber: Google Search Console API (Live)
-                                • Periode: {{ $periodRange->startDate }} s.d. {{ $periodRange->endDate }} (PT)
+                                &middot; Periode: {{ $periodRange->startDate }} s.d. {{ $periodRange->endDate }} (PT)
                                 @if (! empty($report['latest_available_date']))
-                                    • Data terakhir: {{ $report['latest_available_date'] }}
+                                    &middot; Data terakhir: {{ $report['latest_available_date'] }}
                                 @endif
                             @else
-                                Sync Run #{{ $latestRun?->id }} • Selesai:
+                                Sync Run #{{ $latestRun?->id }} &middot; Selesai:
                                 {{ $latestRun?->completed_at?->timezone(config('app.timezone'))->format('d M Y H:i') ?? '—' }}
                                 ({{ config('app.timezone') }})
-                                • Periode GSC: {{ $latestRun?->start_date?->toDateString() }} s.d. {{ $latestRun?->end_date?->toDateString() }} (PT)
+                                &middot; Periode GSC: {{ $latestRun?->start_date?->toDateString() }} s.d. {{ $latestRun?->end_date?->toDateString() }} (PT)
                             @endif
                         </div>
                     </div>
@@ -471,6 +463,60 @@
                         {{ number_format($rows->total()) }} baris
                     </span>
                 </x-slot:toolbar>
+
+                {{-- Mobile Card List (< 768px): readable full URLs & queries with 2x2 metrics grid --}}
+                <x-slot:mobileCards>
+                    @foreach ($rows as $row)
+                        <div class="nb-mobile-card-item">
+                            <div class="d-flex flex-column gap-1 min-w-0">
+                                @foreach ($dimensions as $dimIndex => $dim)
+                                    @php
+                                        $dimValue = (string) ($row->dimensions[$dim] ?? '—');
+                                    @endphp
+                                    @if ($dim === 'page' && str_starts_with($dimValue, 'http'))
+                                        <a
+                                            href="{{ $dimValue }}"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="nb-mobile-card-title text-decoration-underline"
+                                        >
+                                            {{ $dimValue }}
+                                        </a>
+                                    @elseif ($dimIndex === 0)
+                                        <div class="nb-mobile-card-title">{{ $dimValue }}</div>
+                                    @else
+                                        <div class="nb-mobile-card-meta">
+                                            <span class="nb-badge nb-badge-neutral">{{ strtoupper($dim) }}: {{ $dimValue }}</span>
+                                        </div>
+                                    @endif
+                                @endforeach
+                            </div>
+
+                            <div class="nb-mobile-metric-grid">
+                                <div class="nb-mobile-metric-cell">
+                                    <div class="nb-mobile-metric-label">Clicks</div>
+                                    <div class="nb-mobile-metric-value">{{ number_format((int) $row->clicks) }}</div>
+                                </div>
+                                <div class="nb-mobile-metric-cell">
+                                    <div class="nb-mobile-metric-label">Impressions</div>
+                                    <div class="nb-mobile-metric-value">{{ number_format((int) $row->impressions) }}</div>
+                                </div>
+                                <div class="nb-mobile-metric-cell">
+                                    <div class="nb-mobile-metric-label">CTR</div>
+                                    <div class="nb-mobile-metric-value">
+                                        {{ $row->ctr !== null ? number_format(((float) $row->ctr) * 100, 2) . '%' : '—' }}
+                                    </div>
+                                </div>
+                                <div class="nb-mobile-metric-cell">
+                                    <div class="nb-mobile-metric-label">Avg. Position</div>
+                                    <div class="nb-mobile-metric-value">
+                                        {{ $row->position !== null ? number_format((float) $row->position, 2) : '—' }}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </x-slot:mobileCards>
 
                 <x-slot:head>
                     <tr>
@@ -505,12 +551,12 @@
                                 @endif
                             </td>
                         @endforeach
-                        <td class="text-end fw-bold text-nowrap">{{ number_format((int) $row->clicks) }}</td>
-                        <td class="text-end text-nowrap">{{ number_format((int) $row->impressions) }}</td>
-                        <td class="text-end text-nowrap">
+                        <td class="text-end fw-bold text-nowrap tabular-nums">{{ number_format((int) $row->clicks) }}</td>
+                        <td class="text-end text-nowrap tabular-nums">{{ number_format((int) $row->impressions) }}</td>
+                        <td class="text-end text-nowrap tabular-nums">
                             {{ $row->ctr !== null ? number_format(((float) $row->ctr) * 100, 2) . '%' : '—' }}
                         </td>
-                        <td class="text-end text-nowrap">
+                        <td class="text-end text-nowrap tabular-nums">
                             {{ $row->position !== null ? number_format((float) $row->position, 2) : '—' }}
                         </td>
                     </tr>
@@ -533,12 +579,12 @@
 
                 <div class="alert alert-light border border-2 border-dark small mb-3">
                     <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>
-                    Properti aktif: <strong>{{ $connection->property_url }}</strong>.
+                    Properti aktif: <strong class="text-break">{{ $connection->property_url }}</strong>.
                     Tanggal periode mengikuti zona waktu <strong>America/Los_Angeles (PT)</strong> sesuai API resmi GSC.
                 </div>
 
                 <div class="row g-3">
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label for="sync_start_date" class="nb-label mb-1">Start Date (PT)</label>
                         <input
                             type="date"
@@ -549,7 +595,7 @@
                             required
                         >
                     </div>
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label for="sync_end_date" class="nb-label mb-1">End Date (PT)</label>
                         <input
                             type="date"
@@ -572,7 +618,7 @@
                         </select>
                     </div>
 
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label for="sync_report_type" class="nb-label mb-1">Report Type</label>
                         <select id="sync_report_type" name="report_type" class="form-select nb-input" required>
                             @foreach ($reportTypes as $option)
@@ -583,7 +629,7 @@
                         </select>
                     </div>
 
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label for="sync_data_state" class="nb-label mb-1">Data State</label>
                         <select id="sync_data_state" name="data_state" class="form-select nb-input">
                             @foreach ($dataStates as $option)
