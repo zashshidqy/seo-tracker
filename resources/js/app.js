@@ -71,6 +71,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Collapsible sidebar navigation groups (e.g. SEO Tools for Staff & Management)
+    document.querySelectorAll('[data-nav-accordion]').forEach((toggle) => {
+        toggle.addEventListener('click', () => {
+            const targetId = toggle.getAttribute('data-nav-accordion');
+            if (!targetId) {
+                return;
+            }
+            const submenu = document.getElementById(targetId);
+            if (!submenu) {
+                return;
+            }
+            const willOpen = submenu.classList.contains('d-none');
+            submenu.classList.toggle('d-none', !willOpen);
+            toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            toggle.closest('.nb-nav-group')?.classList.toggle('is-open', willOpen);
+        });
+    });
+
     // CSP-safe confirmation prompts on destructive forms (replaces inline onsubmit)
     document.querySelectorAll('form[data-confirm]').forEach((form) => {
         form.addEventListener('submit', (event) => {

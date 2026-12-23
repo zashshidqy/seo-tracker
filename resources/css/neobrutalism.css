@@ -266,6 +266,44 @@ body {
     font-weight: 700;
 }
 
+.nb-nav-group-toggle {
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.nb-nav-group-toggle.is-group-active {
+    background-color: var(--nb-surface-muted);
+    border-color: var(--nb-border);
+    font-weight: 700;
+}
+
+.nb-nav-chevron {
+    font-size: 0.78rem;
+    transition: transform 0.16s ease;
+    flex-shrink: 0;
+}
+
+.nb-nav-group.is-open .nb-nav-chevron {
+    transform: rotate(180deg);
+}
+
+.nb-nav-submenu {
+    list-style: none;
+    margin: 0.25rem 0 0.25rem 0.65rem;
+    padding: 0.15rem 0 0.15rem 0.65rem;
+    border-left: 2px solid var(--nb-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.nb-nav-sublink {
+    min-height: 36px;
+    padding: 0.4rem 0.62rem;
+    font-size: 0.82rem;
+}
+
 .nb-nav-link.is-upcoming {
     color: var(--nb-text-muted);
 }

@@ -44,6 +44,12 @@
         'ai_admin' => request()->routeIs('ai.usage.admin'),
         'profile' => request()->routeIs('profile.show'),
     ];
+
+    $seoToolsGroupActive = $navActive['seo_checker']
+        || $navActive['audit_history']
+        || $navActive['seo_issues']
+        || ($featureRankingBeta && $navActive['ranking_monitor'])
+        || ($featureAiAssistant && ($navActive['ai_assistant'] || $navActive['ai_usage']));
 @endphp
 
 <aside id="nbSidebar" class="nb-sidebar" aria-label="Navigasi utama">
@@ -71,226 +77,221 @@
     </div>
 
     <div class="nb-sidebar-scroll">
-        {{-- DASHBOARD --}}
-        <nav class="nb-nav-section" aria-label="Dashboard">
-            <p class="nb-nav-heading">Dashboard</p>
-            <ul class="nb-nav-list">
-                <li>
-                    <a
-                        href="{{ route('dashboard') }}"
-                        class="nb-nav-link {{ $navActive['dashboard'] ? 'is-active' : '' }}"
-                        title="Dashboard"
-                        @if($navActive['dashboard']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">Dashboard</span>
-                        </span>
-                    </a>
-                </li>
-                <li>
-                    <a
-                        href="{{ route('monitoring.index') }}"
-                        class="nb-nav-link {{ $navActive['monitoring'] ? 'is-active' : '' }}"
-                        title="System Health"
-                        @if($navActive['monitoring']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">System Health</span>
-                        </span>
-                    </a>
-                </li>
-            </ul>
-        </nav>
-
-        {{-- KONTEN --}}
-        <nav class="nb-nav-section" aria-label="Konten">
-            <p class="nb-nav-heading">Konten</p>
-            <ul class="nb-nav-list">
-                <li>
-                    <a
-                        href="{{ route('articles.index') }}"
-                        class="nb-nav-link {{ $navActive['articles'] ? 'is-active' : '' }}"
-                        title="Article Management"
-                        @if($navActive['articles']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">Article Management</span>
-                        </span>
-                    </a>
-                </li>
-            </ul>
-        </nav>
-
-        {{-- SEO TOOLS --}}
-        <nav class="nb-nav-section" aria-label="SEO Tools">
-            <p class="nb-nav-heading">SEO Tools</p>
-            <ul class="nb-nav-list">
-                <li>
-                    <a
-                        href="{{ route('audits.index') }}"
-                        class="nb-nav-link {{ $navActive['seo_checker'] ? 'is-active' : '' }}"
-                        title="SEO Checker"
-                        @if($navActive['seo_checker']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-search" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">SEO Checker</span>
-                        </span>
-                    </a>
-                </li>
-                <li>
-                    <a
-                        href="{{ route('audits.compare') }}"
-                        class="nb-nav-link {{ $navActive['audit_history'] ? 'is-active' : '' }}"
-                        title="Audit History"
-                        @if($navActive['audit_history']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-clock-history" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">Audit History</span>
-                        </span>
-                    </a>
-                </li>
-                <li>
-                    <a
-                        href="{{ route('seo-issues.index') }}"
-                        class="nb-nav-link {{ $navActive['seo_issues'] ? 'is-active' : '' }}"
-                        title="SEO Issues"
-                        @if($navActive['seo_issues']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">SEO Issues</span>
-                        </span>
-                    </a>
-                </li>
-                @if($featureAiAssistant)
+        @if ($isAdmin)
+            {{-- ADMIN NAVIGATION (Full Administrative Access Preserved) --}}
+            <nav class="nb-nav-section" aria-label="Dashboard">
+                <p class="nb-nav-heading">Dashboard</p>
+                <ul class="nb-nav-list">
                     <li>
                         <a
-                            href="{{ route('ai.assistant.index') }}"
-                            class="nb-nav-link {{ $navActive['ai_assistant'] ? 'is-active' : '' }}"
-                            title="AI SEO Assistant"
-                            @if($navActive['ai_assistant']) aria-current="page" @endif
+                            href="{{ route('dashboard') }}"
+                            class="nb-nav-link {{ $navActive['dashboard'] ? 'is-active' : '' }}"
+                            title="Dashboard"
+                            @if($navActive['dashboard']) aria-current="page" @endif
                         >
                             <span class="nb-nav-link-left">
-                                <i class="bi bi-stars" aria-hidden="true"></i>
-                                <span class="nb-sidebar-text">AI SEO Assistant</span>
+                                <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Dashboard</span>
                             </span>
                         </a>
                     </li>
                     <li>
                         <a
-                            href="{{ route('ai.usage.index') }}"
-                            class="nb-nav-link {{ $navActive['ai_usage'] ? 'is-active' : '' }}"
-                            title="AI Usage & Credits"
-                            @if($navActive['ai_usage']) aria-current="page" @endif
+                            href="{{ route('monitoring.index') }}"
+                            class="nb-nav-link {{ $navActive['monitoring'] ? 'is-active' : '' }}"
+                            title="System Health"
+                            @if($navActive['monitoring']) aria-current="page" @endif
                         >
                             <span class="nb-nav-link-left">
-                                <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
-                                <span class="nb-sidebar-text">AI Usage &amp; Credits</span>
+                                <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">System Health</span>
                             </span>
                         </a>
                     </li>
-                @endif
-            </ul>
-        </nav>
+                </ul>
+            </nav>
 
-        {{-- SEARCH PERFORMANCE --}}
-        <nav class="nb-nav-section" aria-label="Search Performance">
-            <p class="nb-nav-heading">Search Performance</p>
-            <ul class="nb-nav-list">
-                <li>
-                    <a
-                        href="{{ route('performance.index') }}"
-                        class="nb-nav-link {{ $navActive['gsc_performance'] ? 'is-active' : '' }}"
-                        title="GSC Performance"
-                        @if($navActive['gsc_performance']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">GSC Performance</span>
-                        </span>
-                    </a>
-                </li>
-                @if($featureKeywordMonitor)
+            <nav class="nb-nav-section" aria-label="Konten">
+                <p class="nb-nav-heading">Konten</p>
+                <ul class="nb-nav-list">
                     <li>
                         <a
-                            href="{{ route('keywords.index') }}"
-                            class="nb-nav-link {{ $navActive['keyword_monitor'] ? 'is-active' : '' }}"
-                            title="Keyword Monitor (GSC)"
-                            @if($navActive['keyword_monitor']) aria-current="page" @endif
+                            href="{{ route('articles.index') }}"
+                            class="nb-nav-link {{ $navActive['articles'] ? 'is-active' : '' }}"
+                            title="Article Management"
+                            @if($navActive['articles']) aria-current="page" @endif
                         >
                             <span class="nb-nav-link-left">
-                                <i class="bi bi-binoculars-fill" aria-hidden="true"></i>
-                                <span class="nb-sidebar-text">Keyword Monitor</span>
+                                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Article Management</span>
                             </span>
-                            <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
                         </a>
                     </li>
-                @endif
-                @if($featureArticlePerformance)
+                </ul>
+            </nav>
+
+            <nav class="nb-nav-section" aria-label="SEO Tools">
+                <p class="nb-nav-heading">SEO Tools</p>
+                <ul class="nb-nav-list">
                     <li>
                         <a
-                            href="{{ route('article-performance.index') }}"
-                            class="nb-nav-link {{ $navActive['article_performance'] ? 'is-active' : '' }}"
-                            title="Article Performance (GSC)"
-                            @if($navActive['article_performance']) aria-current="page" @endif
+                            href="{{ route('audits.index') }}"
+                            class="nb-nav-link {{ $navActive['seo_checker'] ? 'is-active' : '' }}"
+                            title="SEO Checker"
+                            @if($navActive['seo_checker']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">SEO Checker</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ route('audits.compare') }}"
+                            class="nb-nav-link {{ $navActive['audit_history'] ? 'is-active' : '' }}"
+                            title="Audit History"
+                            @if($navActive['audit_history']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Audit History</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ route('seo-issues.index') }}"
+                            class="nb-nav-link {{ $navActive['seo_issues'] ? 'is-active' : '' }}"
+                            title="SEO Issues"
+                            @if($navActive['seo_issues']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">SEO Issues</span>
+                            </span>
+                        </a>
+                    </li>
+                    @if($featureAiAssistant)
+                        <li>
+                            <a
+                                href="{{ route('ai.assistant.index') }}"
+                                class="nb-nav-link {{ $navActive['ai_assistant'] ? 'is-active' : '' }}"
+                                title="AI SEO Assistant"
+                                @if($navActive['ai_assistant']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-stars" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">AI SEO Assistant</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a
+                                href="{{ route('ai.usage.index') }}"
+                                class="nb-nav-link {{ $navActive['ai_usage'] ? 'is-active' : '' }}"
+                                title="AI Usage & Credits"
+                                @if($navActive['ai_usage']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">AI Usage &amp; Credits</span>
+                                </span>
+                            </a>
+                        </li>
+                    @endif
+                </ul>
+            </nav>
+
+            <nav class="nb-nav-section" aria-label="Search Performance">
+                <p class="nb-nav-heading">Search Performance</p>
+                <ul class="nb-nav-list">
+                    <li>
+                        <a
+                            href="{{ route('performance.index') }}"
+                            class="nb-nav-link {{ $navActive['gsc_performance'] ? 'is-active' : '' }}"
+                            title="GSC Performance"
+                            @if($navActive['gsc_performance']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">GSC Performance</span>
+                            </span>
+                        </a>
+                    </li>
+                    @if($featureKeywordMonitor)
+                        <li>
+                            <a
+                                href="{{ route('keywords.index') }}"
+                                class="nb-nav-link {{ $navActive['keyword_monitor'] ? 'is-active' : '' }}"
+                                title="Keyword Monitor (GSC)"
+                                @if($navActive['keyword_monitor']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-binoculars-fill" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">Keyword Monitor</span>
+                                </span>
+                                <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
+                            </a>
+                        </li>
+                    @endif
+                    @if($featureArticlePerformance)
+                        <li>
+                            <a
+                                href="{{ route('article-performance.index') }}"
+                                class="nb-nav-link {{ $navActive['article_performance'] ? 'is-active' : '' }}"
+                                title="Article Performance (GSC)"
+                                @if($navActive['article_performance']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">Article Performance</span>
+                                </span>
+                                <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
+                            </a>
+                        </li>
+                    @endif
+                    @if($featureRankingBeta)
+                        <li>
+                            <a
+                                href="{{ route('ranking-monitor.index') }}"
+                                class="nb-nav-link {{ $navActive['ranking_monitor'] ? 'is-active' : '' }}"
+                                title="Ranking Monitor (Beta)"
+                                @if($navActive['ranking_monitor']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">Ranking Monitor</span>
+                                </span>
+                                <span class="nb-badge nb-badge-warning nb-sidebar-badge ms-auto">BETA</span>
+                            </a>
+                        </li>
+                    @endif
+                </ul>
+            </nav>
+
+            <nav class="nb-nav-section" aria-label="Reports">
+                <p class="nb-nav-heading">Reports</p>
+                <ul class="nb-nav-list">
+                    <li>
+                        <a
+                            href="{{ route('reports.index') }}"
+                            class="nb-nav-link {{ $navActive['reports'] ? 'is-active' : '' }}"
+                            title="Reports"
+                            @if($navActive['reports']) aria-current="page" @endif
                         >
                             <span class="nb-nav-link-left">
                                 <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
-                                <span class="nb-sidebar-text">Article Performance</span>
+                                <span class="nb-sidebar-text">Reports</span>
                             </span>
-                            <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
                         </a>
                     </li>
-                @endif
-                @if($featureRankingBeta)
-                    <li>
-                        <a
-                            href="{{ route('ranking-monitor.index') }}"
-                            class="nb-nav-link {{ $navActive['ranking_monitor'] ? 'is-active' : '' }}"
-                            title="Ranking Monitor (Beta)"
-                            @if($navActive['ranking_monitor']) aria-current="page" @endif
-                        >
-                            <span class="nb-nav-link-left">
-                                <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
-                                <span class="nb-sidebar-text">Ranking Monitor</span>
-                            </span>
-                            <span class="nb-badge nb-badge-warning nb-sidebar-badge ms-auto">BETA</span>
-                        </a>
-                    </li>
-                @endif
-            </ul>
-        </nav>
+                </ul>
+            </nav>
 
-        {{-- REPORTS --}}
-        <nav class="nb-nav-section" aria-label="Reports">
-            <p class="nb-nav-heading">Reports</p>
-            <ul class="nb-nav-list">
-                <li>
-                    <a
-                        href="{{ route('reports.index') }}"
-                        class="nb-nav-link {{ $navActive['reports'] ? 'is-active' : '' }}"
-                        title="Reports"
-                        @if($navActive['reports']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">Reports</span>
-                        </span>
-                    </a>
-                </li>
-            </ul>
-        </nav>
-
-        {{-- CONFIGURATION --}}
-        <nav class="nb-nav-section" aria-label="Configuration">
-            <p class="nb-nav-heading">Configuration</p>
-            <ul class="nb-nav-list">
-                @if($isAdmin)
+            <nav class="nb-nav-section" aria-label="Configuration">
+                <p class="nb-nav-heading">Configuration</p>
+                <ul class="nb-nav-list">
                     <li>
                         <a
                             href="{{ route('google.connection.show') }}"
@@ -358,22 +359,205 @@
                             </a>
                         </li>
                     @endif
-                @endif
-                <li>
-                    <a
-                        href="{{ route('profile.show') }}"
-                        class="nb-nav-link {{ $navActive['profile'] ? 'is-active' : '' }}"
-                        title="Profil Saya"
-                        @if($navActive['profile']) aria-current="page" @endif
-                    >
-                        <span class="nb-nav-link-left">
-                            <i class="bi bi-person-badge" aria-hidden="true"></i>
-                            <span class="nb-sidebar-text">Profil Saya</span>
-                        </span>
-                    </a>
-                </li>
-            </ul>
-        </nav>
+                    <li>
+                        <a
+                            href="{{ route('profile.show') }}"
+                            class="nb-nav-link {{ $navActive['profile'] ? 'is-active' : '' }}"
+                            title="Profil Saya"
+                            @if($navActive['profile']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-person-badge" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Profil Saya</span>
+                            </span>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        @else
+            {{-- SIMPLIFIED NAVIGATION FOR SEO STAFF & MANAGEMENT (6 Primary Items + Collapsible SEO Tools) --}}
+            <nav class="nb-nav-section" aria-label="Menu Utama">
+                <p class="nb-nav-heading">Menu Utama</p>
+                <ul class="nb-nav-list" data-staff-nav>
+                    {{-- 1. Dashboard --}}
+                    <li>
+                        <a
+                            href="{{ route('dashboard') }}"
+                            class="nb-nav-link {{ ($navActive['dashboard'] || $navActive['monitoring']) ? 'is-active' : '' }}"
+                            title="Dashboard"
+                            @if($navActive['dashboard'] || $navActive['monitoring']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Dashboard</span>
+                            </span>
+                        </a>
+                    </li>
+
+                    {{-- 2. Article Management --}}
+                    <li>
+                        <a
+                            href="{{ route('articles.index') }}"
+                            class="nb-nav-link {{ $navActive['articles'] ? 'is-active' : '' }}"
+                            title="Article Management"
+                            @if($navActive['articles']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Article Management</span>
+                            </span>
+                        </a>
+                    </li>
+
+                    {{-- 3. SEO Tools (Collapsible Group) --}}
+                    <li class="nb-nav-group {{ $seoToolsGroupActive ? 'is-open' : '' }}">
+                        <button
+                            type="button"
+                            class="nb-nav-link nb-nav-group-toggle w-100 {{ $seoToolsGroupActive ? 'is-group-active' : '' }}"
+                            data-nav-accordion="nbSeoToolsSubmenu"
+                            aria-expanded="{{ $seoToolsGroupActive ? 'true' : 'false' }}"
+                            aria-controls="nbSeoToolsSubmenu"
+                            title="SEO Tools"
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-tools" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">SEO Tools</span>
+                            </span>
+                            <i class="bi bi-chevron-down nb-nav-chevron nb-sidebar-text" aria-hidden="true"></i>
+                        </button>
+
+                        <ul
+                            id="nbSeoToolsSubmenu"
+                            class="nb-nav-submenu {{ $seoToolsGroupActive ? '' : 'd-none' }}"
+                            aria-label="Submenu SEO Tools"
+                        >
+                            <li>
+                                <a
+                                    href="{{ route('audits.index') }}"
+                                    class="nb-nav-link nb-nav-sublink {{ $navActive['seo_checker'] ? 'is-active' : '' }}"
+                                    @if($navActive['seo_checker']) aria-current="page" @endif
+                                >
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-search" aria-hidden="true"></i>
+                                        <span class="nb-sidebar-text">SEO Checker</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a
+                                    href="{{ route('audits.compare') }}"
+                                    class="nb-nav-link nb-nav-sublink {{ $navActive['audit_history'] ? 'is-active' : '' }}"
+                                    @if($navActive['audit_history']) aria-current="page" @endif
+                                >
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-clock-history" aria-hidden="true"></i>
+                                        <span class="nb-sidebar-text">Audit History</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a
+                                    href="{{ route('seo-issues.index') }}"
+                                    class="nb-nav-link nb-nav-sublink {{ $navActive['seo_issues'] ? 'is-active' : '' }}"
+                                    @if($navActive['seo_issues']) aria-current="page" @endif
+                                >
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                        <span class="nb-sidebar-text">SEO Issues</span>
+                                    </span>
+                                </a>
+                            </li>
+                            @if($featureRankingBeta)
+                                <li>
+                                    <a
+                                        href="{{ route('ranking-monitor.index') }}"
+                                        class="nb-nav-link nb-nav-sublink {{ $navActive['ranking_monitor'] ? 'is-active' : '' }}"
+                                        @if($navActive['ranking_monitor']) aria-current="page" @endif
+                                    >
+                                        <span class="nb-nav-link-left">
+                                            <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
+                                            <span class="nb-sidebar-text">Ranking Monitor</span>
+                                        </span>
+                                        <span class="nb-badge nb-badge-warning nb-sidebar-badge ms-auto">BETA</span>
+                                    </a>
+                                </li>
+                            @endif
+                            @if($featureAiAssistant)
+                                <li>
+                                    <a
+                                        href="{{ route('ai.assistant.index') }}"
+                                        class="nb-nav-link nb-nav-sublink {{ $navActive['ai_assistant'] ? 'is-active' : '' }}"
+                                        @if($navActive['ai_assistant']) aria-current="page" @endif
+                                    >
+                                        <span class="nb-nav-link-left">
+                                            <i class="bi bi-stars" aria-hidden="true"></i>
+                                            <span class="nb-sidebar-text">AI SEO Assistant</span>
+                                        </span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a
+                                        href="{{ route('ai.usage.index') }}"
+                                        class="nb-nav-link nb-nav-sublink {{ $navActive['ai_usage'] ? 'is-active' : '' }}"
+                                        @if($navActive['ai_usage']) aria-current="page" @endif
+                                    >
+                                        <span class="nb-nav-link-left">
+                                            <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
+                                            <span class="nb-sidebar-text">AI Usage &amp; Credits</span>
+                                        </span>
+                                    </a>
+                                </li>
+                            @endif
+                        </ul>
+                    </li>
+
+                    {{-- 4. Search Performance (Google Search Console) --}}
+                    <li>
+                        <a
+                            href="{{ route('performance.index') }}"
+                            class="nb-nav-link {{ $navActive['gsc_performance'] ? 'is-active' : '' }}"
+                            title="Search Performance"
+                            @if($navActive['gsc_performance']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Search Performance</span>
+                            </span>
+                        </a>
+                    </li>
+
+                    {{-- 5. Reports --}}
+                    <li>
+                        <a
+                            href="{{ route('reports.index') }}"
+                            class="nb-nav-link {{ $navActive['reports'] ? 'is-active' : '' }}"
+                            title="Reports"
+                            @if($navActive['reports']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Reports</span>
+                            </span>
+                        </a>
+                    </li>
+
+                    {{-- 6. Profile --}}
+                    <li>
+                        <a
+                            href="{{ route('profile.show') }}"
+                            class="nb-nav-link {{ $navActive['profile'] ? 'is-active' : '' }}"
+                            title="Profile"
+                            @if($navActive['profile']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-person-badge" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Profile</span>
+                            </span>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        @endif
     </div>
 
     <div class="nb-sidebar-footer">
