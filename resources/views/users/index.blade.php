@@ -5,11 +5,17 @@
 @section('page_title', 'User Management')
 
 @section('content')
-    <div class="d-flex justify-content-end mb-3">
-        <x-nb.button :href="route('users.create')" variant="primary" icon="bi-person-plus-fill">
-            Tambah Pengguna
-        </x-nb.button>
-    </div>
+    <x-nb.page-header
+        title="User Management"
+        description="Kelola akun pengguna internal, hak akses role (Administrator, SEO Staff, Management), dan status keaktifan akun."
+        :accent="true"
+    >
+        <x-slot:actions>
+            <x-nb.button :href="route('users.create')" size="sm" variant="primary" icon="bi-person-plus-fill">
+                Tambah Pengguna
+            </x-nb.button>
+        </x-slot:actions>
+    </x-nb.page-header>
 
     <x-nb.table caption="Daftar pengguna internal SEO TRACKER">
         <x-slot:toolbar>

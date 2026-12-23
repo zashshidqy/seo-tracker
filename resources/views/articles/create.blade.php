@@ -5,6 +5,18 @@
 @section('page_title', 'Tambah Artikel')
 
 @section('content')
+    <x-nb.page-header
+        title="Tambah Artikel WordPress"
+        description="Daftarkan URL artikel baru pada domain allowlist perusahaan untuk dipantau dan diaudit SEO secara berkala."
+        :accent="true"
+    >
+        <x-slot:actions>
+            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-arrow-left">
+                Kembali ke Daftar
+            </x-nb.button>
+        </x-slot:actions>
+    </x-nb.page-header>
+
     <div class="row">
         <div class="col-12 col-lg-8">
             <x-nb.card title="Data Artikel WordPress" :accent="true">

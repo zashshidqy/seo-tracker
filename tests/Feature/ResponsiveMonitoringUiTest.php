@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Models\Article;
 use App\Models\Audit;
 use App\Models\GscConnection;
+use App\Models\GscPerformanceRow;
 use App\Models\GscSyncRun;
 use App\Models\SeoIssue;
 use App\Models\User;
@@ -171,5 +172,92 @@ class ResponsiveMonitoringUiTest extends TestCase
         $this->actingAs($admin)->get(route('users.index'))
             ->assertOk()
             ->assertSee('nb-mobile-cards', false);
+    }
+
+    public function test_mobile_header_shows_only_logo_and_bottom_nav_replaces_sidebar_across_pages(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $article = Article::factory()->create(['created_by' => $admin->id]);
+        $audit = Audit::factory()->create([
+            'article_id' => $article->id,
+            'user_id' => $admin->id,
+        ]);
+        $issue = SeoIssue::factory()->create(['audit_id' => $audit->id]);
+
+        $connection = GscConnection::factory()->create([
+            'user_id' => $admin->id,
+            'property_url' => 'https://asatechid.com/',
+        ]);
+        $syncRun = GscSyncRun::factory()->create([
+            'connection_id' => $connection->id,
+            'property_url' => 'https://asatechid.com/',
+            'status' => SyncStatus::Completed,
+            'dimension_schema' => ['page'],
+            'start_date' => '2026-11-01',
+            'end_date' => '2026-11-28',
+        ]);
+        GscPerformanceRow::factory()->create([
+            'connection_id' => $connection->id,
+            'sync_run_id' => $syncRun->id,
+            'property_url' => 'https://asatechid.com/',
+            'start_date' => '2026-11-01',
+            'end_date' => '2026-11-28',
+            'dimensions' => ['page' => 'https://asatechid.com/artikel-uji/'],
+            'clicks' => 25,
+            'impressions' => 400,
+            'ctr' => 0.0625,
+            'position' => 4.5,
+        ]);
+
+        // Mobile header strictly renders logo-only brand bar without hamburger or off-canvas sidebar
+        $dashboard = $this->actingAs($admin)->get(route('dashboard'));
+        $dashboard->assertOk();
+        $dashboard->assertSee('nb-topbar-mobile d-flex d-lg-none', false);
+        $dashboard->assertSee('nb-topbar-desktop d-none d-lg-flex', false);
+        $dashboard->assertSee('class="nb-sidebar d-none d-lg-flex"', false);
+        $dashboard->assertDontSee('id="nbSidebarToggle"', false);
+        $dashboard->assertDontSee('id="nbSidebarBackdrop"', false);
+        $dashboard->assertSee('nb-sheet-account', false);
+        $dashboard->assertSee('Keluar Akun');
+
+        // GSC Performance (with rows), Sync Runs, Detail pages, AI pages, Operations & Profile render cleanly with page headers and mobile cards
+        $gscPerformance = $this->actingAs($admin)->get(route('performance.index', ['preset' => 'page']));
+        $gscPerformance->assertOk();
+        $gscPerformance->assertSee('nb-page-header', false);
+        $gscPerformance->assertSee('nb-preset-tabs-wrap', false);
+        $gscPerformance->assertSee('nb-mobile-cards', false);
+        $gscPerformance->assertSee('nb-mobile-metric-grid', false);
+
+        foreach ([
+            route('google.sync-runs.index'),
+            route('articles.show', $article),
+            route('audits.show', $audit),
+            route('seo-issues.show', $issue),
+            route('ai.assistant.index'),
+            route('ai.usage.index'),
+            route('ai.usage.admin'),
+            route('operations.index'),
+        ] as $url) {
+            $this->actingAs($admin)->get($url)
+                ->assertOk()
+                ->assertSee('nb-page-header', false)
+                ->assertSee('nb-mobile-cards', false);
+        }
+
+        foreach ([
+            route('profile.show'),
+            route('articles.create'),
+            route('articles.edit', $article),
+            route('users.create'),
+            route('users.edit', $admin),
+            route('settings.edit'),
+            route('google.connection.show'),
+            route('reports.index'),
+            route('ranking-monitor.index'),
+        ] as $url) {
+            $this->actingAs($admin)->get($url)
+                ->assertOk()
+                ->assertSee('nb-page-header', false);
+        }
     }
 }

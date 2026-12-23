@@ -38,7 +38,7 @@
 
     {{-- Separate Desktop, Mobile, and GSC Reference Cards (NEVER Mixed or Averaged) --}}
     <div class="row g-4 mb-4">
-        <div class="col-12 col-lg-4">
+        <div class="col-12 col-md-6 col-xl-4">
             <x-nb.card title="Organic Rank — Desktop" :accent="true" class="h-100">
                 <x-slot:headerActions>
                     <x-nb.badge :variant="$desktopLatest['variant']">{{ $desktopLatest['rank_label'] }}</x-nb.badge>
@@ -101,7 +101,7 @@
             </x-nb.card>
         </div>
 
-        <div class="col-12 col-lg-4">
+        <div class="col-12 col-md-6 col-xl-4">
             <x-nb.card title="Organic Rank — Mobile" :accent="true" class="h-100">
                 <x-slot:headerActions>
                     <x-nb.badge :variant="$mobileLatest['variant']">{{ $mobileLatest['rank_label'] }}</x-nb.badge>
@@ -164,7 +164,7 @@
             </x-nb.card>
         </div>
 
-        <div class="col-12 col-lg-4">
+        <div class="col-12 col-md-12 col-xl-4">
             <x-nb.card title="Referensi GSC (Terpisah)" class="h-100">
                 <x-slot:headerActions>
                     <x-nb.badge variant="info">GSC API</x-nb.badge>
@@ -257,6 +257,26 @@
                     <span class="nb-badge nb-badge-neutral">{{ $desktopSnapshots->count() }} catatan</span>
                 </x-slot:toolbar>
 
+                <x-slot:mobileCards>
+                    @forelse ($desktopSnapshots as $snap)
+                        @php $fmt = $rankingService->formatSnapshot($snap); @endphp
+                        <div class="nb-mobile-card-item">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <span class="small fw-bold tabular-nums">{{ $fmt['checked_at_label'] ?? '—' }}</span>
+                                <x-nb.badge :variant="$fmt['variant']">{{ $fmt['rank_label'] }}</x-nb.badge>
+                            </div>
+                            <div class="small fw-semibold">{{ $fmt['status_label'] }}</div>
+                            @if ($fmt['found_url'])
+                                <div class="nb-mobile-card-url">{{ $fmt['found_url'] }}</div>
+                            @elseif ($fmt['error_message'])
+                                <div class="small text-danger">{{ $fmt['error_message'] }}</div>
+                            @endif
+                        </div>
+                    @empty
+                        <x-nb.state variant="empty" title="Belum ada histori pemeriksaan Desktop pada periode ini." />
+                    @endforelse
+                </x-slot:mobileCards>
+
                 <x-slot:head>
                     <tr>
                         <th scope="col">Tanggal</th>
@@ -300,6 +320,26 @@
                     </div>
                     <span class="nb-badge nb-badge-neutral">{{ $mobileSnapshots->count() }} catatan</span>
                 </x-slot:toolbar>
+
+                <x-slot:mobileCards>
+                    @forelse ($mobileSnapshots as $snap)
+                        @php $fmt = $rankingService->formatSnapshot($snap); @endphp
+                        <div class="nb-mobile-card-item">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <span class="small fw-bold tabular-nums">{{ $fmt['checked_at_label'] ?? '—' }}</span>
+                                <x-nb.badge :variant="$fmt['variant']">{{ $fmt['rank_label'] }}</x-nb.badge>
+                            </div>
+                            <div class="small fw-semibold">{{ $fmt['status_label'] }}</div>
+                            @if ($fmt['found_url'])
+                                <div class="nb-mobile-card-url">{{ $fmt['found_url'] }}</div>
+                            @elseif ($fmt['error_message'])
+                                <div class="small text-danger">{{ $fmt['error_message'] }}</div>
+                            @endif
+                        </div>
+                    @empty
+                        <x-nb.state variant="empty" title="Belum ada histori pemeriksaan Mobile pada periode ini." />
+                    @endforelse
+                </x-slot:mobileCards>
 
                 <x-slot:head>
                     <tr>

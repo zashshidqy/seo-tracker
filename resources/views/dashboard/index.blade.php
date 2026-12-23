@@ -225,7 +225,7 @@
         @endif
 
         <div class="row g-3">
-            <div class="col-12 col-sm-6 col-xl-3">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="Clicks"
                     :value="$gscMetrics ? number_format($gscMetrics['clicks']) : '—'"
@@ -236,7 +236,7 @@
                     source="GSC API"
                 />
             </div>
-            <div class="col-12 col-sm-6 col-xl-3">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="Impressions"
                     :value="$gscMetrics ? number_format($gscMetrics['impressions']) : '—'"
@@ -247,7 +247,7 @@
                     source="GSC API"
                 />
             </div>
-            <div class="col-12 col-sm-6 col-xl-3">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="CTR"
                     :value="($gscMetrics && $gscMetrics['ctr_pct'] !== null) ? number_format($gscMetrics['ctr_pct'], 2).'%' : '—'"
@@ -258,7 +258,7 @@
                     source="GSC API"
                 />
             </div>
-            <div class="col-12 col-sm-6 col-xl-3">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="Average Position"
                     :value="($gscMetrics && $gscMetrics['avg_position'] !== null) ? number_format($gscMetrics['avg_position'], 2) : '—'"
@@ -291,7 +291,7 @@
         </div>
 
         <div class="row g-3 mb-3">
-            <div class="col-12 col-md-4">
+            <div class="col-6 col-md-4">
                 <x-nb.metric-card
                     label="Artikel Aktif"
                     :value="number_format($audit['total_articles'])"
@@ -301,7 +301,7 @@
                     source="Internal DB"
                 />
             </div>
-            <div class="col-12 col-md-4">
+            <div class="col-6 col-md-4">
                 <x-nb.metric-card
                     label="Total Snapshot Audit"
                     :value="number_format($audit['total_audits'])"

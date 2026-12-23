@@ -81,18 +81,19 @@
     @endif
 
     @can('create', App\Models\Article::class)
-        <div class="d-flex flex-wrap align-items-center justify-content-start justify-content-md-end gap-2 mb-3">
+        <div class="nb-action-bar justify-content-start justify-content-md-end mb-3">
             <form method="POST" action="{{ route('articles.sync-wordpress-posts') }}" data-submit-lock>
                 @csrf
-                <x-nb.button type="submit" variant="primary" icon="bi-wordpress" loading-text="Sinkronisasi Posts...">
+                <x-nb.button type="submit" variant="primary" size="sm" icon="bi-wordpress" loading-text="Sinkronisasi Posts...">
                     Sync WordPress Posts
                 </x-nb.button>
             </form>
-            <x-nb.button :href="route('articles.create')" icon="bi-plus-lg">
+            <x-nb.button :href="route('articles.create')" size="sm" icon="bi-plus-lg">
                 Tambah Artikel
             </x-nb.button>
             <x-nb.button
                 variant="secondary"
+                size="sm"
                 icon="bi-filetype-csv"
                 data-bs-toggle="modal"
                 data-bs-target="#importCsvModal"
@@ -101,6 +102,7 @@
             </x-nb.button>
             <x-nb.button
                 variant="support"
+                size="sm"
                 icon="bi-diagram-3-fill"
                 data-bs-toggle="modal"
                 data-bs-target="#importSitemapModal"
@@ -110,14 +112,14 @@
             @if (($untitledCount ?? 0) > 0)
                 <form method="POST" action="{{ route('articles.backfill-titles') }}" data-submit-lock>
                     @csrf
-                    <x-nb.button type="submit" icon="bi-card-heading" data-loading-text="Mengambil Judul...">
+                    <x-nb.button type="submit" size="sm" icon="bi-card-heading" data-loading-text="Mengambil Judul...">
                         Ambil Judul Kosong ({{ $untitledCount }})
                     </x-nb.button>
                 </form>
             @endif
             <form method="POST" action="{{ route('articles.sync-yoast-keywords') }}" data-submit-lock>
                 @csrf
-                <x-nb.button type="submit" icon="bi-key-fill" loading-text="Sinkronisasi Yoast...">
+                <x-nb.button type="submit" size="sm" icon="bi-key-fill" loading-text="Sinkronisasi Yoast...">
                     Sync Yoast Keyword{{ ($missingKeywordCount ?? 0) > 0 ? ' ('.$missingKeywordCount.' kosong)' : '' }}
                 </x-nb.button>
             </form>
@@ -173,7 +175,9 @@
 
         <x-slot:mobileCards>
             @forelse ($articles as $article)
-                @php($kwSource = $article->effectiveFocusKeywordSource())
+                @php
+                    $kwSource = $article->effectiveFocusKeywordSource();
+                @endphp
                 <div class="nb-mobile-card-item">
                     <div class="d-flex align-items-start justify-content-between gap-2">
                         <a href="{{ route('articles.show', $article) }}" class="nb-mobile-card-title text-decoration-underline">
@@ -240,9 +244,11 @@
         </x-slot:head>
 
         @forelse ($articles as $article)
-            @php($kwSource = $article->effectiveFocusKeywordSource())
+            @php
+                $kwSource = $article->effectiveFocusKeywordSource();
+            @endphp
             <tr>
-                <td>
+                <td class="nb-url-cell">
                     <a href="{{ route('articles.show', $article) }}" class="fw-bold text-decoration-underline text-dark">
                         {{ $article->title ?: 'Tanpa Judul' }}
                     </a>

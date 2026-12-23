@@ -5,8 +5,14 @@
 @section('page_title', 'Operations & Queue Monitor')
 
 @section('content')
+    <x-nb.page-header
+        title="Operations & Queue Monitor"
+        description="Pantau antrean pekerjaan latar belakang (queue), tangani failed jobs dengan aman, dan tinjau catatan audit trail aktivitas internal."
+        :accent="true"
+    />
+
     <div class="row g-3 mb-4">
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Queue Driver"
                 :value="strtoupper($queueDriver)"
@@ -15,7 +21,7 @@
                 meta="Scheduler dispatch only (02:30 WIB)"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Pending Jobs"
                 :value="number_format($pendingJobsCount)"
@@ -24,7 +30,7 @@
                 meta="Tabel jobs"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Failed Jobs"
                 :value="number_format($failedJobsCount)"
@@ -33,7 +39,7 @@
                 meta="Tabel failed_jobs"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Total Activity Logs"
                 :value="number_format($activityLogs->total())"
@@ -43,15 +49,15 @@
         </div>
     </div>
 
-    <x-nb.card title="Panduan Menjalankan Queue Worker (Windows + Laragon)" class="mb-4">
+    <x-nb.card title="Panduan Menjalankan Queue Worker" class="mb-4">
         <p class="small text-muted mb-2">
             Aplikasi menggunakan driver <code>{{ $queueDriver }}</code> (<code>retry_after = {{ config('queue.connections.database.retry_after') }}s</code>).
-            Job pada tabel <code>jobs</code> tidak akan berjalan otomatis sebelum worker dijalankan melalui Laragon Terminal:
+            Job pada tabel <code>jobs</code> diproses melalui worker atau cron server:
         </p>
-        <div class="bg-light border border-2 border-dark rounded p-2 small mb-2">
+        <div class="nb-code-block mb-2">
             <code>php artisan queue:work database --queue={{ config('queue.connections.database.queue', 'default') }} --tries=3 --timeout=180 --sleep=3</code>
         </div>
-        <p class="small text-muted mb-0">
+        <p class="small text-muted mb-0 text-break">
             Untuk memproses seluruh antrean yang tertunda sekali jalan lalu berhenti:
             <code>php artisan queue:work database --queue={{ config('queue.connections.database.queue', 'default') }} --stop-when-empty</code>.
         </p>
@@ -72,6 +78,37 @@
                     <div class="fw-bold">Failed Jobs Terbaru (Maks. 15)</div>
                     <span class="nb-badge nb-badge-danger">{{ $failedJobsCount }} gagal</span>
                 </x-slot:toolbar>
+
+                <x-slot:mobileCards>
+                    @foreach ($failedJobs as $job)
+                        <div class="nb-mobile-card-item">
+                            <div class="d-flex align-items-start justify-content-between gap-2">
+                                <div class="nb-mobile-card-title">{{ $job['name'] }}</div>
+                                <span class="nb-badge nb-badge-neutral">{{ $job['queue'] }}</span>
+                            </div>
+                            <div class="nb-mobile-card-url"><code>{{ $job['uuid'] }}</code></div>
+                            <div class="small text-danger text-break">{{ $job['error_excerpt'] }}</div>
+                            <div class="nb-mobile-card-meta">
+                                <span>Gagal pada: {{ $job['failed_at'] }}</span>
+                            </div>
+                            <div class="nb-mobile-card-actions">
+                                <form method="POST" action="{{ route('operations.failed-jobs.retry', $job['uuid']) }}">
+                                    @csrf
+                                    <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm">Retry</button>
+                                </form>
+                                <form
+                                    method="POST"
+                                    action="{{ route('operations.failed-jobs.forget', $job['uuid']) }}"
+                                    data-confirm="Hapus failed job ini dari daftar?"
+                                >
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn-nb btn-nb-danger btn-nb-sm">Hapus</button>
+                                </form>
+                            </div>
+                        </div>
+                    @endforeach
+                </x-slot:mobileCards>
 
                 <x-slot:head>
                     <tr>
@@ -119,18 +156,41 @@
     <x-nb.table caption="Audit trail activity logs sistem internal">
         <x-slot:toolbar>
             <div class="fw-bold">Activity Logs</div>
-            <form method="GET" action="{{ route('operations.index') }}" class="d-flex gap-2">
+            <form method="GET" action="{{ route('operations.index') }}" class="nb-search-inline">
                 <input
                     type="search"
                     name="action"
-                    class="form-control nb-input"
-                    style="max-width: 240px;"
+                    class="form-control nb-input nb-search-input"
                     placeholder="Filter action (mis. gsc.)..."
                     value="{{ $actionFilter }}"
                 >
                 <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm">Filter</button>
             </form>
         </x-slot:toolbar>
+
+        <x-slot:mobileCards>
+            @forelse ($activityLogs as $log)
+                <div class="nb-mobile-card-item">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="nb-mobile-card-title">#{{ $log->id }} — <code>{{ $log->action }}</code></div>
+                        <span class="small text-muted text-nowrap">{{ $log->created_at?->timezone(config('app.timezone'))->format('d M H:i') }}</span>
+                    </div>
+                    <div class="nb-mobile-card-meta">
+                        <span>Aktor: <strong class="text-dark">{{ $log->user ? $log->user->name.' ('.$log->user->role->label().')' : 'System / Scheduler' }}</strong></span>
+                        @if ($log->subject_type)
+                            <span>Subject: {{ class_basename($log->subject_type) }} #{{ $log->subject_id }}</span>
+                        @endif
+                    </div>
+                    @if (! empty($log->metadata))
+                        <div class="small text-muted text-break">
+                            <code>{{ json_encode($log->metadata, JSON_UNESCAPED_SLASHES) }}</code>
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <x-nb.state variant="empty" title="Belum ada catatan aktivitas." />
+            @endforelse
+        </x-slot:mobileCards>
 
         <x-slot:head>
             <tr>

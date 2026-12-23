@@ -15,33 +15,24 @@
         $result = is_array($activeAnalysis?->result_json) ? $activeAnalysis->result_json : null;
     @endphp
 
-    {{-- Header --}}
-    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
-        <div class="min-w-0">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                <span class="nb-badge nb-badge-primary">
-                    <i class="bi bi-stars" aria-hidden="true"></i>
-                    Google Gemini ({{ $settings['model'] }})
-                </span>
-                <span class="nb-badge nb-badge-neutral">
-                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
-                    Tidak Mengubah SEO Score / WordPress
-                </span>
-                @if ($readiness === 'ready')
-                    <x-nb.badge variant="pass">Siap Digunakan</x-nb.badge>
-                @elseif ($readiness === 'consent_required')
-                    <x-nb.badge variant="warning">Consent Required</x-nb.badge>
-                @else
-                    <x-nb.badge variant="neutral">Not Configured / Disabled</x-nb.badge>
-                @endif
-            </div>
-            <p class="text-muted small mb-0">
-                Bantu analisis keyword, search intent, meta title/description, dan rekomendasi struktur konten.
-                Seluruh output merupakan <strong>rekomendasi AI</strong>, bukan data faktual Google.
-            </p>
-        </div>
+    <x-nb.page-header
+        title="AI SEO Assistant"
+        description="Bantu analisis keyword, search intent, meta title/description, dan rekomendasi struktur konten. Seluruh output merupakan rekomendasi AI, bukan data faktual Google."
+        :accent="true"
+    >
+        <x-slot:badges>
+            <x-nb.badge variant="primary" icon="bi-stars">Google Gemini ({{ $settings['model'] }})</x-nb.badge>
+            <x-nb.badge variant="neutral" icon="bi-shield-lock">Tidak Mengubah SEO Score / WordPress</x-nb.badge>
+            @if ($readiness === 'ready')
+                <x-nb.badge variant="pass">Siap Digunakan</x-nb.badge>
+            @elseif ($readiness === 'consent_required')
+                <x-nb.badge variant="warning">Consent Required</x-nb.badge>
+            @else
+                <x-nb.badge variant="neutral">Not Configured / Disabled</x-nb.badge>
+            @endif
+        </x-slot:badges>
 
-        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+        <x-slot:actions>
             <a href="{{ route('ai.usage.index') }}" class="btn-nb btn-nb-sm">
                 <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
                 AI Usage &amp; Credits
@@ -52,8 +43,8 @@
                     AI Admin &amp; Quotas
                 </a>
             @endif
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-nb.page-header>
 
     {{-- Readiness & Privacy Gates --}}
     @if ($readiness === 'disabled' || $readiness === 'not_configured')
@@ -230,31 +221,38 @@
                     <span>Cache hit: {{ $dailySummary['cache_hits'] }}</span>
                 </div>
 
-                <dl class="row g-2 small mb-3">
-                    <dt class="col-6 text-muted">Analisis Sukses (Uncached)</dt>
-                    <dd class="col-6 text-end fw-bold mb-0">{{ number_format($dailySummary['used_credits']) }}</dd>
-
-                    <dt class="col-6 text-muted">Failed / Rate-Limited</dt>
-                    <dd class="col-6 text-end fw-bold mb-0">
-                        {{ number_format($dailySummary['failed_requests']) }}
-                        @if ($dailySummary['rate_limited_requests'] > 0)
-                            <span class="text-danger">({{ $dailySummary['rate_limited_requests'] }}x 429)</span>
-                        @endif
-                    </dd>
-
-                    <dt class="col-6 text-muted">Input Tokens (Hari Ini)</dt>
-                    <dd class="col-6 text-end fw-bold mb-0">{{ number_format($dailySummary['input_tokens']) }}</dd>
-
-                    <dt class="col-6 text-muted">Output Tokens (Hari Ini)</dt>
-                    <dd class="col-6 text-end fw-bold mb-0">{{ number_format($dailySummary['output_tokens']) }}</dd>
-
-                    <dt class="col-6 text-muted">Total Tokens (Hari Ini)</dt>
-                    <dd class="col-6 text-end fw-bold mb-0">{{ number_format($dailySummary['total_tokens']) }}</dd>
-
-                    <dt class="col-6 text-muted">Reset Harian</dt>
-                    <dd class="col-6 text-end fw-semibold mb-0">
-                        {{ $dailySummary['reset_at']->format('d M Y 00:00') }} ({{ $dailySummary['timezone'] }})
-                    </dd>
+                <dl class="nb-kv-list mb-3">
+                    <div class="nb-kv-row">
+                        <dt>Analisis Sukses (Uncached)</dt>
+                        <dd class="fw-bold tabular-nums">{{ number_format($dailySummary['used_credits']) }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Failed / Rate-Limited</dt>
+                        <dd class="fw-bold tabular-nums">
+                            {{ number_format($dailySummary['failed_requests']) }}
+                            @if ($dailySummary['rate_limited_requests'] > 0)
+                                <span class="text-danger">({{ $dailySummary['rate_limited_requests'] }}x 429)</span>
+                            @endif
+                        </dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Input Tokens (Hari Ini)</dt>
+                        <dd class="fw-bold tabular-nums">{{ number_format($dailySummary['input_tokens']) }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Output Tokens (Hari Ini)</dt>
+                        <dd class="fw-bold tabular-nums">{{ number_format($dailySummary['output_tokens']) }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Total Tokens (Hari Ini)</dt>
+                        <dd class="fw-bold tabular-nums">{{ number_format($dailySummary['total_tokens']) }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Reset Harian</dt>
+                        <dd class="fw-semibold tabular-nums">
+                            {{ $dailySummary['reset_at']->format('d M Y 00:00') }} ({{ $dailySummary['timezone'] }})
+                        </dd>
+                    </div>
                 </dl>
 
                 <div class="p-2 border border-2 border-dark rounded bg-light small">
@@ -551,6 +549,37 @@
             <div class="fw-bold">Riwayat Analisis AI Saya (15 Terbaru)</div>
             <a href="{{ route('ai.usage.index') }}" class="btn-nb btn-nb-sm">Lihat Semua &amp; Statistik</a>
         </x-slot:toolbar>
+
+        <x-slot:mobileCards>
+            @forelse ($history as $item)
+                <div class="nb-mobile-card-item">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="nb-mobile-card-title">#{{ $item->id }} — {{ $item->article?->title ?: '(Tanpa Judul)' }}</div>
+                        <x-nb.badge :variant="$item->status->badgeVariant()">{{ $item->status->label() }}</x-nb.badge>
+                    </div>
+                    <div class="nb-mobile-card-url">{{ $item->article?->url }}</div>
+                    <div class="nb-mobile-card-meta">
+                        <span>{{ $item->request_type->shortLabel() }}</span>
+                        @if ($item->from_cache)
+                            <span class="nb-badge nb-badge-info">Cache (0)</span>
+                        @elseif ($item->credit_consumed)
+                            <span class="nb-badge nb-badge-primary">1 Kredit</span>
+                        @else
+                            <span class="nb-badge nb-badge-neutral">0 Kredit</span>
+                        @endif
+                        <span>Tokens: <strong class="text-dark tabular-nums">{{ $item->total_tokens !== null ? number_format($item->total_tokens) : '—' }}</strong></span>
+                    </div>
+                    <div class="nb-mobile-card-meta">
+                        <span>{{ $item->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</span>
+                    </div>
+                    <div class="nb-mobile-card-actions">
+                        <a href="{{ route('ai.assistant.show', $item) }}" class="btn-nb btn-nb-primary btn-nb-sm">Buka Hasil</a>
+                    </div>
+                </div>
+            @empty
+                <x-nb.state variant="empty" title="Belum ada riwayat analisis AI milik Anda." />
+            @endforelse
+        </x-slot:mobileCards>
 
         <x-slot:head>
             <tr>

@@ -5,6 +5,18 @@
 @section('page_title', 'Edit Pengguna Internal')
 
 @section('content')
+    <x-nb.page-header
+        title="Edit Pengguna Internal"
+        :description="$managedUser->name.' ('.$managedUser->email.')'"
+        :accent="true"
+    >
+        <x-slot:actions>
+            <x-nb.button :href="route('users.index')" size="sm" icon="bi-arrow-left">
+                Kembali ke Daftar
+            </x-nb.button>
+        </x-slot:actions>
+    </x-nb.page-header>
+
     <div class="row">
         <div class="col-12 col-lg-7">
             <x-nb.card title="Perbarui Data Pengguna" :accent="true">

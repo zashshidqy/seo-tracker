@@ -5,7 +5,25 @@
 @section('page_title', 'Edit Artikel')
 
 @section('content')
-    @php($kwSource = $article->effectiveFocusKeywordSource())
+    @php
+        $kwSource = $article->effectiveFocusKeywordSource();
+    @endphp
+
+    <x-nb.page-header
+        title="Edit Artikel"
+        :description="$article->normalized_url"
+        :accent="true"
+    >
+        <x-slot:actions>
+            <x-nb.button :href="route('articles.show', $article)" size="sm" icon="bi-eye">
+                Detail Artikel
+            </x-nb.button>
+            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-arrow-left">
+                Kembali
+            </x-nb.button>
+        </x-slot:actions>
+    </x-nb.page-header>
+
     <div class="row">
         <div class="col-12 col-lg-8">
             <x-nb.card title="Perbarui Data Artikel" :accent="true">

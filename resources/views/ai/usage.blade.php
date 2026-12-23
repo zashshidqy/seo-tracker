@@ -16,11 +16,12 @@
         };
     @endphp
 
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
-        <p class="text-muted small mb-0">
-            Menampilkan pemakaian <strong>kredit internal milik Anda</strong> dan ringkasan request <strong>Google Gemini API</strong> secara terpisah.
-        </p>
-        <div class="d-flex gap-2 flex-wrap">
+    <x-nb.page-header
+        title="AI Usage & Credits"
+        description="Menampilkan pemakaian kredit internal milik Anda dan ringkasan request Google Gemini API secara terpisah."
+        :accent="true"
+    >
+        <x-slot:actions>
             <a href="{{ route('ai.assistant.index') }}" class="btn-nb btn-nb-primary btn-nb-sm">
                 <i class="bi bi-stars" aria-hidden="true"></i>
                 Buka AI SEO Assistant
@@ -31,13 +32,13 @@
                     Dashboard AI Admin
                 </a>
             @endif
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-nb.page-header>
 
     {{-- Section A: Internal AI Credits --}}
     <h2 class="h5 fw-bold mb-3">1. Internal AI Credits (Batas Internal SEO TRACKER)</h2>
     <div class="row g-3 mb-4">
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Remaining Credits"
                 :value="$daily['remaining_credits'] . ' / ' . $daily['daily_limit']"
@@ -47,7 +48,7 @@
                 source="Internal Quota"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Analyses Used (Hari Ini)"
                 :value="number_format($daily['used_credits'])"
@@ -57,7 +58,7 @@
                 source="Uncached Only"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Total Tokens (Hari Ini)"
                 :value="number_format($daily['total_tokens'])"
@@ -67,7 +68,7 @@
                 source="Usage Metadata"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Failed Requests (Hari Ini)"
                 :value="number_format($daily['failed_requests'])"
@@ -171,6 +172,41 @@
             <div class="fw-bold">Histori Analisis AI Saya</div>
             <span class="nb-badge nb-badge-neutral">{{ number_format($history->total()) }} total</span>
         </x-slot:toolbar>
+
+        <x-slot:mobileCards>
+            @forelse ($history as $item)
+                <div class="nb-mobile-card-item">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="nb-mobile-card-title">#{{ $item->id }} — {{ $item->article?->title ?: '(Tanpa Judul)' }}</div>
+                        <x-nb.badge :variant="$item->status->badgeVariant()">{{ $item->status->label() }}</x-nb.badge>
+                    </div>
+                    <div class="nb-mobile-card-url">{{ $item->article?->url }}</div>
+                    <div class="nb-mobile-card-meta">
+                        <span>{{ $item->request_type->shortLabel() }}</span>
+                        <code>{{ $item->model }}</code>
+                        @if ($item->from_cache)
+                            <span class="nb-badge nb-badge-info">Cache (0)</span>
+                        @elseif ($item->credit_consumed)
+                            <span class="nb-badge nb-badge-primary">1 Kredit</span>
+                        @else
+                            <span class="nb-badge nb-badge-neutral">0 Kredit</span>
+                        @endif
+                    </div>
+                    <div class="nb-mobile-card-meta">
+                        <span>Tokens: <strong class="text-dark tabular-nums">{{ $item->input_tokens !== null ? number_format($item->input_tokens) : '—' }} / {{ $item->output_tokens !== null ? number_format($item->output_tokens) : '—' }}</strong></span>
+                        <span>{{ $item->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</span>
+                    </div>
+                    @if ($item->error_code)
+                        <div class="small text-danger fw-semibold">{{ $item->error_code }}</div>
+                    @endif
+                    <div class="nb-mobile-card-actions">
+                        <a href="{{ route('ai.assistant.show', $item) }}" class="btn-nb btn-nb-primary btn-nb-sm">Detail</a>
+                    </div>
+                </div>
+            @empty
+                <x-nb.state variant="empty" title="Belum ada histori analisis AI." />
+            @endforelse
+        </x-slot:mobileCards>
 
         <x-slot:head>
             <tr>

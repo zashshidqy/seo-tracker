@@ -185,7 +185,7 @@
             </div>
 
             {{-- WordPress API --}}
-            <div class="col-12 col-md-6 col-xl-4">
+            <div class="col-12 col-md-12 col-xl-4">
                 <x-nb.card title="WordPress & Yoast API" class="h-100">
                     <x-slot:headerActions>
                         <x-nb.badge :variant="$wordpress['variant']">

@@ -75,7 +75,7 @@
         @endif
 
         <div class="row g-3 mb-4">
-            <div class="col-12 col-sm-6 col-xl-3">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="Delta SEO Score"
                     :value="$comparison['score_delta'] !== null ? ($comparison['score_delta'] >= 0 ? '+'.number_format($comparison['score_delta'], 1) : number_format($comparison['score_delta'], 1)) : '—'"
@@ -84,7 +84,7 @@
                     :meta="'#'.$comparison['base']->id.' ('.($comparison['base']->seo_score ?? '—').') → #'.$comparison['target']->id.' ('.($comparison['target']->seo_score ?? '—').')'"
                 />
             </div>
-            <div class="col-12 col-sm-6 col-xl-3">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="Delta Coverage"
                     :value="($comparison['coverage_delta'] >= 0 ? '+' : '').number_format($comparison['coverage_delta'], 1).'%'"
@@ -93,7 +93,7 @@
                     :meta="number_format((float) $comparison['base']->coverage_pct, 0).'% → '.number_format((float) $comparison['target']->coverage_pct, 0).'%'"
                 />
             </div>
-            <div class="col-12 col-sm-6 col-xl-3">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="Rule Membaik"
                     :value="number_format($comparison['summary']['improved'])"
@@ -102,7 +102,7 @@
                     meta="Jumlah rule dengan skor/status meningkat"
                 />
             </div>
-            <div class="col-12 col-sm-6 col-xl-3">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card
                     label="Rule Menurun"
                     :value="number_format($comparison['summary']['regressed'])"
@@ -113,6 +113,42 @@
         </div>
 
         <x-nb.table caption="Perbandingan hasil per rule antara dua snapshot audit">
+            <x-slot:toolbar>
+                <div class="fw-bold">Perbandingan per Rule (#{{ $comparison['base']->id }} → #{{ $comparison['target']->id }})</div>
+                <span class="nb-badge nb-badge-neutral">{{ count($comparison['rule_diffs']) }} rule</span>
+            </x-slot:toolbar>
+
+            <x-slot:mobileCards>
+                @foreach ($comparison['rule_diffs'] as $diff)
+                    @php
+                        $changeBadge = match ($diff['change_type']) {
+                            'improved' => ['variant' => 'pass', 'label' => 'Membaik'],
+                            'regressed' => ['variant' => 'fail', 'label' => 'Menurun'],
+                            'changed' => ['variant' => 'warning', 'label' => 'Berubah'],
+                            default => ['variant' => 'neutral', 'label' => 'Tetap'],
+                        };
+                    @endphp
+                    <div class="nb-mobile-card-item">
+                        <div class="d-flex align-items-start justify-content-between gap-2">
+                            <div class="min-w-0">
+                                <div class="nb-mobile-card-title">{{ $diff['check_key'] }}</div>
+                                <div class="small text-muted">{{ $diff['category_label'] }}</div>
+                            </div>
+                            <x-nb.badge :variant="$changeBadge['variant']">{{ $changeBadge['label'] }}</x-nb.badge>
+                        </div>
+                        <div class="nb-mobile-metric-grid">
+                            <div class="nb-mobile-metric-cell">
+                                <div class="nb-mobile-metric-label">Base (#{{ $comparison['base']->id }})</div>
+                                <div class="small fw-bold">{{ $diff['base_status']?->label() ?? '—' }} ({{ $diff['base_score'] !== null ? number_format($diff['base_score'], 1) : '—' }})</div>
+                            </div>
+                            <div class="nb-mobile-metric-cell">
+                                <div class="nb-mobile-metric-label">Target (#{{ $comparison['target']->id }})</div>
+                                <div class="small fw-bold">{{ $diff['target_status']?->label() ?? '—' }} ({{ $diff['target_score'] !== null ? number_format($diff['target_score'], 1) : '—' }})</div>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </x-slot:mobileCards>
             <x-slot:head>
                 <tr>
                     <th>Rule &amp; Kategori</th>

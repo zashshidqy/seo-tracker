@@ -13,28 +13,34 @@
         $recentAnalyses = $dashboard['recent_analyses'];
     @endphp
 
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
-        <div class="d-flex flex-wrap gap-2">
-            <span class="nb-badge {{ $settings['api_key_configured'] ? 'nb-badge-pass' : 'nb-badge-warning' }}">
+    <x-nb.page-header
+        title="Gemini AI Configuration & Quotas"
+        description="Kelola aktivasi AI SEO Assistant, persetujuan pengiriman data, model Google Gemini aktif, batas kredit harian per pengguna, dan histori global."
+        :accent="true"
+    >
+        <x-slot:badges>
+            <x-nb.badge :variant="$settings['api_key_configured'] ? 'pass' : 'warning'">
                 GEMINI_API_KEY: {{ $settings['api_key_configured'] ? 'Terkonfigurasi (Server-Only)' : 'Belum Diisi di .env' }}
-            </span>
-            <span class="nb-badge {{ $settings['enabled'] ? 'nb-badge-pass' : 'nb-badge-neutral' }}">
+            </x-nb.badge>
+            <x-nb.badge :variant="$settings['enabled'] ? 'pass' : 'neutral'">
                 AI Feature: {{ $settings['enabled'] ? 'Aktif' : 'Nonaktif' }}
-            </span>
-            <span class="nb-badge {{ $settings['data_sharing_approved'] ? 'nb-badge-pass' : 'nb-badge-warning' }}">
+            </x-nb.badge>
+            <x-nb.badge :variant="$settings['data_sharing_approved'] ? 'pass' : 'warning'">
                 Data Sharing Consent: {{ $settings['data_sharing_approved'] ? 'Disetujui' : 'Belum Disetujui' }}
-            </span>
-        </div>
+            </x-nb.badge>
+        </x-slot:badges>
 
-        <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer" class="btn-nb btn-nb-sm">
-            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
-            Google AI Studio Rate Limits
-        </a>
-    </div>
+        <x-slot:actions>
+            <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer" class="btn-nb btn-nb-sm">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                Google AI Studio Rate Limits
+            </a>
+        </x-slot:actions>
+    </x-nb.page-header>
 
     {{-- Global KPI Cards --}}
     <div class="row g-3 mb-4">
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Total Analisis Sukses"
                 :value="number_format($totals['success_analyses'])"
@@ -44,7 +50,7 @@
                 source="Uncached Calls"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Failed / Rate-Limited"
                 :value="number_format($totals['failed_requests'])"
@@ -54,7 +60,7 @@
                 source="Provider Errors"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Total Input Tokens"
                 :value="number_format($totals['input_tokens'])"
@@ -64,7 +70,7 @@
                 source="Gemini Metadata"
             />
         </div>
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-6 col-xl-3">
             <x-nb.metric-card
                 label="Model Aktif"
                 :value="$settings['model']"
@@ -195,6 +201,47 @@
             <span class="nb-badge nb-badge-neutral">Default: {{ $settings['default_daily_credits'] }} kredit/hari</span>
         </x-slot:toolbar>
 
+        <x-slot:mobileCards>
+            @foreach ($usersBreakdown as $row)
+                <div class="nb-mobile-card-item">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="min-w-0">
+                            <div class="nb-mobile-card-title">{{ $row['user']->name }}</div>
+                            <div class="nb-mobile-card-url">{{ $row['user']->email }} &middot; {{ $row['user']->role->label() }}</div>
+                        </div>
+                        @if ($row['has_override'])
+                            <span class="nb-badge nb-badge-info">Custom</span>
+                        @endif
+                    </div>
+                    <div class="nb-mobile-metric-grid">
+                        <div class="nb-mobile-metric-cell">
+                            <div class="nb-mobile-metric-label">Hari Ini</div>
+                            <div class="nb-mobile-metric-value">{{ $row['used_today'] }} / {{ $row['daily_limit'] }}</div>
+                        </div>
+                        <div class="nb-mobile-metric-cell">
+                            <div class="nb-mobile-metric-label">Sukses / Cache / Gagal</div>
+                            <div class="small fw-bold tabular-nums">{{ $row['lifetime_success'] }} / {{ $row['lifetime_cache_hits'] }} / {{ $row['lifetime_failed'] }}</div>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ route('ai.usage.admin.user-quota', $row['user']) }}" class="d-flex gap-2 align-items-center pt-1">
+                        @csrf
+                        @method('PUT')
+                        <input
+                            type="number"
+                            name="daily_credit_limit"
+                            min="0"
+                            max="500"
+                            class="form-control nb-input"
+                            placeholder="Kuota default ({{ $settings['default_daily_credits'] }})"
+                            value="{{ $row['has_override'] ? $row['daily_limit'] : '' }}"
+                            aria-label="Kuota harian untuk {{ $row['user']->name }}"
+                        >
+                        <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm flex-shrink-0">Simpan</button>
+                    </form>
+                </div>
+            @endforeach
+        </x-slot:mobileCards>
+
         <x-slot:head>
             <tr>
                 <th scope="col">Pengguna</th>
@@ -251,6 +298,31 @@
             <div class="fw-bold">Histori Analisis AI Global</div>
             <span class="nb-badge nb-badge-neutral">{{ number_format($recentAnalyses->total()) }} total</span>
         </x-slot:toolbar>
+
+        <x-slot:mobileCards>
+            @forelse ($recentAnalyses as $item)
+                <div class="nb-mobile-card-item">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="nb-mobile-card-title">#{{ $item->id }} — {{ $item->article?->title ?: '(Tanpa Judul)' }}</div>
+                        <x-nb.badge :variant="$item->status->badgeVariant()">{{ $item->status->label() }}</x-nb.badge>
+                    </div>
+                    <div class="nb-mobile-card-meta">
+                        <span>Pengguna: <strong class="text-dark">{{ $item->user?->name ?? '—' }}</strong></span>
+                        <span>{{ $item->request_type->shortLabel() }}</span>
+                        @if ($item->from_cache)
+                            <span class="nb-badge nb-badge-info">Cache</span>
+                        @endif
+                    </div>
+                    <div class="nb-mobile-card-meta">
+                        <code>{{ $item->model }}</code>
+                        <span>Tokens: <strong class="text-dark tabular-nums">{{ $item->total_tokens !== null ? number_format($item->total_tokens) : '—' }}</strong></span>
+                        <span>{{ $item->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</span>
+                    </div>
+                </div>
+            @empty
+                <x-nb.state variant="empty" title="Belum ada histori analisis AI." />
+            @endforelse
+        </x-slot:mobileCards>
 
         <x-slot:head>
             <tr>

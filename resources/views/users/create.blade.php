@@ -5,6 +5,18 @@
 @section('page_title', 'Tambah Pengguna Internal')
 
 @section('content')
+    <x-nb.page-header
+        title="Tambah Pengguna Internal"
+        description="Buat akun baru untuk tim SEO atau Management beserta role akses yang sesuai."
+        :accent="true"
+    >
+        <x-slot:actions>
+            <x-nb.button :href="route('users.index')" size="sm" icon="bi-arrow-left">
+                Kembali ke Daftar
+            </x-nb.button>
+        </x-slot:actions>
+    </x-nb.page-header>
+
     <div class="row">
         <div class="col-12 col-lg-7">
             <x-nb.card title="Buat Akun Pengguna Baru" :accent="true">

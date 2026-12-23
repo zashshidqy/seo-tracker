@@ -43,7 +43,7 @@
     <x-nb.card class="mb-4" title="Filter Laporan">
         <form method="GET" action="{{ route('reports.index') }}" class="row g-3 align-items-end">
             <div class="col-12 col-md-4 col-lg-3">
-                <label for="scope" class="form-label fw-bold small mb-1">Cakupan Laporan</label>
+                <label for="scope" class="nb-label mb-1">Cakupan Laporan</label>
                 <select id="scope" name="scope" class="form-select nb-select">
                     @foreach ($scopes as $value => $label)
                         <option value="{{ $value }}" @selected($scope === $value)>{{ $label }}</option>
@@ -52,7 +52,7 @@
             </div>
 
             <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-                <label for="start_date" class="form-label fw-bold small mb-1">Start Date</label>
+                <label for="start_date" class="nb-label mb-1">Start Date</label>
                 <input
                     type="date"
                     id="start_date"
@@ -63,7 +63,7 @@
             </div>
 
             <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-                <label for="end_date" class="form-label fw-bold small mb-1">End Date</label>
+                <label for="end_date" class="nb-label mb-1">End Date</label>
                 <input
                     type="date"
                     id="end_date"
@@ -74,7 +74,7 @@
             </div>
 
             <div class="col-12 col-sm-6 col-md-3 col-lg-2">
-                <label for="issue_status" class="form-label fw-bold small mb-1">Status Issue</label>
+                <label for="issue_status" class="nb-label mb-1">Status Issue</label>
                 <select id="issue_status" name="issue_status" class="form-select nb-select">
                     <option value="">Semua Status</option>
                     @foreach ($issueStatuses as $opt)
@@ -86,7 +86,7 @@
             </div>
 
             <div class="col-12 col-sm-6 col-md-3 col-lg-3">
-                <label for="issue_severity" class="form-label fw-bold small mb-1">Severity Issue</label>
+                <label for="issue_severity" class="nb-label mb-1">Severity Issue</label>
                 <select id="issue_severity" name="issue_severity" class="form-select nb-select">
                     <option value="">Semua Severity</option>
                     @foreach ($issueSeverities as $opt)
@@ -98,7 +98,7 @@
             </div>
 
             <div class="col-12 col-md-6 col-lg-4">
-                <label for="gsc_preset" class="form-label fw-bold small mb-1">Preset Dimensi GSC</label>
+                <label for="gsc_preset" class="nb-label mb-1">Preset Dimensi GSC</label>
                 <select id="gsc_preset" name="gsc_preset" class="form-select nb-select">
                     @foreach ($gscPresets as $opt)
                         <option value="{{ $opt->value }}" @selected($filters['gsc_preset'] === $opt)>
@@ -109,7 +109,7 @@
             </div>
 
             <div class="col-12 col-md-6 col-lg-3">
-                <label for="gsc_report_type" class="form-label fw-bold small mb-1">Tipe Report GSC</label>
+                <label for="gsc_report_type" class="nb-label mb-1">Tipe Report GSC</label>
                 <select id="gsc_report_type" name="gsc_report_type" class="form-select nb-select">
                     @foreach ($gscReportTypes as $opt)
                         <option value="{{ $opt->value }}" @selected($filters['gsc_report_type'] === $opt)>
@@ -136,7 +136,7 @@
             <p class="small text-muted mb-3">{{ $seo['disclaimer'] }}</p>
 
             <div class="row g-3 mb-4">
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <x-nb.metric-card
                         label="Artikel Aktif"
                         :value="number_format($seo['active_articles'])"
@@ -145,7 +145,7 @@
                         source="Internal DB"
                     />
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <x-nb.metric-card
                         label="Snapshot Audit"
                         :value="number_format($seo['audits_in_scope'])"
@@ -154,7 +154,7 @@
                         source="Internal Audit"
                     />
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <x-nb.metric-card
                         label="Rata-rata Skor Internal"
                         :value="$seo['average_score'] !== null ? number_format($seo['average_score'], 1) . ' / 100' : '—'"
@@ -164,7 +164,7 @@
                         source="Internal Rule Engine"
                     />
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <x-nb.metric-card
                         label="SEO Issues Sesuai Filter"
                         :value="number_format($seo['issues_total'])"
@@ -325,7 +325,7 @@
                 />
             @else
                 <div class="row g-3">
-                    <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="col-6 col-xl-3">
                         <x-nb.metric-card
                             label="Total Clicks"
                             :value="number_format($gscSummary['clicks'])"
@@ -334,7 +334,7 @@
                             source="GSC API"
                         />
                     </div>
-                    <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="col-6 col-xl-3">
                         <x-nb.metric-card
                             label="Total Impressions"
                             :value="number_format($gscSummary['impressions'])"
@@ -343,7 +343,7 @@
                             source="GSC API"
                         />
                     </div>
-                    <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="col-6 col-xl-3">
                         <x-nb.metric-card
                             label="Aggregate CTR"
                             :value="$gscSummary['ctr_pct'] !== null ? number_format($gscSummary['ctr_pct'], 2) . '%' : '—'"
@@ -352,7 +352,7 @@
                             source="GSC API"
                         />
                     </div>
-                    <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="col-6 col-xl-3">
                         <x-nb.metric-card
                             label="Weighted Avg. Position"
                             :value="$gscSummary['avg_position'] !== null ? number_format($gscSummary['avg_position'], 2) : '—'"
