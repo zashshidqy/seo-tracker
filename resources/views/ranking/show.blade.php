@@ -335,7 +335,7 @@
     @if ($canManage)
         <div class="row g-4">
             <div class="col-12 col-lg-8">
-                <x-nb.card title="Kelola Keyword &amp; Tautan Artikel">
+                <x-nb.card title="Kelola Keyword & Tautan Artikel">
                     <form method="POST" action="{{ route('ranking-monitor.keywords.update', $keyword) }}" data-submit-lock>
                         @csrf
                         @method('PUT')

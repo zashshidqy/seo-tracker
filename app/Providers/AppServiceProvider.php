@@ -94,7 +94,7 @@ class AppServiceProvider extends ServiceProvider
             $view->with('maintenanceStatus', app(MaintenanceModeService::class)->settings());
         });
 
-        View::composer('partials.sidebar', function (\Illuminate\View\View $view): void {
+        View::composer(['partials.sidebar', 'partials.mobile-nav'], function (\Illuminate\View\View $view): void {
             $view->with('rankingBetaEnabled', app(RankingBetaSettingsService::class)->isEnabled());
         });
     }

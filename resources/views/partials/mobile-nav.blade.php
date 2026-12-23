@@ -1,74 +1,234 @@
 @php
     $currentUser = auth()->user();
     $isAdmin = $currentUser?->isAdmin() ?? false;
+    $featureAiAssistant = (bool) config('seo.features.ai_assistant', false);
+    $featureRankingBeta = (bool) ($rankingBetaEnabled ?? config('seo.features.ranking_monitor_beta', true));
 
     $mobileActive = [
-        'dashboard' => request()->routeIs('dashboard'),
-        'monitoring' => request()->routeIs('monitoring.index'),
-        'google_or_gsc' => $isAdmin
-            ? request()->routeIs('google.connection.show', 'google.connect', 'google.callback')
-            : request()->routeIs('performance.index', 'google.sync-runs.index'),
-        'issues' => request()->routeIs('seo-issues.index', 'seo-issues.show'),
-        'profile' => request()->routeIs('profile.show', 'settings.edit'),
+        'dashboard' => request()->routeIs('dashboard', 'monitoring.index'),
+        'articles' => request()->routeIs('articles.*'),
+        'seo_tools' => request()->routeIs(
+            'audits.*',
+            'seo-issues.*',
+            'ranking-monitor.*',
+            'ai.*'
+        ),
+        'performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
+        'more' => request()->routeIs(
+            'reports.*',
+            'profile.*',
+            'settings.*',
+            'users.*',
+            'operations.*',
+            'google.connection.*',
+            'google.connect',
+            'google.callback'
+        ),
     ];
 @endphp
 
 @if ($currentUser)
-    <nav class="nb-mobile-nav d-lg-none" aria-label="Navigasi cepat mobile">
+    <nav class="nb-mobile-nav d-lg-none" aria-label="Navigasi utama mobile">
         <a
             href="{{ route('dashboard') }}"
             class="nb-mobile-nav-item {{ $mobileActive['dashboard'] ? 'is-active' : '' }}"
             @if ($mobileActive['dashboard']) aria-current="true" @endif
         >
             <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
-            <span>Home</span>
+            <span>Dashboard</span>
         </a>
 
         <a
-            href="{{ route('monitoring.index') }}"
-            class="nb-mobile-nav-item {{ $mobileActive['monitoring'] ? 'is-active' : '' }}"
-            @if ($mobileActive['monitoring']) aria-current="true" @endif
+            href="{{ route('articles.index') }}"
+            class="nb-mobile-nav-item {{ $mobileActive['articles'] ? 'is-active' : '' }}"
+            @if ($mobileActive['articles']) aria-current="true" @endif
         >
-            <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
-            <span>Health</span>
+            <i class="bi bi-file-earmark-text-fill" aria-hidden="true"></i>
+            <span>Articles</span>
         </a>
 
-        @if ($isAdmin)
-            <a
-                href="{{ route('google.connection.show') }}"
-                class="nb-mobile-nav-item {{ $mobileActive['google_or_gsc'] ? 'is-active' : '' }}"
-                @if ($mobileActive['google_or_gsc']) aria-current="true" @endif
-            >
-                <i class="bi bi-google" aria-hidden="true"></i>
-                <span>Google</span>
-            </a>
-        @else
-            <a
-                href="{{ route('performance.index') }}"
-                class="nb-mobile-nav-item {{ $mobileActive['google_or_gsc'] ? 'is-active' : '' }}"
-                @if ($mobileActive['google_or_gsc']) aria-current="true" @endif
-            >
-                <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
-                <span>GSC</span>
-            </a>
-        @endif
+        <button
+            type="button"
+            class="nb-mobile-nav-item {{ $mobileActive['seo_tools'] ? 'is-active' : '' }}"
+            data-sheet-open="nbMobileSeoToolsSheet"
+            aria-haspopup="dialog"
+            aria-controls="nbMobileSeoToolsSheet"
+            aria-expanded="false"
+        >
+            <i class="bi bi-tools" aria-hidden="true"></i>
+            <span>SEO Tools</span>
+        </button>
 
         <a
-            href="{{ route('seo-issues.index') }}"
-            class="nb-mobile-nav-item {{ $mobileActive['issues'] ? 'is-active' : '' }}"
-            @if ($mobileActive['issues']) aria-current="true" @endif
+            href="{{ route('performance.index') }}"
+            class="nb-mobile-nav-item {{ $mobileActive['performance'] ? 'is-active' : '' }}"
+            @if ($mobileActive['performance']) aria-current="true" @endif
         >
-            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-            <span>Issues</span>
+            <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
+            <span>Performance</span>
         </a>
 
-        <a
-            href="{{ route('profile.show') }}"
-            class="nb-mobile-nav-item {{ $mobileActive['profile'] ? 'is-active' : '' }}"
-            @if ($mobileActive['profile']) aria-current="true" @endif
+        <button
+            type="button"
+            class="nb-mobile-nav-item {{ $mobileActive['more'] ? 'is-active' : '' }}"
+            data-sheet-open="nbMobileMoreSheet"
+            aria-haspopup="dialog"
+            aria-controls="nbMobileMoreSheet"
+            aria-expanded="false"
         >
-            <i class="bi bi-person-circle" aria-hidden="true"></i>
-            <span>Profil</span>
-        </a>
+            <i class="bi bi-grid-fill" aria-hidden="true"></i>
+            <span>More</span>
+        </button>
     </nav>
+
+    <div id="nbSheetBackdrop" class="nb-sheet-backdrop d-lg-none" aria-hidden="true"></div>
+
+    {{-- Bottom Sheet: SEO Tools --}}
+    <div
+        id="nbMobileSeoToolsSheet"
+        class="nb-bottom-sheet d-lg-none"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="nbMobileSeoToolsTitle"
+        aria-hidden="true"
+    >
+        <div class="nb-sheet-handle" aria-hidden="true"></div>
+        <div class="nb-sheet-header">
+            <h2 id="nbMobileSeoToolsTitle" class="nb-sheet-title">SEO Tools</h2>
+            <button type="button" class="btn-nb btn-nb-sm" data-sheet-close aria-label="Tutup menu SEO Tools">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="nb-sheet-grid">
+            <a href="{{ route('audits.index') }}" class="nb-sheet-link {{ request()->routeIs('audits.index', 'audits.show') ? 'is-active' : '' }}">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">SEO Checker</div>
+                    <div class="small text-muted">Audit SEO artikel</div>
+                </div>
+            </a>
+            <a href="{{ route('audits.compare') }}" class="nb-sheet-link {{ request()->routeIs('audits.compare') ? 'is-active' : '' }}">
+                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">Audit History</div>
+                    <div class="small text-muted">Bandingkan snapshot</div>
+                </div>
+            </a>
+            <a href="{{ route('seo-issues.index') }}" class="nb-sheet-link {{ request()->routeIs('seo-issues.*') ? 'is-active' : '' }}">
+                <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">SEO Issues</div>
+                    <div class="small text-muted">Daftar temuan &amp; status</div>
+                </div>
+            </a>
+            @if ($featureRankingBeta)
+                <a href="{{ route('ranking-monitor.index') }}" class="nb-sheet-link {{ request()->routeIs('ranking-monitor.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold d-flex align-items-center gap-1">
+                            <span>Ranking Monitor</span>
+                            <span class="nb-badge nb-badge-warning">BETA</span>
+                        </div>
+                        <div class="small text-muted">Posisi organik artikel</div>
+                    </div>
+                </a>
+            @endif
+            @if ($featureAiAssistant)
+                <a href="{{ route('ai.assistant.index') }}" class="nb-sheet-link {{ request()->routeIs('ai.assistant.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-stars" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">AI SEO Assistant</div>
+                        <div class="small text-muted">Rekomendasi Gemini AI</div>
+                    </div>
+                </a>
+                <a href="{{ route('ai.usage.index') }}" class="nb-sheet-link {{ request()->routeIs('ai.usage.index') ? 'is-active' : '' }}">
+                    <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">AI Usage &amp; Credits</div>
+                        <div class="small text-muted">Kuota &amp; histori AI</div>
+                    </div>
+                </a>
+            @endif
+        </div>
+    </div>
+
+    {{-- Bottom Sheet: More (Reports, Profile, Health & Admin Controls for Admin only) --}}
+    <div
+        id="nbMobileMoreSheet"
+        class="nb-bottom-sheet d-lg-none"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="nbMobileMoreTitle"
+        aria-hidden="true"
+    >
+        <div class="nb-sheet-handle" aria-hidden="true"></div>
+        <div class="nb-sheet-header">
+            <h2 id="nbMobileMoreTitle" class="nb-sheet-title">Menu Lainnya</h2>
+            <button type="button" class="btn-nb btn-nb-sm" data-sheet-close aria-label="Tutup menu lainnya">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="nb-sheet-grid">
+            <a href="{{ route('reports.index') }}" class="nb-sheet-link {{ request()->routeIs('reports.*') ? 'is-active' : '' }}">
+                <i class="bi bi-file-earmark-bar-graph-fill" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">Reports</div>
+                    <div class="small text-muted">Laporan PDF &amp; Excel</div>
+                </div>
+            </a>
+            <a href="{{ route('profile.show') }}" class="nb-sheet-link {{ request()->routeIs('profile.*') ? 'is-active' : '' }}">
+                <i class="bi bi-person-badge-fill" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">Profile</div>
+                    <div class="small text-muted">Akun &amp; keamanan</div>
+                </div>
+            </a>
+            <a href="{{ route('monitoring.index') }}" class="nb-sheet-link {{ request()->routeIs('monitoring.index') ? 'is-active' : '' }}">
+                <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">System Health</div>
+                    <div class="small text-muted">Status layanan &amp; sync</div>
+                </div>
+            </a>
+            @if ($isAdmin)
+                <a href="{{ route('google.connection.show') }}" class="nb-sheet-link {{ request()->routeIs('google.connection.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-google" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Google Connection</div>
+                        <div class="small text-muted">OAuth Search Console</div>
+                    </div>
+                </a>
+                <a href="{{ route('settings.edit') }}" class="nb-sheet-link {{ request()->routeIs('settings.edit') ? 'is-active' : '' }}">
+                    <i class="bi bi-sliders" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Settings</div>
+                        <div class="small text-muted">Maintenance &amp; crawler</div>
+                    </div>
+                </a>
+                <a href="{{ route('users.index') }}" class="nb-sheet-link {{ request()->routeIs('users.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-people-fill" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">User Management</div>
+                        <div class="small text-muted">Kelola akun &amp; role</div>
+                    </div>
+                </a>
+                <a href="{{ route('operations.index') }}" class="nb-sheet-link {{ request()->routeIs('operations.index') ? 'is-active' : '' }}">
+                    <i class="bi bi-activity" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Operations</div>
+                        <div class="small text-muted">Queue &amp; failed jobs</div>
+                    </div>
+                </a>
+                @if ($featureAiAssistant)
+                    <a href="{{ route('ai.usage.admin') }}" class="nb-sheet-link {{ request()->routeIs('ai.usage.admin') ? 'is-active' : '' }}">
+                        <i class="bi bi-cpu-fill" aria-hidden="true"></i>
+                        <div>
+                            <div class="fw-bold">AI Admin &amp; Quotas</div>
+                            <div class="small text-muted">Pengaturan Gemini AI</div>
+                        </div>
+                    </a>
+                @endif
+            @endif
+        </div>
+    </div>
 @endif

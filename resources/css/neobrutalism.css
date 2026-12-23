@@ -1922,12 +1922,14 @@ body.nb-body-lock {
     padding: 0.3rem 0.2rem;
     border: 1.5px solid transparent;
     border-radius: var(--nb-radius-sm);
+    background: transparent;
     color: var(--nb-text-muted);
     text-decoration: none;
     font-size: 0.67rem;
     font-weight: 700;
     line-height: 1.1;
     text-align: center;
+    cursor: pointer;
     min-width: 0;
 }
 
@@ -1954,6 +1956,95 @@ body.nb-body-lock {
     color: var(--nb-text);
     box-shadow: var(--nb-shadow-sm);
     font-weight: 800;
+}
+
+/* Mobile App-Like Bottom Sheets (SEO Tools & More) */
+.nb-sheet-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(23, 23, 23, 0.45);
+    z-index: 1040;
+}
+
+.nb-sheet-backdrop.is-open {
+    display: block;
+}
+
+.nb-bottom-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1045;
+    background-color: var(--nb-surface);
+    border-top: 3px solid var(--nb-border);
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+    padding: 0.5rem 1rem calc(1.1rem + env(safe-area-inset-bottom));
+    max-height: 78vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    transform: translateY(105%);
+    transition: transform 0.2s ease;
+}
+
+.nb-bottom-sheet.is-open {
+    transform: translateY(0);
+}
+
+.nb-sheet-handle {
+    width: 42px;
+    height: 4px;
+    border-radius: 999px;
+    background-color: #9CA3AF;
+    margin: 0 auto 0.65rem;
+}
+
+.nb-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 2px solid var(--nb-border);
+}
+
+.nb-sheet-title {
+    font-size: 1rem;
+    font-weight: 800;
+    margin: 0;
+}
+
+.nb-sheet-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.55rem;
+}
+
+.nb-sheet-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 52px;
+    padding: 0.65rem 0.85rem;
+    border: 2px solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+    background-color: var(--nb-bg);
+    color: var(--nb-text);
+    text-decoration: none;
+    box-shadow: var(--nb-shadow-sm);
+    transition: background-color 0.12s ease;
+}
+
+.nb-sheet-link > i {
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.nb-sheet-link.is-active {
+    background-color: var(--nb-accent-primary);
 }
 
 /* ==========================================================================
@@ -2085,8 +2176,27 @@ body.nb-body-lock {
         max-width: calc(100vw - 1.5rem);
     }
 
+    .modal-content.nb-modal-content {
+        max-height: calc(100dvh - 1.5rem);
+        overflow-y: auto;
+    }
+
     .modal-body.nb-modal-body {
         padding: 1rem;
+    }
+
+    .nb-segmented {
+        width: 100%;
+    }
+
+    .nb-segmented-item {
+        flex: 1 1 0;
+        justify-content: center;
+        min-height: 44px;
+    }
+
+    .nb-article-search-dropdown {
+        max-height: min(260px, 42vh);
     }
 
     .nb-search-inline {
@@ -2103,6 +2213,16 @@ body.nb-body-lock {
         max-width: 100%;
         white-space: normal;
         overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 375.98px) {
+    .nb-metric-value {
+        font-size: 1.28rem;
+    }
+
+    .nb-metric-label {
+        font-size: 0.68rem;
     }
 }
 

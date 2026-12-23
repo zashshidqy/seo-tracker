@@ -71,6 +71,52 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Mobile Bottom Sheets for SEO Tools & More menus
+    const sheetBackdrop = document.getElementById('nbSheetBackdrop');
+    const closeAllSheets = () => {
+        document.querySelectorAll('.nb-bottom-sheet.is-open').forEach((sheet) => {
+            sheet.classList.remove('is-open');
+            sheet.setAttribute('aria-hidden', 'true');
+        });
+        document.querySelectorAll('[data-sheet-open]').forEach((btn) => {
+            btn.setAttribute('aria-expanded', 'false');
+        });
+        sheetBackdrop?.classList.remove('is-open');
+        if (!sidebar?.classList.contains('is-open')) {
+            document.body.classList.remove('nb-body-lock');
+        }
+    };
+
+    document.querySelectorAll('[data-sheet-open]').forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+            const targetId = trigger.getAttribute('data-sheet-open');
+            const sheet = targetId ? document.getElementById(targetId) : null;
+            if (!sheet) {
+                return;
+            }
+            const alreadyOpen = sheet.classList.contains('is-open');
+            closeAllSheets();
+            if (!alreadyOpen) {
+                closeSidebar();
+                sheet.classList.add('is-open');
+                sheet.setAttribute('aria-hidden', 'false');
+                trigger.setAttribute('aria-expanded', 'true');
+                sheetBackdrop?.classList.add('is-open');
+                document.body.classList.add('nb-body-lock');
+            }
+        });
+    });
+
+    document.querySelectorAll('[data-sheet-close]').forEach((btn) => {
+        btn.addEventListener('click', closeAllSheets);
+    });
+    sheetBackdrop?.addEventListener('click', closeAllSheets);
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && document.querySelector('.nb-bottom-sheet.is-open')) {
+            closeAllSheets();
+        }
+    });
+
     // Collapsible sidebar navigation groups (e.g. SEO Tools for Staff & Management)
     document.querySelectorAll('[data-nav-accordion]').forEach((toggle) => {
         toggle.addEventListener('click', () => {

@@ -500,7 +500,7 @@
                         </dl>
                     </x-nb.card>
                 @else
-                    <x-nb.card title="Ringkasan Ranking &amp; Aksi Cepat" :accent="true" class="flex-grow-1">
+                    <x-nb.card title="Ringkasan Ranking & Aksi Cepat" :accent="true" class="flex-grow-1">
                         @if ($rankingOverview !== null)
                             <dl class="nb-kv-list mb-3">
                                 <div class="nb-kv-row">
