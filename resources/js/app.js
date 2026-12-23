@@ -257,6 +257,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 4000);
     });
 
+    // Auto-open Bootstrap modal when server-side validation failed inside a modal form (e.g. Admin Data Reset)
+    document.querySelectorAll('.modal[data-auto-open="1"]').forEach((modalEl) => {
+        const instance = bootstrap.Modal.getOrCreateInstance(modalEl);
+        instance.show();
+    });
+
     // Global Standardized Period Filter (Custom date panel toggle + client-side validation + loading cue)
     document.querySelectorAll('[data-period-filter]').forEach((container) => {
         const customToggle = container.querySelector('[data-period-custom-toggle]');
@@ -443,6 +449,95 @@ document.addEventListener('DOMContentLoaded', () => {
                             min: 1,
                             ticks: { color: '#171717', precision: 0, callback: (val) => `#${val}` },
                             title: { display: true, text: 'Organic Position (#1 Terbaik)', color: '#171717' },
+                        },
+                    },
+                },
+            });
+        } catch {
+            // Ignore malformed chart payload
+        }
+    });
+
+    // Reports Period Trend Chart (Audits + Issues bars & Avg SEO Score line)
+    document.querySelectorAll('canvas[data-report-trend-chart]').forEach((canvas) => {
+        const rawPayload = canvas.getAttribute('data-report-trend-chart');
+        if (!rawPayload) {
+            return;
+        }
+        try {
+            const data = JSON.parse(rawPayload);
+            if (!Array.isArray(data.labels) || data.labels.length === 0) {
+                return;
+            }
+            new Chart(canvas, {
+                type: 'bar',
+                data: {
+                    labels: data.labels,
+                    datasets: [
+                        {
+                            type: 'bar',
+                            label: 'Total Audit',
+                            data: data.audits || [],
+                            backgroundColor: '#FACC15',
+                            borderColor: '#171717',
+                            borderWidth: 2,
+                            yAxisID: 'yCount',
+                        },
+                        {
+                            type: 'bar',
+                            label: 'SEO Issues',
+                            data: data.issues || [],
+                            backgroundColor: '#FCA5A5',
+                            borderColor: '#171717',
+                            borderWidth: 2,
+                            yAxisID: 'yCount',
+                        },
+                        {
+                            type: 'line',
+                            label: 'Rata-rata SEO Score',
+                            data: data.avg_score || [],
+                            borderColor: '#1D4ED8',
+                            backgroundColor: '#93C5FD',
+                            borderWidth: 3,
+                            pointRadius: 4,
+                            pointBorderColor: '#171717',
+                            pointBackgroundColor: '#93C5FD',
+                            spanGaps: true,
+                            tension: 0.2,
+                            yAxisID: 'yScore',
+                        },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: '#171717', font: { family: 'Plus Jakarta Sans', weight: 'bold' } },
+                        },
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: '#171717', maxRotation: 35, autoSkip: true },
+                            grid: { color: '#E5E7EB' },
+                        },
+                        yCount: {
+                            type: 'linear',
+                            position: 'left',
+                            beginAtZero: true,
+                            title: { display: true, text: 'Jumlah Audit / Issues', color: '#171717' },
+                            ticks: { color: '#171717', precision: 0 },
+                        },
+                        yScore: {
+                            type: 'linear',
+                            position: 'right',
+                            min: 0,
+                            max: 100,
+                            title: { display: true, text: 'Rata-rata SEO Score', color: '#171717' },
+                            grid: { drawOnChartArea: false },
+                            ticks: { color: '#171717' },
                         },
                     },
                 },

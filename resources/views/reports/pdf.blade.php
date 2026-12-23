@@ -69,15 +69,18 @@
         $gsc = $report['gsc_report'];
         $gscSummary = $gsc['summary'] ?? null;
         $scope = $report['scope'];
+        $period = $report['period'] ?? null;
+        $comparison = $report['comparison'] ?? null;
+        $statusDist = $seo['status_distribution'] ?? [];
     @endphp
 
     <div class="header">
-        <h1>{{ config('app.name', 'SEO TRACKER') }} — Laporan Monitoring SEO &amp; GSC</h1>
+        <h1>{{ config('app.name', 'SEO TRACKER') }} — {{ $report['report_title'] ?? 'Laporan Monitoring SEO & GSC' }}</h1>
         <p class="meta">
-            Dibuat pada: {{ $report['generated_at']->format('d M Y H:i:s') }} ({{ config('app.timezone') }}) |
-            Oleh: {{ $report['generated_by']['name'] }} ({{ $report['generated_by']['role'] }}) |
+            Periode: {{ $period ? $period->type->label().' ('.$period->label.')' : (($filters['start_date'] ?? 'Semua').' s.d. '.($filters['end_date'] ?? 'Semua')) }} |
+            Rentang Tanggal: {{ $filters['start_date'] ?? 'Semua' }} s.d. {{ $filters['end_date'] ?? 'Semua' }} ({{ config('app.timezone') }}) |
             Cakupan: {{ $scope }} |
-            Periode Filter: {{ $filters['start_date'] ?? 'Semua' }} s.d. {{ $filters['end_date'] ?? 'Semua' }}
+            Dibuat: {{ $report['generated_at']->format('d M Y H:i:s') }} oleh {{ $report['generated_by']['name'] }} ({{ $report['generated_by']['role'] }})
         </p>
     </div>
 
@@ -89,29 +92,46 @@
             <thead>
                 <tr>
                     <th>Artikel Aktif</th>
-                    <th>Snapshot Audit</th>
-                    <th>Rata-rata Skor Internal</th>
-                    <th>Audit Parsial (&lt;80%)</th>
-                    <th>Total Issue (Filter)</th>
-                    <th>Critical / High / Medium / Low</th>
+                    <th>Artikel Diaudit</th>
+                    <th>Total Audit</th>
+                    <th>Rata-rata Skor</th>
+                    <th>Status (Selesai / Parsial / Gagal / Diblokir)</th>
+                    <th>Total Issue (C / H / M / L)</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
                     <td class="num">{{ number_format($seo['active_articles']) }}</td>
+                    <td class="num">{{ number_format($seo['articles_audited'] ?? 0) }}</td>
                     <td class="num">{{ number_format($seo['audits_in_scope']) }}</td>
                     <td class="num">{{ $seo['average_score'] !== null ? number_format($seo['average_score'], 1) . ' / 100' : 'Belum tersedia' }}</td>
-                    <td class="num">{{ number_format($seo['provisional_audits']) }}</td>
-                    <td class="num">{{ number_format($seo['issues_total']) }}</td>
                     <td>
-                        {{ $seo['issues_by_severity']['critical'] }} /
+                        {{ (int) ($statusDist['completed'] ?? 0) }} /
+                        {{ (int) ($statusDist['partial'] ?? 0) }} /
+                        {{ (int) ($statusDist['failed'] ?? 0) }} /
+                        {{ (int) ($statusDist['blocked'] ?? 0) }}
+                    </td>
+                    <td>
+                        {{ number_format($seo['issues_total']) }}
+                        ({{ $seo['issues_by_severity']['critical'] }} /
                         {{ $seo['issues_by_severity']['high'] }} /
                         {{ $seo['issues_by_severity']['medium'] }} /
-                        {{ $seo['issues_by_severity']['low'] }}
+                        {{ $seo['issues_by_severity']['low'] }})
                     </td>
                 </tr>
             </tbody>
         </table>
+
+        @if ($comparison && $comparison['has_previous_data'])
+            <p class="meta" style="margin-bottom: 10px;">
+                <strong>Perbandingan vs Periode Sebelumnya ({{ $comparison['previous_label'] }}):</strong>
+                Audit: {{ $comparison['audits_delta'] !== null ? sprintf('%+d', $comparison['audits_delta']) : 'N/A' }}
+                @if ($comparison['audits_pct_change'] !== null) ({{ sprintf('%+.1f%%', $comparison['audits_pct_change']) }}) @endif |
+                Rata-rata Skor: {{ $comparison['score_delta'] !== null ? sprintf('%+.1f poin', $comparison['score_delta']) : 'N/A' }} |
+                Issues: {{ $comparison['issues_delta'] !== null ? sprintf('%+d', $comparison['issues_delta']) : 'N/A' }}
+                @if ($comparison['issues_pct_change'] !== null) ({{ sprintf('%+.1f%%', $comparison['issues_pct_change']) }}) @endif
+            </p>
+        @endif
 
         @if (in_array($scope, ['combined', 'seo_audit'], true))
             <h2>Daftar Snapshot Audit SEO Internal</h2>
