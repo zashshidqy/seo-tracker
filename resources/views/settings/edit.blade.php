@@ -186,6 +186,44 @@
                 </form>
             </x-nb.card>
 
+            <div id="ranking-beta-control">
+                <x-nb.card title="Fitur Ranking Monitor (Beta)">
+                    <x-slot:headerActions>
+                        @if ($rankingBeta['enabled'])
+                            <x-nb.badge variant="warning" icon="bi-flask-fill">Aktif (BETA)</x-nb.badge>
+                        @else
+                            <x-nb.badge variant="neutral">Nonaktif</x-nb.badge>
+                        @endif
+                    </x-slot:headerActions>
+
+                    <p class="small text-muted mb-3">
+                        Aktifkan atau nonaktifkan modul <strong>Ranking Monitor (Beta)</strong>. Jika dinonaktifkan, menu disembunyikan dan route mengembalikan <code>404</code> tanpa menghapus histori ranking di database.
+                    </p>
+
+                    <form method="POST" action="{{ route('settings.ranking-beta.update') }}" data-submit-lock>
+                        @csrf
+                        @method('PUT')
+                        <div class="form-check mb-3">
+                            <input
+                                type="checkbox"
+                                class="form-check-input nb-checkbox"
+                                id="ranking_beta_enabled"
+                                name="ranking_beta_enabled"
+                                value="1"
+                                @checked(old('ranking_beta_enabled', $rankingBeta['enabled']))
+                            >
+                            <label class="form-check-label fw-bold small" for="ranking_beta_enabled">
+                                Tampilkan Menu Ranking Monitor (Beta)
+                            </label>
+                        </div>
+                        <button type="submit" class="btn-nb btn-nb-sm w-100" data-loading-text="Menyimpan...">
+                            <i class="bi bi-save" aria-hidden="true"></i>
+                            Simpan Status Beta
+                        </button>
+                    </form>
+                </x-nb.card>
+            </div>
+
             <x-nb.alert variant="info" title="Catatan Keamanan Konfigurasi">
                 Tabel <code>application_settings</code> hanya menyimpan konfigurasi non-secret. Kredensial sensitif seperti <code>GOOGLE_CLIENT_SECRET</code> dan <code>APP_KEY</code> wajib dikelola melalui <code>.env</code> atau secret manager server.
             </x-nb.alert>

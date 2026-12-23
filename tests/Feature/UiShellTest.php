@@ -239,6 +239,7 @@ class UiShellTest extends TestCase
             route('ai.usage.index') => 'AI Usage &amp; Credits',
             route('performance.index') => 'GSC Performance',
             route('google.sync-runs.index') => 'GSC Performance',
+            route('ranking-monitor.index') => 'Ranking Monitor',
             route('reports.index') => 'Reports',
             route('google.connection.show') => 'Google Connection',
             route('settings.edit') => 'Settings',
@@ -268,9 +269,9 @@ class UiShellTest extends TestCase
             );
 
             $this->assertSame(
-                0,
+                1,
                 substr_count($html, 'nb-sidebar-badge'),
-                "Expected no extra sidebar badges in core internship scope on {$url}."
+                "Expected exactly 1 sidebar badge (BETA on Ranking Monitor) on {$url}."
             );
             $this->assertStringNotContainsString('SERP Ranking', $html);
             $this->assertStringNotContainsString('Keyword Monitor', $html);

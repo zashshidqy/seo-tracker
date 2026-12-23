@@ -4,6 +4,7 @@
     $featureKeywordMonitor = (bool) config('seo.features.keyword_monitor', false);
     $featureArticlePerformance = (bool) config('seo.features.article_performance', false);
     $featureAiAssistant = (bool) config('seo.features.ai_assistant', false);
+    $featureRankingBeta = (bool) ($rankingBetaEnabled ?? config('seo.features.ranking_monitor_beta', true));
 
     $navActive = [
         'dashboard' => request()->routeIs('dashboard'),
@@ -27,6 +28,7 @@
         'gsc_performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
         'keyword_monitor' => request()->routeIs('keywords.index', 'keywords.show'),
         'article_performance' => request()->routeIs('article-performance.index', 'article-performance.show'),
+        'ranking_monitor' => request()->routeIs('ranking-monitor.*'),
         'reports' => request()->routeIs('reports.index'),
         'google_connection' => request()->routeIs(
             'google.connection.show',
@@ -242,6 +244,22 @@
                                 <span class="nb-sidebar-text">Article Performance</span>
                             </span>
                             <span class="nb-badge nb-badge-info nb-sidebar-badge ms-auto">GSC</span>
+                        </a>
+                    </li>
+                @endif
+                @if($featureRankingBeta)
+                    <li>
+                        <a
+                            href="{{ route('ranking-monitor.index') }}"
+                            class="nb-nav-link {{ $navActive['ranking_monitor'] ? 'is-active' : '' }}"
+                            title="Ranking Monitor (Beta)"
+                            @if($navActive['ranking_monitor']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Ranking Monitor</span>
+                            </span>
+                            <span class="nb-badge nb-badge-warning nb-sidebar-badge ms-auto">BETA</span>
                         </a>
                     </li>
                 @endif

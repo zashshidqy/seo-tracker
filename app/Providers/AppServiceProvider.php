@@ -21,6 +21,9 @@ use App\Policies\ManagedKeywordPolicy;
 use App\Policies\SeoIssuePolicy;
 use App\Policies\UserPolicy;
 use App\Services\Dashboard\DashboardSummaryService;
+use App\Services\Ranking\RankingBetaSettingsService;
+use App\Services\Ranking\RankingProviderInterface;
+use App\Services\Ranking\UnconfiguredRankingProvider;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Crawler\NativeDnsResolver;
 use App\Services\Settings\MaintenanceModeService;
@@ -41,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(DnsResolverInterface::class, NativeDnsResolver::class);
+        $this->app->bind(RankingProviderInterface::class, UnconfiguredRankingProvider::class);
     }
 
     /**
@@ -88,6 +92,10 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer(['partials.topbar', 'layouts.app', 'auth.login'], function (\Illuminate\View\View $view): void {
             $view->with('maintenanceStatus', app(MaintenanceModeService::class)->settings());
+        });
+
+        View::composer('partials.sidebar', function (\Illuminate\View\View $view): void {
+            $view->with('rankingBetaEnabled', app(RankingBetaSettingsService::class)->isEnabled());
         });
     }
 }

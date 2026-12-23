@@ -3,6 +3,7 @@
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\EnforceMaintenanceMode;
 use App\Http\Middleware\EnsureFeatureEnabled;
+use App\Http\Middleware\EnsureRankingBetaEnabled;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -41,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
             'feature' => EnsureFeatureEnabled::class,
+            'ranking-beta' => EnsureRankingBetaEnabled::class,
             'role' => EnsureUserHasRole::class,
         ]);
 

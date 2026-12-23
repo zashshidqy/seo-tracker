@@ -13,6 +13,7 @@ use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OperationsMonitorController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RankingMonitorController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SettingController;
@@ -121,6 +122,24 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::redirect('/manage-keywords', '/article-performance', 302);
     });
 
+    // Ranking Monitor (Beta — admin-toggleable without deleting historical data)
+    Route::middleware('ranking-beta')->group(function () {
+        Route::get('/ranking-monitor', [RankingMonitorController::class, 'index'])->name('ranking-monitor.index');
+        Route::post('/ranking-monitor/keywords', [RankingMonitorController::class, 'store'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('ranking-monitor.keywords.store');
+        Route::get('/ranking-monitor/keywords/{managedKeyword}', [RankingMonitorController::class, 'show'])->name('ranking-monitor.show');
+        Route::put('/ranking-monitor/keywords/{managedKeyword}', [RankingMonitorController::class, 'update'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('ranking-monitor.keywords.update');
+        Route::delete('/ranking-monitor/keywords/{managedKeyword}', [RankingMonitorController::class, 'destroy'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('ranking-monitor.keywords.destroy');
+        Route::post('/ranking-monitor/keywords/{managedKeyword}/check', [RankingMonitorController::class, 'check'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('ranking-monitor.keywords.check');
+    });
+
     // Reports & Export (PDF / Excel)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/export/pdf', [ReportController::class, 'exportPdf'])
@@ -167,6 +186,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('/settings/maintenance', [SettingController::class, 'updateMaintenance'])
             ->middleware('throttle:sensitive-mutations')
             ->name('settings.maintenance.update');
+        Route::put('/settings/ranking-beta', [SettingController::class, 'updateRankingBeta'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('settings.ranking-beta.update');
 
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
