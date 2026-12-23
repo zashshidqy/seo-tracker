@@ -2,6 +2,7 @@
 
 namespace App\Services\Google\SearchConsole;
 
+use App\Enums\GscDataState;
 use App\Enums\GscDimensionPreset;
 use App\Enums\GscReportType;
 use App\Enums\SyncStatus;
@@ -11,24 +12,36 @@ use App\Models\GscSyncRun;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\LengthAwarePaginator as ConcretePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class GscPerformanceQueryService
 {
     public const VALID_DEVICES = ['DESKTOP', 'MOBILE', 'TABLET'];
 
+    public const LIVE_CACHE_TTL_SECONDS = 600;
+
+    public function __construct(
+        private readonly GscSearchAnalyticsClient $analyticsClient,
+    ) {}
+
     /**
      * Build a dimension-safe performance report strictly scoped to one connection, property,
-     * report_type, and dimension_schema (never mixing incompatible groupings).
+     * report_type, dimension_schema, and date range (never mixing incompatible groupings or periods).
      *
      * @return array{
      *     state: string,
+     *     source: string,
      *     connection: ?GscConnection,
      *     latest_run: ?GscSyncRun,
      *     pending_run: ?GscSyncRun,
      *     summary: ?array{clicks: int, impressions: int, ctr_pct: ?float, avg_position: ?float, start_date: string, end_date: string},
      *     rows: ?LengthAwarePaginator,
      *     daily_chart: array{labels: list<string>, clicks: list<int>, impressions: list<int>, start_date: ?string, end_date: ?string},
-     *     chart: array{mode: string, title: string, subtitle: ?string, labels: list<string>, full_labels: list<string>, clicks: list<int>, impressions: list<int>}
+     *     chart: array{mode: string, title: string, subtitle: ?string, labels: list<string>, full_labels: list<string>, clicks: list<int>, impressions: list<int>},
+     *     latest_available_date: ?string,
+     *     is_partial_coverage: bool,
+     *     error_code: ?string,
+     *     error_message: ?string
      * }
      */
     public function getReport(
@@ -39,6 +52,8 @@ class GscPerformanceQueryService
         ?string $endDate = null,
         string $search = '',
         ?string $device = null,
+        bool $exactRangeOnly = false,
+        bool $liveFetchOnExactRange = false,
     ): array {
         $emptyDailyChart = [
             'labels' => [],
@@ -58,8 +73,16 @@ class GscPerformanceQueryService
             'impressions' => [],
         ];
 
+        $baseMeta = [
+            'source' => 'synced_db',
+            'latest_available_date' => null,
+            'is_partial_coverage' => false,
+            'error_code' => null,
+            'error_message' => null,
+        ];
+
         if ($connection === null || ! $connection->isConnected()) {
-            return [
+            return array_merge($baseMeta, [
                 'state' => 'disconnected',
                 'connection' => null,
                 'latest_run' => null,
@@ -68,11 +91,11 @@ class GscPerformanceQueryService
                 'rows' => null,
                 'daily_chart' => $emptyDailyChart,
                 'chart' => $emptyChart,
-            ];
+            ]);
         }
 
         if (blank($connection->property_url)) {
-            return [
+            return array_merge($baseMeta, [
                 'state' => 'no_property',
                 'connection' => $connection,
                 'latest_run' => null,
@@ -81,7 +104,7 @@ class GscPerformanceQueryService
                 'rows' => null,
                 'daily_chart' => $emptyDailyChart,
                 'chart' => $emptyChart,
-            ];
+            ]);
         }
 
         $targetSchema = $preset->dimensions();
@@ -89,6 +112,41 @@ class GscPerformanceQueryService
         $normalizedDevice = $device !== null && in_array(strtoupper($device), self::VALID_DEVICES, true)
             ? strtoupper($device)
             : null;
+
+        // When an explicit period is selected, NEVER mix data from a different period!
+        if ($exactRangeOnly && filled($startDate) && filled($endDate)) {
+            $exactRun = $this->findExactRangeRun($connection, $reportType, $targetSchema, $startDate, $endDate);
+
+            if ($exactRun !== null) {
+                $exactDailyChart = $this->buildDailyChart($connection, $propertyHash, $reportType, $startDate, $endDate, true);
+
+                return $this->buildReportFromRun(
+                    connection: $connection,
+                    propertyHash: $propertyHash,
+                    preset: $preset,
+                    reportType: $reportType,
+                    dataRun: $exactRun,
+                    pendingRun: null,
+                    dailyChart: $exactDailyChart,
+                    startDate: $startDate,
+                    endDate: $endDate,
+                    search: $search,
+                    normalizedDevice: $normalizedDevice,
+                );
+            }
+
+            if ($liveFetchOnExactRange && $this->analyticsClient !== null) {
+                return $this->fetchLivePeriodReport(
+                    connection: $connection,
+                    preset: $preset,
+                    reportType: $reportType,
+                    startDate: $startDate,
+                    endDate: $endDate,
+                    search: $search,
+                    normalizedDevice: $normalizedDevice,
+                );
+            }
+        }
 
         $matchingRuns = $this->findRunsForSchema($connection, $reportType, $targetSchema, $startDate, $endDate);
         $latestRun = $matchingRuns->first();
@@ -99,10 +157,10 @@ class GscPerformanceQueryService
             ? $latestRun
             : null;
 
-        $dailyChart = $this->buildDailyChart($connection, $propertyHash, $reportType, $startDate, $endDate);
+        $dailyChart = $this->buildDailyChart($connection, $propertyHash, $reportType, $startDate, $endDate, false);
 
         if ($latestRun === null) {
-            return [
+            return array_merge($baseMeta, [
                 'state' => 'never_synced',
                 'connection' => $connection,
                 'latest_run' => null,
@@ -111,12 +169,11 @@ class GscPerformanceQueryService
                 'rows' => null,
                 'daily_chart' => $dailyChart,
                 'chart' => $this->resolveChart($dailyChart, collect(), $preset),
-            ];
+            ]);
         }
 
-        // If no completed data exists yet and latest run is queued/running -> show full syncing state
         if ($latestCompletedRun === null && $pendingRun !== null) {
-            return [
+            return array_merge($baseMeta, [
                 'state' => 'syncing',
                 'connection' => $connection,
                 'latest_run' => $pendingRun,
@@ -125,12 +182,11 @@ class GscPerformanceQueryService
                 'rows' => null,
                 'daily_chart' => $dailyChart,
                 'chart' => $this->resolveChart($dailyChart, collect(), $preset),
-            ];
+            ]);
         }
 
-        // If no completed data exists yet and latest run failed -> show full sync_failed state
         if ($latestCompletedRun === null && $latestRun->status === SyncStatus::Failed) {
-            return [
+            return array_merge($baseMeta, [
                 'state' => 'sync_failed',
                 'connection' => $connection,
                 'latest_run' => $latestRun,
@@ -139,11 +195,219 @@ class GscPerformanceQueryService
                 'rows' => null,
                 'daily_chart' => $dailyChart,
                 'chart' => $this->resolveChart($dailyChart, collect(), $preset),
+            ]);
+        }
+
+        $dataRun = $latestCompletedRun ?? $latestRun;
+
+        return $this->buildReportFromRun(
+            connection: $connection,
+            propertyHash: $propertyHash,
+            preset: $preset,
+            reportType: $reportType,
+            dataRun: $dataRun,
+            pendingRun: $pendingRun,
+            dailyChart: $dailyChart,
+            startDate: $startDate,
+            endDate: $endDate,
+            search: $search,
+            normalizedDevice: $normalizedDevice,
+        );
+    }
+
+    /**
+     * Query Google Search Console API live for the exact user-selected date range,
+     * keeping metrics, chart, and table strictly aligned to that exact period.
+     *
+     * @return array<string, mixed>
+     */
+    private function fetchLivePeriodReport(
+        GscConnection $connection,
+        GscDimensionPreset $preset,
+        GscReportType $reportType,
+        string $startDate,
+        string $endDate,
+        string $search,
+        ?string $normalizedDevice,
+    ): array {
+        $propertyUrl = (string) $connection->property_url;
+        $propertyHash = GscPerformanceRow::hashProperty($propertyUrl);
+        $schema = $preset->dimensions();
+
+        $cacheKey = sprintf(
+            'gsc_live_period:%d:%s:%s:%s:%s:%s',
+            $connection->id,
+            substr($propertyHash, 0, 16),
+            $reportType->value,
+            $preset->value,
+            $startDate,
+            $endDate
+        );
+
+        try {
+            /** @var array{preset_rows: list<array<string, mixed>>, daily_rows: list<array<string, mixed>>} $fetched */
+            $fetched = Cache::remember($cacheKey, self::LIVE_CACHE_TTL_SECONDS, function () use (
+                $connection,
+                $propertyUrl,
+                $reportType,
+                $preset,
+                $schema,
+                $startDate,
+                $endDate
+            ): array {
+                $presetRows = $this->analyticsClient->queryAll(
+                    connection: $connection,
+                    propertyUrl: $propertyUrl,
+                    reportType: $reportType,
+                    startDate: $startDate,
+                    endDate: $endDate,
+                    dimensions: $schema,
+                    dataState: GscDataState::Final,
+                );
+
+                $dailyRows = $preset === GscDimensionPreset::DailyOverview
+                    ? $presetRows
+                    : $this->analyticsClient->queryAll(
+                        connection: $connection,
+                        propertyUrl: $propertyUrl,
+                        reportType: $reportType,
+                        startDate: $startDate,
+                        endDate: $endDate,
+                        dimensions: ['date'],
+                        dataState: GscDataState::Final,
+                    );
+
+                return [
+                    'preset_rows' => $presetRows,
+                    'daily_rows' => $dailyRows,
+                ];
+            });
+        } catch (GscApiException $exception) {
+            return [
+                'state' => 'api_error',
+                'source' => 'live_api',
+                'connection' => $connection,
+                'latest_run' => null,
+                'pending_run' => null,
+                'summary' => null,
+                'rows' => null,
+                'daily_chart' => ['labels' => [], 'clicks' => [], 'impressions' => [], 'start_date' => null, 'end_date' => null],
+                'chart' => ['mode' => 'line', 'title' => '', 'subtitle' => null, 'labels' => [], 'full_labels' => [], 'clicks' => [], 'impressions' => []],
+                'latest_available_date' => null,
+                'is_partial_coverage' => false,
+                'error_code' => $exception->errorCode,
+                'error_message' => $exception->getMessage(),
             ];
         }
 
-        // Use the most recent completed/partial run as data source
-        $dataRun = $latestCompletedRun ?? $latestRun;
+        // Build daily chart strictly from the exact period's daily rows returned by GSC
+        $dailyCollection = collect($fetched['daily_rows'])
+            ->map(static fn (array $r): array => [
+                'date' => (string) ($r['keys'][0] ?? ''),
+                'clicks' => (int) ($r['clicks'] ?? 0),
+                'impressions' => (int) ($r['impressions'] ?? 0),
+            ])
+            ->filter(static fn (array $r): bool => $r['date'] !== '')
+            ->sortBy('date')
+            ->values();
+
+        $latestAvailableDate = $dailyCollection->isNotEmpty()
+            ? (string) $dailyCollection->last()['date']
+            : null;
+
+        $dailyChart = $dailyCollection->isEmpty()
+            ? ['labels' => [], 'clicks' => [], 'impressions' => [], 'start_date' => null, 'end_date' => null]
+            : [
+                'labels' => $dailyCollection->pluck('date')->all(),
+                'clicks' => $dailyCollection->pluck('clicks')->all(),
+                'impressions' => $dailyCollection->pluck('impressions')->all(),
+                'start_date' => (string) $dailyCollection->first()['date'],
+                'end_date' => (string) $dailyCollection->last()['date'],
+            ];
+
+        $isPartialCoverage = $latestAvailableDate !== null && $latestAvailableDate < $endDate;
+
+        // Hydrate transient GscPerformanceRow models (in-memory only, same interface as synced rows)
+        $allRows = collect($fetched['preset_rows'])->map(static function (array $row) use ($schema, $startDate, $endDate, $reportType): GscPerformanceRow {
+            $dimensionMap = [];
+            foreach ($schema as $index => $dimName) {
+                $dimensionMap[$dimName] = (string) ($row['keys'][$index] ?? '');
+            }
+
+            $model = new GscPerformanceRow;
+            $model->report_type = $reportType;
+            $model->start_date = $startDate;
+            $model->end_date = $endDate;
+            $model->dimension_schema = $schema;
+            $model->dimensions = $dimensionMap;
+            $model->clicks = (int) ($row['clicks'] ?? 0);
+            $model->impressions = (int) ($row['impressions'] ?? 0);
+            $model->ctr = (float) ($row['ctr'] ?? 0.0);
+            $model->position = isset($row['position']) && is_numeric($row['position']) ? (float) $row['position'] : null;
+
+            return $model;
+        });
+
+        $filtered = $this->filterRows($allRows, $preset, $search, $normalizedDevice, $startDate, $endDate);
+        $sorted = $this->sortRows($filtered, $preset);
+        $paginator = $this->paginateCollection($sorted, 20);
+
+        if ($sorted->isEmpty()) {
+            return [
+                'state' => 'empty',
+                'source' => 'live_api',
+                'connection' => $connection,
+                'latest_run' => null,
+                'pending_run' => null,
+                'summary' => null,
+                'rows' => $paginator,
+                'daily_chart' => $dailyChart,
+                'chart' => $this->resolveChart($dailyChart, collect(), $preset),
+                'latest_available_date' => $latestAvailableDate,
+                'is_partial_coverage' => $isPartialCoverage,
+                'error_code' => null,
+                'error_message' => null,
+            ];
+        }
+
+        $effectiveStart = $dailyChart['start_date'] ?: $startDate;
+        $effectiveEnd = $dailyChart['end_date'] ?: $endDate;
+        $summary = $this->aggregateMetrics($sorted, $effectiveStart, $effectiveEnd);
+
+        return [
+            'state' => 'available',
+            'source' => 'live_api',
+            'connection' => $connection,
+            'latest_run' => null,
+            'pending_run' => null,
+            'summary' => $summary,
+            'rows' => $paginator,
+            'daily_chart' => $dailyChart,
+            'chart' => $this->resolveChart($dailyChart, $sorted, $preset),
+            'latest_available_date' => $latestAvailableDate,
+            'is_partial_coverage' => $isPartialCoverage,
+            'error_code' => null,
+            'error_message' => null,
+        ];
+    }
+
+    /**
+     * @param  array{labels: list<string>, clicks: list<int>, impressions: list<int>, start_date: ?string, end_date: ?string}  $dailyChart
+     * @return array<string, mixed>
+     */
+    private function buildReportFromRun(
+        GscConnection $connection,
+        string $propertyHash,
+        GscDimensionPreset $preset,
+        GscReportType $reportType,
+        GscSyncRun $dataRun,
+        ?GscSyncRun $pendingRun,
+        array $dailyChart,
+        ?string $startDate,
+        ?string $endDate,
+        string $search,
+        ?string $normalizedDevice,
+    ): array {
         $rangeStart = $dataRun->start_date?->toDateString() ?? '';
         $rangeEnd = $dataRun->end_date?->toDateString() ?? '';
 
@@ -156,8 +420,70 @@ class GscPerformanceQueryService
             ->where('sync_run_id', $dataRun->id)
             ->get();
 
-        // Filter in memory with exact schema awareness (safe across SQLite & MySQL JSON quirks)
-        $filtered = $allRows->filter(function (GscPerformanceRow $row) use ($preset, $search, $normalizedDevice, $startDate, $endDate): bool {
+        $filtered = $this->filterRows($allRows, $preset, $search, $normalizedDevice, $startDate, $endDate);
+        $sorted = $this->sortRows($filtered, $preset);
+        $paginator = $this->paginateCollection($sorted, 20);
+
+        $latestAvailableDate = $dailyChart['end_date'] ?: ($rangeEnd !== '' ? $rangeEnd : null);
+        $isPartialCoverage = $endDate !== null && $latestAvailableDate !== null && $latestAvailableDate < $endDate;
+
+        if ($sorted->isEmpty()) {
+            return [
+                'state' => 'empty',
+                'source' => 'synced_db',
+                'connection' => $connection,
+                'latest_run' => $dataRun,
+                'pending_run' => $pendingRun,
+                'summary' => null,
+                'rows' => $paginator,
+                'daily_chart' => $dailyChart,
+                'chart' => $this->resolveChart($dailyChart, collect(), $preset),
+                'latest_available_date' => $latestAvailableDate,
+                'is_partial_coverage' => $isPartialCoverage,
+                'error_code' => null,
+                'error_message' => null,
+            ];
+        }
+
+        $effectiveStart = ($preset === GscDimensionPreset::DailyOverview && $startDate !== null)
+            ? max($rangeStart, $startDate)
+            : $rangeStart;
+        $effectiveEnd = ($preset === GscDimensionPreset::DailyOverview && $endDate !== null)
+            ? min($rangeEnd, $endDate)
+            : $rangeEnd;
+
+        $summary = $this->aggregateMetrics($sorted, $effectiveStart, $effectiveEnd);
+
+        return [
+            'state' => $dataRun->status === SyncStatus::Partial ? 'partial' : 'available',
+            'source' => 'synced_db',
+            'connection' => $connection,
+            'latest_run' => $dataRun,
+            'pending_run' => $pendingRun,
+            'summary' => $summary,
+            'rows' => $paginator,
+            'daily_chart' => $dailyChart,
+            'chart' => $this->resolveChart($dailyChart, $sorted, $preset),
+            'latest_available_date' => $latestAvailableDate,
+            'is_partial_coverage' => $isPartialCoverage,
+            'error_code' => null,
+            'error_message' => null,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, GscPerformanceRow>  $allRows
+     * @return Collection<int, GscPerformanceRow>
+     */
+    private function filterRows(
+        Collection $allRows,
+        GscDimensionPreset $preset,
+        string $search,
+        ?string $normalizedDevice,
+        ?string $startDate,
+        ?string $endDate,
+    ): Collection {
+        return $allRows->filter(function (GscPerformanceRow $row) use ($preset, $search, $normalizedDevice, $startDate, $endDate): bool {
             $dims = is_array($row->dimensions) ? $row->dimensions : [];
 
             if ($preset === GscDimensionPreset::DailyOverview) {
@@ -186,49 +512,21 @@ class GscPerformanceQueryService
 
             return true;
         });
+    }
 
-        $sorted = $preset === GscDimensionPreset::DailyOverview
+    /**
+     * @param  Collection<int, GscPerformanceRow>  $filtered
+     * @return Collection<int, GscPerformanceRow>
+     */
+    private function sortRows(Collection $filtered, GscDimensionPreset $preset): Collection
+    {
+        return $preset === GscDimensionPreset::DailyOverview
             ? $filtered->sortBy(static fn (GscPerformanceRow $row): string => (string) ($row->dimensions['date'] ?? ''))->values()
             : $filtered->sort(static function (GscPerformanceRow $a, GscPerformanceRow $b): int {
                 $clicksCmp = (int) $b->clicks <=> (int) $a->clicks;
 
                 return $clicksCmp !== 0 ? $clicksCmp : ((int) $b->impressions <=> (int) $a->impressions);
             })->values();
-
-        $paginator = $this->paginateCollection($sorted, 20);
-
-        if ($sorted->isEmpty()) {
-            return [
-                'state' => 'empty',
-                'connection' => $connection,
-                'latest_run' => $dataRun,
-                'pending_run' => $pendingRun,
-                'summary' => null,
-                'rows' => $paginator,
-                'daily_chart' => $dailyChart,
-                'chart' => $this->resolveChart($dailyChart, collect(), $preset),
-            ];
-        }
-
-        $effectiveStart = ($preset === GscDimensionPreset::DailyOverview && $startDate !== null)
-            ? max($rangeStart, $startDate)
-            : $rangeStart;
-        $effectiveEnd = ($preset === GscDimensionPreset::DailyOverview && $endDate !== null)
-            ? min($rangeEnd, $endDate)
-            : $rangeEnd;
-
-        $summary = $this->aggregateMetrics($sorted, $effectiveStart, $effectiveEnd);
-
-        return [
-            'state' => $dataRun->status === SyncStatus::Partial ? 'partial' : 'available',
-            'connection' => $connection,
-            'latest_run' => $dataRun,
-            'pending_run' => $pendingRun,
-            'summary' => $summary,
-            'rows' => $paginator,
-            'daily_chart' => $dailyChart,
-            'chart' => $this->resolveChart($dailyChart, $sorted, $preset),
-        ];
     }
 
     /**
@@ -271,6 +569,32 @@ class GscPerformanceQueryService
     }
 
     /**
+     * @param  list<string>  $targetSchema
+     */
+    private function findExactRangeRun(
+        GscConnection $connection,
+        GscReportType $reportType,
+        array $targetSchema,
+        string $startDate,
+        string $endDate,
+    ): ?GscSyncRun {
+        $runs = GscSyncRun::query()
+            ->where('connection_id', $connection->id)
+            ->where('property_url', (string) $connection->property_url)
+            ->where('report_type', $reportType->value)
+            ->where('start_date', $startDate)
+            ->where('end_date', $endDate)
+            ->whereIn('status', [SyncStatus::Completed->value, SyncStatus::Partial->value])
+            ->latest('id')
+            ->limit(20)
+            ->get();
+
+        return $runs->first(
+            static fn (GscSyncRun $run): bool => array_values((array) $run->dimension_schema) === $targetSchema
+        );
+    }
+
+    /**
      * Match sync runs for the exact dimension schema with overlapping date-window support.
      *
      * @param  list<string>  $targetSchema
@@ -306,10 +630,13 @@ class GscPerformanceQueryService
         string $propertyHash,
         GscReportType $reportType,
         ?string $startDate,
-        ?string $endDate
+        ?string $endDate,
+        bool $exactRangeOnly,
     ): array {
-        $dailyRun = $this->findRunsForSchema($connection, $reportType, ['date'], $startDate, $endDate)
-            ->first(static fn (GscSyncRun $run): bool => in_array($run->status, [SyncStatus::Completed, SyncStatus::Partial], true));
+        $dailyRun = ($exactRangeOnly && filled($startDate) && filled($endDate))
+            ? $this->findExactRangeRun($connection, $reportType, ['date'], $startDate, $endDate)
+            : $this->findRunsForSchema($connection, $reportType, ['date'], $startDate, $endDate)
+                ->first(static fn (GscSyncRun $run): bool => in_array($run->status, [SyncStatus::Completed, SyncStatus::Partial], true));
 
         if ($dailyRun === null) {
             return ['labels' => [], 'clicks' => [], 'impressions' => [], 'start_date' => null, 'end_date' => null];
@@ -349,10 +676,6 @@ class GscPerformanceQueryService
     }
 
     /**
-     * Build chart payload strictly from real DB data:
-     * - Daily line chart when Daily Overview data exists.
-     * - Otherwise Top-10 bar chart of the active preset rows when rows exist.
-     *
      * @param  array{labels: list<string>, clicks: list<int>, impressions: list<int>, start_date: ?string, end_date: ?string}  $dailyChart
      * @param  Collection<int, GscPerformanceRow>  $activeRows
      * @return array{mode: string, title: string, subtitle: ?string, labels: list<string>, full_labels: list<string>, clicks: list<int>, impressions: list<int>}

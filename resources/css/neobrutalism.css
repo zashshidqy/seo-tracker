@@ -1234,6 +1234,78 @@ select.nb-select:focus {
     box-shadow: var(--nb-shadow-sm);
 }
 
+/* Global Standardized Period Filter (Ranking Monitor & GSC Performance) */
+.nb-period-filter {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.nb-period-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    max-width: 100%;
+}
+
+.nb-period-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 38px;
+    padding: 0.38rem 0.78rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--nb-text);
+    background-color: var(--nb-surface);
+    border: var(--nb-border-width) solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.nb-period-pill:hover {
+    background-color: var(--nb-surface-muted);
+    color: var(--nb-text);
+}
+
+.nb-period-pill.is-active {
+    background-color: var(--nb-accent-primary);
+    box-shadow: var(--nb-shadow-sm);
+    font-weight: 800;
+}
+
+.nb-period-pill.is-loading {
+    opacity: 0.65;
+    pointer-events: none;
+}
+
+.nb-period-custom-panel {
+    margin-top: 0.65rem;
+    padding: 0.85rem;
+    background-color: var(--nb-bg);
+    border: var(--nb-border-width) solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+}
+
+@media (max-width: 575.98px) {
+    .nb-period-pills {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.4rem;
+        width: 100%;
+    }
+
+    .nb-period-pill {
+        min-height: 44px;
+        padding: 0.4rem 0.45rem;
+        font-size: 0.76rem;
+    }
+}
+
 .nb-url-cell {
     max-width: 460px;
     overflow-wrap: anywhere;

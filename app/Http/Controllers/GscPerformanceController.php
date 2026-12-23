@@ -11,6 +11,7 @@ use App\Models\GscSyncRun;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Google\SearchConsole\GscPerformanceQueryService;
 use App\Services\Google\SearchConsole\GscSyncService;
+use App\Services\Shared\PeriodRangeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ class GscPerformanceController extends Controller
         private readonly GscConnectionService $connectionService,
         private readonly GscPerformanceQueryService $queryService,
         private readonly GscSyncService $syncService,
+        private readonly PeriodRangeService $periodRangeService,
     ) {}
 
     public function index(Request $request): View
@@ -35,35 +37,47 @@ class GscPerformanceController extends Controller
         $reportTypeValue = (string) $request->query('report_type', GscReportType::Web->value);
         $reportType = GscReportType::tryFrom($reportTypeValue) ?? GscReportType::Web;
 
+        $hasExplicitPeriodParam = $request->query->has('period');
+        $rawPeriod = $request->query('period');
         $rawStartDate = trim((string) $request->query('start_date', ''));
         $rawEndDate = trim((string) $request->query('end_date', ''));
-        $startDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawStartDate) === 1 ? $rawStartDate : '';
-        $endDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawEndDate) === 1 ? $rawEndDate : '';
 
-        $dateFilterError = null;
-        if ($startDate !== '' && $endDate !== '' && $startDate > $endDate) {
-            $dateFilterError = 'Tanggal mulai tidak boleh melebihi tanggal akhir. Rentang tanggal diabaikan.';
-            $startDate = '';
-            $endDate = '';
-        }
+        $periodRange = $this->periodRangeService->resolve(
+            rawPeriod: is_string($rawPeriod) ? $rawPeriod : null,
+            rawStartDate: $rawStartDate,
+            rawEndDate: $rawEndDate,
+            timezone: 'America/Los_Angeles',
+            maxHistoryMonths: 16,
+        );
+
+        $dateFilterError = $periodRange->isValid ? null : $periodRange->error;
 
         $search = trim((string) $request->query('q', ''));
         $rawDevice = strtoupper(trim((string) $request->query('device', '')));
         $device = in_array($rawDevice, GscPerformanceQueryService::VALID_DEVICES, true) ? $rawDevice : '';
 
         $connection = $this->connectionService->activeConnection();
+
+        // Never execute live API requests when custom date validation failed!
+        $useExactPeriod = $hasExplicitPeriodParam && $periodRange->isValid;
+        $queryStartDate = $periodRange->isValid && $periodRange->isExplicit ? $periodRange->startDate : null;
+        $queryEndDate = $periodRange->isValid && $periodRange->isExplicit ? $periodRange->endDate : null;
+
         $report = $this->queryService->getReport(
             connection: $connection,
             preset: $preset,
             reportType: $reportType,
-            startDate: $startDate !== '' ? $startDate : null,
-            endDate: $endDate !== '' ? $endDate : null,
+            startDate: $queryStartDate,
+            endDate: $queryEndDate,
             search: $search,
             device: $device !== '' ? $device : null,
+            exactRangeOnly: $useExactPeriod,
+            liveFetchOnExactRange: $useExactPeriod,
         );
 
         return view('performance.index', [
             'report' => $report,
+            'periodRange' => $periodRange,
             'preset' => $preset,
             'reportType' => $reportType,
             'presets' => GscDimensionPreset::cases(),
@@ -71,11 +85,12 @@ class GscPerformanceController extends Controller
             'dataStates' => GscDataState::cases(),
             'devices' => GscPerformanceQueryService::VALID_DEVICES,
             'dateFilterError' => $dateFilterError,
-            'defaultStartDate' => now('America/Los_Angeles')->subDays(28)->toDateString(),
-            'defaultEndDate' => now('America/Los_Angeles')->subDays(2)->toDateString(),
+            'defaultStartDate' => $periodRange->isValid ? $periodRange->startDate : now('America/Los_Angeles')->subMonthNoOverflow()->toDateString(),
+            'defaultEndDate' => $periodRange->isValid ? $periodRange->endDate : now('America/Los_Angeles')->toDateString(),
             'filters' => [
-                'start_date' => $startDate,
-                'end_date' => $endDate,
+                'period' => $periodRange->preset->value,
+                'start_date' => $periodRange->isValid && $periodRange->isExplicit ? $periodRange->startDate : '',
+                'end_date' => $periodRange->isValid && $periodRange->isExplicit ? $periodRange->endDate : '',
                 'q' => $search,
                 'device' => $device,
             ],

@@ -149,12 +149,36 @@
         </x-nb.card>
     @endif
 
+    {{-- Global Standardized Period Filter (Identical across Ranking Monitor & GSC Performance) --}}
+    <x-nb.card class="mb-4" title="Periode Data Ranking">
+        <x-nb.period-filter
+            id="ranking_index_period_filter"
+            :action="route('ranking-monitor.index')"
+            :period-range="$periodRange"
+            :preserve-params="[
+                'device' => $activeDevice->value,
+                'q' => $search,
+                'article_id' => $selectedArticle?->id,
+            ]"
+            :timezone-label="config('app.timezone')"
+            :latest-data-date="$latestDataDate"
+            delay-notice="Seluruh statistik, hasil posisi organik, dan perubahan di bawah hanya menghitung snapshot pada rentang periode terpilih."
+        />
+    </x-nb.card>
+
     {{-- Device Switcher & Filter Bar --}}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div class="nb-segmented" role="tablist" aria-label="Pilih perangkat tracking">
             @foreach ($devices as $device)
                 <a
-                    href="{{ route('ranking-monitor.index', array_filter(['device' => $device->value, 'q' => $search, 'article_id' => $selectedArticle?->id])) }}"
+                    href="{{ route('ranking-monitor.index', array_filter([
+                        'device' => $device->value,
+                        'q' => $search,
+                        'article_id' => $selectedArticle?->id,
+                        'period' => $periodRange->isExplicit ? $periodRange->preset->value : null,
+                        'start_date' => $periodRange->preset === \App\Enums\PeriodPreset::Custom && $periodRange->isValid ? $periodRange->startDate : null,
+                        'end_date' => $periodRange->preset === \App\Enums\PeriodPreset::Custom && $periodRange->isValid ? $periodRange->endDate : null,
+                    ])) }}"
                     class="nb-segmented-item {{ $activeDevice === $device ? 'is-active' : '' }}"
                     role="tab"
                     aria-selected="{{ $activeDevice === $device ? 'true' : 'false' }}"
@@ -167,6 +191,13 @@
 
         <form method="GET" action="{{ route('ranking-monitor.index') }}" class="nb-search-inline">
             <input type="hidden" name="device" value="{{ $activeDevice->value }}">
+            @if ($periodRange->isExplicit && $periodRange->isValid)
+                <input type="hidden" name="period" value="{{ $periodRange->preset->value }}">
+                @if ($periodRange->preset === \App\Enums\PeriodPreset::Custom)
+                    <input type="hidden" name="start_date" value="{{ $periodRange->startDate }}">
+                    <input type="hidden" name="end_date" value="{{ $periodRange->endDate }}">
+                @endif
+            @endif
             @if ($selectedArticle)
                 <input type="hidden" name="article_id" value="{{ $selectedArticle->id }}">
             @endif

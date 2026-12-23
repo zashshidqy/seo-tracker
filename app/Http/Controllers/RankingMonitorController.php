@@ -9,6 +9,7 @@ use App\Http\Requests\Ranking\UpdateManagedKeywordRequest;
 use App\Models\Article;
 use App\Models\ManagedKeyword;
 use App\Services\Ranking\RankingMonitorService;
+use App\Services\Shared\PeriodRangeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,7 +18,10 @@ use Illuminate\View\View;
 
 class RankingMonitorController extends Controller
 {
-    public function __construct(private readonly RankingMonitorService $rankingService) {}
+    public function __construct(
+        private readonly RankingMonitorService $rankingService,
+        private readonly PeriodRangeService $periodRangeService,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -28,6 +32,18 @@ class RankingMonitorController extends Controller
         $search = trim((string) $request->query('q', ''));
         $filterArticleId = (int) $request->query('article_id', 0);
 
+        $timezone = (string) config('app.timezone', 'Asia/Jakarta');
+        $periodRange = $this->periodRangeService->resolve(
+            rawPeriod: is_string($request->query('period')) ? $request->query('period') : null,
+            rawStartDate: trim((string) $request->query('start_date', '')),
+            rawEndDate: trim((string) $request->query('end_date', '')),
+            timezone: $timezone,
+            maxHistoryMonths: null,
+        );
+
+        $periodStart = $periodRange->isValid ? $periodRange->startOfDay() : null;
+        $periodEnd = $periodRange->isValid ? $periodRange->endOfDay() : null;
+
         $selectedArticle = $filterArticleId > 0
             ? Article::publishedPosts()->find($filterArticleId, ['id', 'title', 'url', 'normalized_url', 'focus_keyword', 'focus_keyword_source'])
             : null;
@@ -35,12 +51,13 @@ class RankingMonitorController extends Controller
         $query = ManagedKeyword::query()
             ->with([
                 'article:id,title,normalized_url,focus_keyword,focus_keyword_source',
-                'trackingConfigurations.latestSnapshot.bestArticle:id,title,normalized_url',
-                'snapshots' => static fn ($q) => $q
-                    ->where('device', $activeDevice->value)
-                    ->where('status', SerpCheckStatus::Found->value)
-                    ->latest('checked_at')
-                    ->limit(2),
+                'snapshots' => static function ($q) use ($activeDevice, $periodStart, $periodEnd): void {
+                    $q->where('device', $activeDevice->value)
+                        ->when($periodStart !== null, static fn ($sq) => $sq->where('checked_at', '>=', $periodStart))
+                        ->when($periodEnd !== null, static fn ($sq) => $sq->where('checked_at', '<=', $periodEnd))
+                        ->latest('checked_at')
+                        ->limit(10);
+                },
             ])
             ->where('is_active', true)
             ->orderByDesc('updated_at');
@@ -64,10 +81,10 @@ class RankingMonitorController extends Controller
         $keywordCollection = $keywords->getCollection();
         $gscReferences = $this->rankingService->latestGscReferences($keywordCollection);
 
-        $rows = $keywordCollection->map(function (ManagedKeyword $keyword) use ($activeDevice, $gscReferences): array {
-            $config = $keyword->configurationFor($activeDevice);
-            $latestSnapshot = $config?->latestSnapshot;
-            $validHistory = $keyword->snapshots->values();
+        $rows = $keywordCollection->map(function (ManagedKeyword $keyword) use ($gscReferences): array {
+            $periodSnapshots = $keyword->snapshots->values();
+            $latestSnapshot = $periodSnapshots->first();
+            $validHistory = $periodSnapshots->filter(static fn ($s): bool => $s->status === SerpCheckStatus::Found)->values();
             $delta = $this->rankingService->computeDelta(
                 $validHistory->get(0),
                 $validHistory->get(1)
@@ -75,7 +92,6 @@ class RankingMonitorController extends Controller
 
             return [
                 'keyword' => $keyword,
-                'config' => $config,
                 'snapshot' => $latestSnapshot,
                 'display' => $this->rankingService->formatSnapshot($latestSnapshot),
                 'delta' => $delta,
@@ -84,7 +100,15 @@ class RankingMonitorController extends Controller
         });
 
         $allForDevice = ManagedKeyword::query()
-            ->with(['trackingConfigurations' => fn ($q) => $q->where('device', $activeDevice->value)->with('latestSnapshot')])
+            ->with([
+                'snapshots' => static function ($q) use ($activeDevice, $periodStart, $periodEnd): void {
+                    $q->where('device', $activeDevice->value)
+                        ->when($periodStart !== null, static fn ($sq) => $sq->where('checked_at', '>=', $periodStart))
+                        ->when($periodEnd !== null, static fn ($sq) => $sq->where('checked_at', '<=', $periodEnd))
+                        ->latest('checked_at')
+                        ->limit(1);
+                },
+            ])
             ->where('is_active', true)
             ->when($selectedArticle !== null, static fn ($q) => $q->where('article_id', $selectedArticle->id))
             ->get();
@@ -96,8 +120,12 @@ class RankingMonitorController extends Controller
             'unchecked_or_failed' => 0,
         ];
 
+        $latestCheckedAt = null;
         foreach ($allForDevice as $kw) {
-            $snap = $kw->trackingConfigurations->first()?->latestSnapshot;
+            $snap = $kw->snapshots->first();
+            if ($snap?->checked_at !== null && ($latestCheckedAt === null || $snap->checked_at->greaterThan($latestCheckedAt))) {
+                $latestCheckedAt = $snap->checked_at;
+            }
             $formatted = $this->rankingService->formatSnapshot($snap);
             if ($formatted['state'] === 'found') {
                 $summary['found']++;
@@ -126,6 +154,8 @@ class RankingMonitorController extends Controller
         return view('ranking.index', [
             'keywords' => $keywords,
             'rows' => $rows,
+            'periodRange' => $periodRange,
+            'latestDataDate' => $latestCheckedAt?->timezone($timezone)->format('d M Y, H:i'),
             'activeDevice' => $activeDevice,
             'devices' => SerpDevice::all(),
             'search' => $search,
@@ -214,11 +244,17 @@ class RankingMonitorController extends Controller
     {
         Gate::authorize('view', $managedKeyword);
 
-        $period = (string) $request->query('period', '30d');
-        if (! in_array($period, ['7d', '30d', '90d', 'all'], true)) {
-            $period = '30d';
-        }
-        $periodStart = $this->rankingService->resolvePeriodStart($period);
+        $timezone = (string) config('app.timezone', 'Asia/Jakarta');
+        $periodRange = $this->periodRangeService->resolve(
+            rawPeriod: is_string($request->query('period')) ? $request->query('period') : null,
+            rawStartDate: trim((string) $request->query('start_date', '')),
+            rawEndDate: trim((string) $request->query('end_date', '')),
+            timezone: $timezone,
+            maxHistoryMonths: null,
+        );
+
+        $periodStart = $periodRange->isValid ? $periodRange->startOfDay() : null;
+        $periodEnd = $periodRange->isValid ? $periodRange->endOfDay() : null;
 
         $managedKeyword->load(['article', 'trackingConfigurations.latestSnapshot.bestArticle']);
 
@@ -226,20 +262,23 @@ class RankingMonitorController extends Controller
             ->with(['bestArticle:id,title,normalized_url', 'recorder:id,name'])
             ->where('device', SerpDevice::Desktop->value)
             ->when($periodStart !== null, static fn ($q) => $q->where('checked_at', '>=', $periodStart))
+            ->when($periodEnd !== null, static fn ($q) => $q->where('checked_at', '<=', $periodEnd))
             ->latest('checked_at')
-            ->limit(30)
+            ->limit(50)
             ->get();
 
         $mobileSnapshots = $managedKeyword->snapshots()
             ->with(['bestArticle:id,title,normalized_url', 'recorder:id,name'])
             ->where('device', SerpDevice::Mobile->value)
             ->when($periodStart !== null, static fn ($q) => $q->where('checked_at', '>=', $periodStart))
+            ->when($periodEnd !== null, static fn ($q) => $q->where('checked_at', '<=', $periodEnd))
             ->latest('checked_at')
-            ->limit(30)
+            ->limit(50)
             ->get();
 
-        $latestDesktopOverall = $managedKeyword->configurationFor(SerpDevice::Desktop)?->latestSnapshot;
-        $latestMobileOverall = $managedKeyword->configurationFor(SerpDevice::Mobile)?->latestSnapshot;
+        // Strictly scope displayed latest Desktop/Mobile cards to the selected period (never mixing older period snapshots!).
+        $latestDesktopInPeriod = $desktopSnapshots->first();
+        $latestMobileInPeriod = $mobileSnapshots->first();
 
         $desktopValid = $desktopSnapshots->filter(static fn ($s): bool => $s->status === SerpCheckStatus::Found)->values();
         $mobileValid = $mobileSnapshots->filter(static fn ($s): bool => $s->status === SerpCheckStatus::Found)->values();
@@ -255,11 +294,17 @@ class RankingMonitorController extends Controller
                 ->get(['id', 'keyword'])
             : collect();
 
+        $latestCheckedAt = collect([$latestDesktopInPeriod?->checked_at, $latestMobileInPeriod?->checked_at])
+            ->filter()
+            ->sortDesc()
+            ->first();
+
         return view('ranking.show', [
             'keyword' => $managedKeyword,
-            'period' => $period,
-            'desktopLatest' => $this->rankingService->formatSnapshot($latestDesktopOverall),
-            'mobileLatest' => $this->rankingService->formatSnapshot($latestMobileOverall),
+            'periodRange' => $periodRange,
+            'latestDataDate' => $latestCheckedAt?->timezone($timezone)->format('d M Y, H:i'),
+            'desktopLatest' => $this->rankingService->formatSnapshot($latestDesktopInPeriod),
+            'mobileLatest' => $this->rankingService->formatSnapshot($latestMobileInPeriod),
             'desktopDelta' => $this->rankingService->computeDelta($desktopValid->get(0), $desktopValid->get(1)),
             'mobileDelta' => $this->rankingService->computeDelta($mobileValid->get(0), $mobileValid->get(1)),
             'desktopSnapshots' => $desktopSnapshots,

@@ -24,6 +24,18 @@
         </x-slot:actions>
     </x-nb.page-header>
 
+    {{-- Global Standardized Period Filter (Identical across Ranking Monitor & GSC Performance) --}}
+    <x-nb.card class="mb-4" title="Periode Riwayat Ranking">
+        <x-nb.period-filter
+            id="ranking_detail_period_filter"
+            :action="route('ranking-monitor.show', $keyword)"
+            :period-range="$periodRange"
+            :timezone-label="config('app.timezone')"
+            :latest-data-date="$latestDataDate"
+            delay-notice="Kartu posisi Desktop/Mobile, grafik riwayat, dan tabel histori di bawah mengikuti rentang tanggal terpilih tanpa mencampur data di luar periode."
+        />
+    </x-nb.card>
+
     {{-- Separate Desktop, Mobile, and GSC Reference Cards (NEVER Mixed or Averaged) --}}
     <div class="row g-4 mb-4">
         <div class="col-12 col-lg-4">
@@ -190,19 +202,12 @@
         </div>
     </div>
 
-    {{-- History Period Filter & Dual-Series Ranking History Chart --}}
+    {{-- Dual-Series Ranking History Chart --}}
     <x-nb.card title="Grafik Riwayat Organic Ranking (Desktop vs Mobile)" class="mb-4">
         <x-slot:headerActions>
-            <div class="nb-preset-tabs" role="navigation" aria-label="Filter periode riwayat ranking">
-                @foreach (['7d' => '7 Hari', '30d' => '30 Hari', '90d' => '90 Hari', 'all' => 'Semua'] as $key => $label)
-                    <a
-                        href="{{ route('ranking-monitor.show', ['managedKeyword' => $keyword, 'period' => $key]) }}"
-                        class="nb-preset-tab {{ $period === $key ? 'is-active' : '' }}"
-                    >
-                        {{ $label }}
-                    </a>
-                @endforeach
-            </div>
+            <span class="nb-badge nb-badge-neutral">
+                {{ $periodRange->preset->label() }}: {{ $periodRange->displayRange() }}
+            </span>
         </x-slot:headerActions>
 
         @if (count($historyChart['labels']) > 0)

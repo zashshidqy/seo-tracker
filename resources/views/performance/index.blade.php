@@ -18,10 +18,10 @@
         $isAdmin = auth()->user()?->isAdmin() ?? false;
         $hasChartData = count($chart['labels'] ?? []) > 0;
         $supportsDeviceFilter = in_array('device', $dimensions, true);
+        $hasTextOrDeviceFilter = ($filters['q'] ?? '') !== '' || ($filters['device'] ?? '') !== '';
         $hasActiveFilters = ($filters['start_date'] ?? '') !== ''
             || ($filters['end_date'] ?? '') !== ''
-            || ($filters['q'] ?? '') !== ''
-            || ($filters['device'] ?? '') !== '';
+            || $hasTextOrDeviceFilter;
     @endphp
 
     <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
@@ -74,8 +74,9 @@
                 href="{{ route('performance.index', array_filter([
                     'preset' => $option->value,
                     'report_type' => $reportType->value,
-                    'start_date' => $filters['start_date'] ?: null,
-                    'end_date' => $filters['end_date'] ?: null,
+                    'period' => $periodRange->isExplicit ? $periodRange->preset->value : null,
+                    'start_date' => $periodRange->preset === \App\Enums\PeriodPreset::Custom && $periodRange->isValid ? $periodRange->startDate : null,
+                    'end_date' => $periodRange->preset === \App\Enums\PeriodPreset::Custom && $periodRange->isValid ? $periodRange->endDate : null,
                 ])) }}"
                 class="nb-preset-tab {{ $preset === $option ? 'is-active' : '' }}"
                 @if ($preset === $option) aria-current="true" @endif
@@ -113,9 +114,36 @@
         </x-nb.alert>
     @endif
 
-    {{-- Filter Bar --}}
+    {{-- Global Standardized Period Filter (Identical across GSC Performance & Ranking Monitor) --}}
+    <x-nb.card class="mb-3" title="Periode Data Google Search Console">
+        <x-nb.period-filter
+            id="gsc_period_filter"
+            :action="route('performance.index')"
+            :period-range="$periodRange"
+            :preserve-params="[
+                'preset' => $preset->value,
+                'report_type' => $reportType->value,
+                'device' => $filters['device'] ?? '',
+                'q' => $filters['q'] ?? '',
+            ]"
+            timezone-label="PT"
+            :latest-data-date="$report['latest_available_date'] ?? null"
+            :delay-notice="($report['is_partial_coverage'] ?? false)
+                ? 'Data Google Search Console dapat mengalami keterlambatan pembaruan. Sebagian tanggal terbaru pada rentang pilihan Anda belum tersedia di Google (data terakhir tersedia: '.($report['latest_available_date'] ?? '—').').'
+                : 'Data Google Search Console dapat mengalami keterlambatan pembaruan (biasanya 1–3 hari). Rentang tanggal di atas dikirim langsung ke Google Search Console API.'"
+        />
+    </x-nb.card>
+
+    {{-- Dimension, Device & Search Filter Bar --}}
     <x-nb.card class="mb-4">
         <form method="GET" action="{{ route('performance.index') }}" class="row g-3 align-items-end">
+            @if ($periodRange->isExplicit && $periodRange->isValid)
+                <input type="hidden" name="period" value="{{ $periodRange->preset->value }}">
+                @if ($periodRange->preset === \App\Enums\PeriodPreset::Custom)
+                    <input type="hidden" name="start_date" value="{{ $periodRange->startDate }}">
+                    <input type="hidden" name="end_date" value="{{ $periodRange->endDate }}">
+                @endif
+            @endif
             <div class="col-12 col-sm-6 col-lg-3">
                 <label for="preset" class="nb-label mb-1">Preset Dimensi</label>
                 <select id="preset" name="preset" class="form-select nb-input">
@@ -127,7 +155,7 @@
                 </select>
             </div>
 
-            <div class="col-12 col-sm-6 col-lg-2">
+            <div class="col-12 col-sm-6 col-lg-3">
                 <label for="report_type" class="nb-label mb-1">Report Type</label>
                 <select id="report_type" name="report_type" class="form-select nb-input">
                     @foreach ($reportTypes as $option)
@@ -136,28 +164,6 @@
                         </option>
                     @endforeach
                 </select>
-            </div>
-
-            <div class="col-12 col-sm-6 col-lg-2">
-                <label for="start_date" class="nb-label mb-1">Start Date (PT)</label>
-                <input
-                    type="date"
-                    id="start_date"
-                    name="start_date"
-                    class="form-control nb-input"
-                    value="{{ $filters['start_date'] }}"
-                >
-            </div>
-
-            <div class="col-12 col-sm-6 col-lg-2">
-                <label for="end_date" class="nb-label mb-1">End Date (PT)</label>
-                <input
-                    type="date"
-                    id="end_date"
-                    name="end_date"
-                    class="form-control nb-input"
-                    value="{{ $filters['end_date'] }}"
-                >
             </div>
 
             @if ($supportsDeviceFilter)
@@ -174,7 +180,7 @@
                 </div>
             @endif
 
-            <div class="{{ $supportsDeviceFilter ? 'col-12 col-sm-6 col-lg-6' : 'col-12 col-lg-3' }}">
+            <div class="{{ $supportsDeviceFilter ? 'col-12 col-sm-6 col-lg-3' : 'col-12 col-lg-6' }}">
                 <label for="q" class="nb-label mb-1">
                     Cari {{ implode(' / ', array_map('ucfirst', $dimensions)) }}
                 </label>
@@ -189,7 +195,7 @@
             </div>
 
             <div class="col-12 d-flex flex-wrap gap-2 justify-content-end">
-                @if ($hasActiveFilters)
+                @if ($hasActiveFilters || $periodRange->isExplicit)
                     <a
                         href="{{ route('performance.index', ['preset' => $preset->value, 'report_type' => $reportType->value]) }}"
                         class="btn-nb btn-nb-sm"
@@ -251,6 +257,23 @@
                     </a>
                 </x-slot:actions>
             @endif
+        </x-nb.state>
+    @elseif ($state === 'api_error')
+        <x-nb.state
+            variant="error"
+            icon="bi-exclamation-octagon-fill"
+            title="Gagal Memuat Data dari Google Search Console API"
+            :description="($report['error_message'] ?: 'Permintaan ke Google Search Console API gagal atau melebihi batas waktu.').' Sistem tidak menampilkan data dari periode lain.'"
+        >
+            @if (! empty($report['error_code']))
+                <span class="nb-badge nb-badge-fail">{{ $report['error_code'] }}</span>
+            @endif
+            <x-slot:actions>
+                <a href="{{ request()->fullUrl() }}" class="btn-nb btn-nb-primary btn-nb-sm">
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                    Coba Lagi
+                </a>
+            </x-slot:actions>
         </x-nb.state>
     @elseif ($state === 'never_synced')
         <x-nb.state
@@ -402,15 +425,21 @@
             <x-nb.state
                 variant="empty"
                 icon="bi-search"
-                :title="$hasActiveFilters ? 'Tidak Ada Baris yang Cocok dengan Filter' : 'Google Search Console Mengembalikan 0 Baris'"
-                :description="$hasActiveFilters
-                    ? 'Tidak ditemukan baris performa GSC yang cocok dengan kombinasi filter saat ini. Coba klik Reset Filter.'
-                    : 'Sync Run #' . ($latestRun?->id ?? '-') . ' selesai sukses tanpa error, namun Google Search Console tidak memiliki data trafik untuk periode dan preset dimensi ini.'"
+                :title="$hasTextOrDeviceFilter ? 'Tidak Ada Baris yang Cocok dengan Filter' : 'Google Search Console Mengembalikan 0 Baris'"
+                :description="$hasTextOrDeviceFilter
+                    ? 'Tidak ditemukan baris performa GSC yang cocok dengan kombinasi pencarian/perangkat saat ini. Coba klik Reset Filter.'
+                    : (($report['source'] ?? 'synced_db') === 'live_api'
+                        ? 'Google Search Console API selesai dipanggil untuk periode '.$periodRange->startDate.' s.d. '.$periodRange->endDate.' (PT), namun tidak ditemukan data trafik pada rentang tersebut.'
+                        : 'Sync Run #' . ($latestRun?->id ?? '-') . ' selesai sukses tanpa error, namun Google Search Console tidak memiliki data trafik untuk periode dan preset dimensi ini.')"
             >
-                @if ($hasActiveFilters)
+                @if ($hasTextOrDeviceFilter)
                     <x-slot:actions>
                         <a
-                            href="{{ route('performance.index', ['preset' => $preset->value, 'report_type' => $reportType->value]) }}"
+                            href="{{ route('performance.index', array_filter([
+                                'preset' => $preset->value,
+                                'report_type' => $reportType->value,
+                                'period' => $periodRange->isExplicit ? $periodRange->preset->value : null,
+                            ])) }}"
                             class="btn-nb btn-nb-primary btn-nb-sm"
                         >
                             Reset Filter
@@ -424,10 +453,18 @@
                     <div class="min-w-0">
                         <div class="fw-bold">{{ $preset->label() }} — {{ $reportType->label() }}</div>
                         <div class="small text-muted">
-                            Sync Run #{{ $latestRun?->id }} • Selesai:
-                            {{ $latestRun?->completed_at?->timezone(config('app.timezone'))->format('d M Y H:i') ?? '—' }}
-                            ({{ config('app.timezone') }})
-                            • Periode GSC: {{ $latestRun?->start_date?->toDateString() }} s.d. {{ $latestRun?->end_date?->toDateString() }} (PT)
+                            @if (($report['source'] ?? 'synced_db') === 'live_api')
+                                Sumber: Google Search Console API (Live)
+                                • Periode: {{ $periodRange->startDate }} s.d. {{ $periodRange->endDate }} (PT)
+                                @if (! empty($report['latest_available_date']))
+                                    • Data terakhir: {{ $report['latest_available_date'] }}
+                                @endif
+                            @else
+                                Sync Run #{{ $latestRun?->id }} • Selesai:
+                                {{ $latestRun?->completed_at?->timezone(config('app.timezone'))->format('d M Y H:i') ?? '—' }}
+                                ({{ config('app.timezone') }})
+                                • Periode GSC: {{ $latestRun?->start_date?->toDateString() }} s.d. {{ $latestRun?->end_date?->toDateString() }} (PT)
+                            @endif
                         </div>
                     </div>
                     <span class="nb-badge nb-badge-info">

@@ -295,6 +295,77 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 4000);
     });
 
+    // Global Standardized Period Filter (Custom date panel toggle + client-side validation + loading cue)
+    document.querySelectorAll('[data-period-filter]').forEach((container) => {
+        const customToggle = container.querySelector('[data-period-custom-toggle]');
+        const customPanel = container.querySelector('[data-period-custom-panel]');
+        const customForm = container.querySelector('[data-period-custom-form]');
+        const startInput = container.querySelector('[data-period-start]');
+        const endInput = container.querySelector('[data-period-end]');
+        const errorWrap = container.querySelector('[data-period-client-error]');
+        const errorText = container.querySelector('[data-period-client-error-text]');
+        const maxDate = container.dataset.maxDate || '';
+        const minDate = container.dataset.minDate || '';
+
+        const showClientError = (msg) => {
+            if (!errorWrap || !errorText) {
+                return;
+            }
+            if (!msg) {
+                errorWrap.classList.add('d-none');
+                errorText.textContent = '';
+                return;
+            }
+            errorText.textContent = msg;
+            errorWrap.classList.remove('d-none');
+        };
+
+        customToggle?.addEventListener('click', () => {
+            if (!customPanel) {
+                return;
+            }
+            const willOpen = customPanel.classList.contains('d-none');
+            customPanel.classList.toggle('d-none', !willOpen);
+            customToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            customToggle.classList.toggle('is-active', willOpen);
+            if (willOpen) {
+                startInput?.focus();
+            }
+        });
+
+        customForm?.addEventListener('submit', (event) => {
+            const startVal = (startInput?.value || '').trim();
+            const endVal = (endInput?.value || '').trim();
+            showClientError('');
+
+            if (!startVal || !endVal) {
+                event.preventDefault();
+                showClientError('Tanggal mulai dan tanggal akhir wajib diisi.');
+                return;
+            }
+            if (startVal > endVal) {
+                event.preventDefault();
+                showClientError('Tanggal mulai tidak boleh melebihi tanggal akhir.');
+                return;
+            }
+            if (maxDate && (startVal > maxDate || endVal > maxDate)) {
+                event.preventDefault();
+                showClientError(`Tanggal masa depan tidak diperbolehkan (maksimal ${maxDate}).`);
+                return;
+            }
+            if (minDate && startVal < minDate) {
+                event.preventDefault();
+                showClientError(`Tanggal mulai melewati batas histori data yang tersedia (mulai ${minDate}).`);
+            }
+        });
+
+        container.querySelectorAll('[data-period-link]').forEach((link) => {
+            link.addEventListener('click', () => {
+                link.classList.add('is-loading');
+            });
+        });
+    });
+
     // Ranking Monitor: Article-first Yoast Focus Keyphrase autofill & quick-keyword chips
     document.querySelectorAll('[data-ranking-article-checker]').forEach((form) => {
         const keywordInput = form.querySelector('[data-ranking-keyword-input]');
