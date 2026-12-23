@@ -46,9 +46,10 @@
 
     <div class="nb-topbar-right">
         @if (! empty($maintenanceStatus['enabled']))
-            <a href="{{ route('settings.edit') }}" class="text-decoration-none">
+            <a href="{{ route('settings.edit') }}" class="text-decoration-none flex-shrink-0">
                 <x-nb.badge variant="warning" icon="bi-tools" title="Maintenance Mode aktif — hanya Admin yang dapat mengakses">
-                    Maintenance Aktif
+                    <span class="d-none d-sm-inline">Maintenance Aktif</span>
+                    <span class="d-sm-none">503</span>
                 </x-nb.badge>
             </a>
         @endif

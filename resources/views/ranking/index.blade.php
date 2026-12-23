@@ -75,7 +75,7 @@
             @endforeach
         </div>
 
-        <form method="GET" action="{{ route('ranking-monitor.index') }}" class="d-flex flex-wrap gap-2 align-items-center">
+        <form method="GET" action="{{ route('ranking-monitor.index') }}" class="nb-search-inline">
             <input type="hidden" name="device" value="{{ $activeDevice->value }}">
             <label for="rankingSearch" class="visually-hidden">Cari keyword</label>
             <input
@@ -83,8 +83,7 @@
                 id="rankingSearch"
                 name="q"
                 value="{{ $search }}"
-                class="form-control nb-input"
-                style="min-width: 220px;"
+                class="form-control nb-input nb-search-input"
                 placeholder="Cari keyword atau URL..."
             >
             <button type="submit" class="btn-nb btn-nb-sm">

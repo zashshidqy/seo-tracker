@@ -39,7 +39,9 @@
     @endif
 
     @if (session('import_summary'))
-        @php($summary = session('import_summary'))
+        @php
+            $summary = session('import_summary');
+        @endphp
         <x-nb.card title="Ringkasan Import ({{ strtoupper($summary['type'] ?? 'IMPORT') }})" :accent="true" class="mb-4">
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <x-nb.badge variant="pass">Diimpor: {{ $summary['imported'] ?? 0 }}</x-nb.badge>

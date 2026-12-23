@@ -116,40 +116,50 @@
             <a href="{{ $provider['rate_limit_url'] }}" target="_blank" rel="noopener noreferrer" class="fw-semibold">Google AI Studio Rate Limits</a>.
         </div>
 
-        <div class="row g-3 small">
+        <div class="row g-3">
             <div class="col-12 col-md-6">
-                <dl class="row g-2 mb-0">
-                    <dt class="col-5 text-muted">Provider</dt>
-                    <dd class="col-7 fw-bold mb-0">{{ $provider['provider'] }}</dd>
-
-                    <dt class="col-5 text-muted">Model Aktif</dt>
-                    <dd class="col-7 fw-bold mb-0"><code>{{ $provider['model'] }}</code></dd>
-
-                    <dt class="col-5 text-muted">API Request Sukses</dt>
-                    <dd class="col-7 fw-bold mb-0">{{ number_format($provider['api_success_count']) }}</dd>
-
-                    <dt class="col-5 text-muted">API Request Gagal</dt>
-                    <dd class="col-7 fw-bold mb-0">{{ number_format($provider['api_failed_count']) }}</dd>
+                <dl class="nb-kv-list">
+                    <div class="nb-kv-row">
+                        <dt>Provider</dt>
+                        <dd class="fw-bold">{{ $provider['provider'] }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Model Aktif</dt>
+                        <dd class="fw-bold"><code>{{ $provider['model'] }}</code></dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>API Request Sukses</dt>
+                        <dd class="fw-bold">{{ number_format($provider['api_success_count']) }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>API Request Gagal</dt>
+                        <dd class="fw-bold">{{ number_format($provider['api_failed_count']) }}</dd>
+                    </div>
                 </dl>
             </div>
             <div class="col-12 col-md-6">
-                <dl class="row g-2 mb-0">
-                    <dt class="col-5 text-muted">Rate Limit Error (429)</dt>
-                    <dd class="col-7 fw-bold mb-0">{{ number_format($provider['rate_limited_count']) }}</dd>
-
-                    <dt class="col-5 text-muted">Cache Hits (0 API Call)</dt>
-                    <dd class="col-7 fw-bold mb-0">{{ number_format($provider['cache_hit_count']) }}</dd>
-
-                    <dt class="col-5 text-muted">Akumulasi Tokens</dt>
-                    <dd class="col-7 fw-bold mb-0">
-                        {{ number_format($provider['total_tokens']) }}
-                        <span class="text-muted fw-normal">({{ number_format($provider['input_tokens']) }} in / {{ number_format($provider['output_tokens']) }} out)</span>
-                    </dd>
-
-                    <dt class="col-5 text-muted">Last Request</dt>
-                    <dd class="col-7 fw-semibold mb-0">
-                        {{ $provider['last_request_at']?->timezone(config('app.timezone'))->format('d M Y H:i:s') ?? 'Belum pernah' }}
-                    </dd>
+                <dl class="nb-kv-list">
+                    <div class="nb-kv-row">
+                        <dt>Rate Limit Error (429)</dt>
+                        <dd class="fw-bold">{{ number_format($provider['rate_limited_count']) }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Cache Hits (0 API Call)</dt>
+                        <dd class="fw-bold">{{ number_format($provider['cache_hit_count']) }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Akumulasi Tokens</dt>
+                        <dd class="fw-bold">
+                            {{ number_format($provider['total_tokens']) }}
+                            <span class="text-muted fw-normal">({{ number_format($provider['input_tokens']) }} in / {{ number_format($provider['output_tokens']) }} out)</span>
+                        </dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Last Request</dt>
+                        <dd class="fw-semibold">
+                            {{ $provider['last_request_at']?->timezone(config('app.timezone'))->format('d M Y H:i:s') ?? 'Belum pernah' }}
+                        </dd>
+                    </div>
                 </dl>
             </div>
         </div>

@@ -26,7 +26,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
 
-            <div class="modal-body p-4">
+            <div class="modal-body nb-modal-body">
                 {{ $slot }}
             </div>
 
