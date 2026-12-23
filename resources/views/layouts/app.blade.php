@@ -13,8 +13,6 @@
     <div class="nb-shell">
         @include('partials.sidebar')
 
-        <div id="nbSidebarBackdrop" class="nb-sidebar-backdrop" aria-hidden="true"></div>
-
         <div class="nb-main-wrapper">
             @include('partials.topbar')
 

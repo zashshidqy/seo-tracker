@@ -52,7 +52,7 @@
         || ($featureAiAssistant && ($navActive['ai_assistant'] || $navActive['ai_usage']));
 @endphp
 
-<aside id="nbSidebar" class="nb-sidebar" aria-label="Navigasi utama">
+<aside id="nbSidebar" class="nb-sidebar d-none d-lg-flex" aria-label="Navigasi utama">
     <div class="nb-sidebar-header">
         <a
             href="{{ route('dashboard') }}"
@@ -66,14 +66,6 @@
                 <span class="d-block nb-brand-subtitle text-truncate">SEO Audit &amp; Search Console</span>
             </span>
         </a>
-        <button
-            type="button"
-            id="nbSidebarClose"
-            class="btn-nb btn-nb-sm d-lg-none flex-shrink-0"
-            aria-label="Tutup menu navigasi"
-        >
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
-        </button>
     </div>
 
     <div class="nb-sidebar-scroll">

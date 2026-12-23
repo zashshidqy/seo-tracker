@@ -168,6 +168,18 @@
                 <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
         </div>
+
+        {{-- Account Summary inside More Sheet (replaces mobile header account dropdown) --}}
+        <div class="nb-sheet-account mb-3">
+            <div class="min-w-0">
+                <div class="fw-bold small text-truncate">{{ $currentUser->name }}</div>
+                <div class="text-muted small text-truncate">{{ $currentUser->email }}</div>
+            </div>
+            <x-nb.badge variant="primary" icon="bi-shield-check" class="flex-shrink-0">
+                {{ $currentUser->role?->label() ?? 'User' }}
+            </x-nb.badge>
+        </div>
+
         <div class="nb-sheet-grid">
             <a href="{{ route('reports.index') }}" class="nb-sheet-link {{ request()->routeIs('reports.*') ? 'is-active' : '' }}">
                 <i class="bi bi-file-earmark-bar-graph-fill" aria-hidden="true"></i>
@@ -229,6 +241,16 @@
                     </a>
                 @endif
             @endif
+        </div>
+
+        <div class="mt-3 pt-3 border-top border-dark">
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="btn-nb btn-nb-danger w-100">
+                    <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                    <span>Keluar Akun</span>
+                </button>
+            </form>
         </div>
     </div>
 @endif

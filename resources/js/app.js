@@ -10,36 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initArticleAjaxSearch(document);
 
     const shell = document.querySelector('.nb-shell');
-    const sidebar = document.getElementById('nbSidebar');
-    const backdrop = document.getElementById('nbSidebarBackdrop');
-    const toggleBtn = document.getElementById('nbSidebarToggle');
     const collapseBtn = document.getElementById('nbSidebarCollapse');
-    const closeBtn = document.getElementById('nbSidebarClose');
-
-    const closeSidebar = () => {
-        sidebar?.classList.remove('is-open');
-        backdrop?.classList.remove('is-open');
-        document.body.classList.remove('nb-body-lock');
-        toggleBtn?.setAttribute('aria-expanded', 'false');
-    };
-
-    const openSidebar = () => {
-        sidebar?.classList.add('is-open');
-        backdrop?.classList.add('is-open');
-        document.body.classList.add('nb-body-lock');
-        toggleBtn?.setAttribute('aria-expanded', 'true');
-    };
-
-    toggleBtn?.addEventListener('click', () => {
-        if (sidebar?.classList.contains('is-open')) {
-            closeSidebar();
-        } else {
-            openSidebar();
-        }
-    });
-
-    closeBtn?.addEventListener('click', closeSidebar);
-    backdrop?.addEventListener('click', closeSidebar);
 
     // Desktop collapsible sidebar persisted in localStorage
     const collapseStorageKey = 'nb-sidebar-collapsed';
@@ -65,12 +36,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && sidebar?.classList.contains('is-open')) {
-            closeSidebar();
-        }
-    });
-
     // Mobile Bottom Sheets for SEO Tools & More menus
     const sheetBackdrop = document.getElementById('nbSheetBackdrop');
     const closeAllSheets = () => {
@@ -82,9 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.setAttribute('aria-expanded', 'false');
         });
         sheetBackdrop?.classList.remove('is-open');
-        if (!sidebar?.classList.contains('is-open')) {
-            document.body.classList.remove('nb-body-lock');
-        }
+        document.body.classList.remove('nb-body-lock');
     };
 
     document.querySelectorAll('[data-sheet-open]').forEach((trigger) => {
@@ -97,7 +60,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const alreadyOpen = sheet.classList.contains('is-open');
             closeAllSheets();
             if (!alreadyOpen) {
-                closeSidebar();
                 sheet.classList.add('is-open');
                 sheet.setAttribute('aria-hidden', 'false');
                 trigger.setAttribute('aria-expanded', 'true');
