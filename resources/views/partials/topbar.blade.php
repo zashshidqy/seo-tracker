@@ -45,6 +45,14 @@
     </div>
 
     <div class="nb-topbar-right">
+        @if (! empty($maintenanceStatus['enabled']))
+            <a href="{{ route('settings.edit') }}" class="text-decoration-none">
+                <x-nb.badge variant="warning" icon="bi-tools" title="Maintenance Mode aktif — hanya Admin yang dapat mengakses">
+                    Maintenance Aktif
+                </x-nb.badge>
+            </a>
+        @endif
+
         <x-nb.badge
             :variant="$gscBadge['variant']"
             :icon="$gscBadge['icon']"

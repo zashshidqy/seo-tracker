@@ -102,10 +102,117 @@
             </x-nb.card>
         </div>
 
-        <div class="col-12 col-lg-4">
+        <div class="col-12 col-lg-4 d-flex flex-column gap-4">
+            <x-nb.card title="Maintenance Mode" :accent="$maintenance['enabled']">
+                <x-slot:headerActions>
+                    @if ($maintenance['enabled'])
+                        <x-nb.badge variant="warning" icon="bi-tools">Aktif (HTTP 503)</x-nb.badge>
+                    @else
+                        <x-nb.badge variant="pass" icon="bi-check-circle-fill">Nonaktif</x-nb.badge>
+                    @endif
+                </x-slot:headerActions>
+
+                <p class="small text-muted mb-3">
+                    Aktifkan saat melakukan update aplikasi atau perubahan basis data. Pengunjung non-admin akan melihat halaman pemeliharaan <strong>HTTP 503</strong>, sementara <strong>Administrator tetap dapat login dan mengakses dashboard</strong>.
+                </p>
+
+                @if ($maintenance['updated_at'])
+                    <div class="small text-muted mb-3">
+                        Terakhir diperbarui:
+                        <strong class="text-dark">{{ $maintenance['updated_at']->format('d M Y, H:i') }}</strong>
+                        @if ($maintenance['updated_by_name'])
+                            oleh <strong class="text-dark">{{ $maintenance['updated_by_name'] }}</strong>
+                        @endif
+                    </div>
+                @endif
+
+                <form id="maintenanceModeForm" method="POST" action="{{ route('settings.maintenance.update') }}" data-submit-lock>
+                    @csrf
+                    @method('PUT')
+
+                    <div class="mb-3 p-3 border border-2 border-dark rounded bg-light">
+                        <div class="form-check">
+                            <input
+                                type="checkbox"
+                                class="form-check-input nb-checkbox"
+                                id="maintenance_enabled"
+                                name="maintenance_enabled"
+                                value="1"
+                                @checked(old('maintenance_enabled', $maintenance['enabled']))
+                            >
+                            <label class="form-check-label fw-bold small" for="maintenance_enabled">
+                                Aktifkan Maintenance Mode (Halaman 503 untuk Non-Admin)
+                            </label>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            Tidak ada URL bypass rahasia. Hanya akun Administrator aktif yang tetap dapat mengakses aplikasi.
+                        </div>
+                    </div>
+
+                    <x-nb.input
+                        name="maintenance_title"
+                        label="Judul Halaman Maintenance"
+                        :value="old('maintenance_title', $maintenance['title'])"
+                        :required="true"
+                        placeholder="Website Sedang Dalam Pemeliharaan"
+                    />
+
+                    <x-nb.textarea
+                        name="maintenance_description"
+                        label="Deskripsi Pemeliharaan"
+                        :value="old('maintenance_description', $maintenance['description'])"
+                        :rows="3"
+                        :required="true"
+                        placeholder="Kami sedang melakukan pembaruan sistem..."
+                    />
+
+                    <x-nb.input
+                        name="maintenance_eta"
+                        type="datetime-local"
+                        label="Estimasi Waktu Selesai (Opsional)"
+                        :value="old('maintenance_eta', $maintenance['eta'])"
+                        helper="Kosongkan jika estimasi belum pasti. Digunakan juga untuk header HTTP Retry-After."
+                    />
+
+                    <button
+                        type="button"
+                        class="btn-nb {{ $maintenance['enabled'] ? 'btn-nb-secondary' : 'btn-nb-primary' }} w-100"
+                        data-bs-toggle="modal"
+                        data-bs-target="#confirmMaintenanceModal"
+                    >
+                        <i class="bi bi-tools" aria-hidden="true"></i>
+                        Simpan Pengaturan Maintenance
+                    </button>
+                </form>
+            </x-nb.card>
+
             <x-nb.alert variant="info" title="Catatan Keamanan Konfigurasi">
                 Tabel <code>application_settings</code> hanya menyimpan konfigurasi non-secret. Kredensial sensitif seperti <code>GOOGLE_CLIENT_SECRET</code> dan <code>APP_KEY</code> wajib dikelola melalui <code>.env</code> atau secret manager server.
             </x-nb.alert>
         </div>
     </div>
+
+    <x-nb.modal id="confirmMaintenanceModal" title="Konfirmasi Perubahan Maintenance Mode" variant="warning">
+        <p class="small mb-2">
+            Anda akan menyimpan pengaturan <strong>Maintenance Mode</strong> untuk seluruh aplikasi SEO TRACKER.
+        </p>
+        <ul class="small text-muted ps-3 mb-0">
+            <li>Jika <strong>Aktif</strong>, seluruh pengguna non-admin dan tamu akan menerima halaman pemeliharaan <strong>HTTP 503</strong>.</li>
+            <li>Akun <strong>Administrator</strong> tetap dapat login melalui <code>/login</code> dan mengelola sistem.</li>
+            <li>Jika <strong>Nonaktif</strong>, akses aplikasi kembali dibuka normal untuk semua pengguna aktif.</li>
+        </ul>
+
+        <x-slot:footer>
+            <button type="button" class="btn-nb btn-nb-sm" data-bs-dismiss="modal">Batal</button>
+            <button
+                type="submit"
+                form="maintenanceModeForm"
+                class="btn-nb btn-nb-primary btn-nb-sm"
+                data-loading-text="Menyimpan..."
+            >
+                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                Konfirmasi &amp; Simpan
+            </button>
+        </x-slot:footer>
+    </x-nb.modal>
 @endsection

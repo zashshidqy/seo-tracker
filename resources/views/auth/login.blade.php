@@ -20,6 +20,15 @@
                     Sistem internal perusahaan. Masuk menggunakan akun yang didaftarkan oleh Administrator.
                 </p>
 
+                @if (! empty($maintenanceStatus['enabled']))
+                    <div class="nb-alert nb-alert-warning mb-3" role="status">
+                        <i class="bi bi-tools flex-shrink-0" aria-hidden="true"></i>
+                        <span>
+                            <strong>Mode Pemeliharaan Aktif:</strong> Saat ini hanya akun Administrator yang dapat mengakses dashboard.
+                        </span>
+                    </div>
+                @endif
+
                 @if (session('status'))
                     <div class="nb-alert nb-alert-pass mb-3" role="status">
                         <i class="bi bi-check-circle-fill flex-shrink-0" aria-hidden="true"></i>

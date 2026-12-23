@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Middleware\AddSecurityHeaders;
+use App\Http\Middleware\EnforceMaintenanceMode;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,7 +30,13 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             AddSecurityHeaders::class,
+            EnforceMaintenanceMode::class,
         ]);
+
+        $middleware->prependToPriorityList(
+            AuthenticatesRequests::class,
+            EnforceMaintenanceMode::class,
+        );
 
         $middleware->alias([
             'active' => EnsureUserIsActive::class,

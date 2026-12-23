@@ -20,6 +20,24 @@
 
             <main id="main-content" class="nb-content" tabindex="-1">
                 <div class="nb-content-inner">
+                    @if (! empty($maintenanceStatus['enabled']))
+                        <x-nb.alert variant="warning" title="Maintenance Mode Sedang Aktif" class="mb-3">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <span>
+                                    Pengunjung non-admin sedang melihat halaman pemeliharaan (HTTP 503).
+                                    @if (! empty($maintenanceStatus['eta_formatted']))
+                                        Estimasi selesai: <strong>{{ $maintenanceStatus['eta_formatted'] }}</strong>.
+                                    @endif
+                                </span>
+                                @if (auth()->user()?->isAdmin())
+                                    <a href="{{ route('settings.edit') }}" class="btn-nb btn-nb-sm">
+                                        <i class="bi bi-sliders" aria-hidden="true"></i>
+                                        Kelola di Settings
+                                    </a>
+                                @endif
+                            </div>
+                        </x-nb.alert>
+                    @endif
                     @include('partials.alerts')
                     @yield('content')
                 </div>

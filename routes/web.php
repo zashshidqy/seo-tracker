@@ -164,6 +164,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
+        Route::put('/settings/maintenance', [SettingController::class, 'updateMaintenance'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('settings.maintenance.update');
 
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::get('/users/create', [UserController::class, 'create'])->name('users.create');

@@ -23,6 +23,7 @@ use App\Policies\UserPolicy;
 use App\Services\Dashboard\DashboardSummaryService;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Crawler\NativeDnsResolver;
+use App\Services\Settings\MaintenanceModeService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -83,6 +84,10 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('partials.topbar', function (\Illuminate\View\View $view): void {
             $view->with('gscTopbarStatus', app(DashboardSummaryService::class)->getTopbarGscStatus());
+        });
+
+        View::composer(['partials.topbar', 'layouts.app', 'auth.login'], function (\Illuminate\View\View $view): void {
+            $view->with('maintenanceStatus', app(MaintenanceModeService::class)->settings());
         });
     }
 }

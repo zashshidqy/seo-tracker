@@ -2,16 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Settings\UpdateMaintenanceModeRequest;
 use App\Http\Requests\Settings\UpdateSettingsRequest;
 use App\Models\ApplicationSetting;
 use App\Services\Settings\ApplicationSettingsService;
+use App\Services\Settings\MaintenanceModeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class SettingController extends Controller
 {
-    public function __construct(private readonly ApplicationSettingsService $settingsService) {}
+    public function __construct(
+        private readonly ApplicationSettingsService $settingsService,
+        private readonly MaintenanceModeService $maintenanceService,
+    ) {}
 
     public function edit(): View
     {
@@ -21,6 +26,7 @@ class SettingController extends Controller
 
         return view('settings.edit', [
             'settings' => $settings,
+            'maintenance' => $this->maintenanceService->settings(),
             'allowedHostsText' => implode("\n", $settings['allowed_hosts']),
         ]);
     }
@@ -32,5 +38,19 @@ class SettingController extends Controller
         return redirect()
             ->route('settings.edit')
             ->with('status', 'Pengaturan aplikasi berhasil disimpan.');
+    }
+
+    public function updateMaintenance(UpdateMaintenanceModeRequest $request): RedirectResponse
+    {
+        $validated = $request->validated();
+        $this->maintenanceService->update($validated, $request->user(), $request->ip());
+
+        $message = $validated['maintenance_enabled']
+            ? 'Maintenance Mode berhasil diaktifkan. Pengunjung non-admin kini diarahkan ke halaman pemeliharaan (HTTP 503).'
+            : 'Maintenance Mode berhasil dinonaktifkan. Aplikasi kembali dapat diakses secara normal.';
+
+        return redirect()
+            ->route('settings.edit')
+            ->with('status', $message);
     }
 }
