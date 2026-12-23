@@ -8,6 +8,7 @@ final readonly class RankingCheckResult
 {
     /**
      * @param  list<array{position: int, url: string, title: ?string}>  $matchedUrls
+     * @param  list<array<string, mixed>>  $rawItems  Optional raw SERP entries evaluated through SerpUrlMatcher
      */
     public function __construct(
         public SerpCheckStatus $status,
@@ -19,5 +20,7 @@ final readonly class RankingCheckResult
         public int $totalOrganicResultsChecked = 0,
         public ?string $errorCode = null,
         public ?string $errorMessage = null,
+        public array $rawItems = [],
+        public ?int $checkedLimit = null,
     ) {}
 }
