@@ -41,6 +41,7 @@
         'settings' => request()->routeIs('settings.edit'),
         'users' => request()->routeIs('users.index', 'users.create', 'users.edit'),
         'operations' => request()->routeIs('operations.index'),
+        'data_management' => request()->routeIs('admin.data-management.*'),
         'ai_admin' => request()->routeIs('ai.usage.admin'),
         'profile' => request()->routeIs('profile.show'),
     ];
@@ -333,6 +334,19 @@
                             <span class="nb-nav-link-left">
                                 <i class="bi bi-activity" aria-hidden="true"></i>
                                 <span class="nb-sidebar-text">Operations</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ route('admin.data-management.index') }}"
+                            class="nb-nav-link {{ $navActive['data_management'] ? 'is-active' : '' }}"
+                            title="Data Management"
+                            @if($navActive['data_management']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-database-gear" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Data Management</span>
                             </span>
                         </a>
                     </li>

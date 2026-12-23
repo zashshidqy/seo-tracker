@@ -20,6 +20,7 @@
             'settings.*',
             'users.*',
             'operations.*',
+            'admin.data-management.*',
             'google.connection.*',
             'google.connect',
             'google.callback'
@@ -229,6 +230,13 @@
                     <div>
                         <div class="fw-bold">Operations</div>
                         <div class="small text-muted">Queue &amp; failed jobs</div>
+                    </div>
+                </a>
+                <a href="{{ route('admin.data-management.index') }}" class="nb-sheet-link {{ request()->routeIs('admin.data-management.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-database-gear" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Data Management</div>
+                        <div class="small text-muted">Reset data SEO terkendali</div>
                     </div>
                 </a>
                 @if ($featureAiAssistant)

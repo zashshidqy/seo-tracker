@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminDataManagementController;
 use App\Http\Controllers\AiSeoAssistantController;
 use App\Http\Controllers\AiUsageController;
 use App\Http\Controllers\ArticleController;
@@ -187,6 +188,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/operations', [OperationsMonitorController::class, 'index'])->name('operations.index');
         Route::post('/operations/failed-jobs/{uuid}/retry', [OperationsMonitorController::class, 'retryFailedJob'])->name('operations.failed-jobs.retry');
         Route::delete('/operations/failed-jobs/{uuid}', [OperationsMonitorController::class, 'forgetFailedJob'])->name('operations.failed-jobs.forget');
+
+        Route::get('/admin/data-management', [AdminDataManagementController::class, 'index'])->name('admin.data-management.index');
+        Route::post('/admin/data-management/reset', [AdminDataManagementController::class, 'reset'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('admin.data-management.reset');
 
         Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');

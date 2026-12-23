@@ -246,6 +246,7 @@ class UiShellTest extends TestCase
             route('users.index') => 'User Management',
             route('users.create') => 'User Management',
             route('operations.index') => 'Operations',
+            route('admin.data-management.index') => 'Data Management',
             route('ai.usage.admin') => 'AI Admin &amp; Quotas',
             route('profile.show') => 'Profil Saya',
         ];
