@@ -62,16 +62,44 @@
                     };
                 @endphp
                 <div class="nb-mobile-card-item">
-                    <div class="d-flex align-items-start justify-content-between gap-2">
-                        <div class="nb-mobile-card-title">#{{ $audit->id }} — {{ $audit->article?->title ?: 'Tanpa Judul' }}</div>
+                    <div class="nb-card-item-head">
+                        <a href="{{ route('audits.show', $audit) }}" class="nb-mobile-card-title text-decoration-none">
+                            #{{ $audit->id }} — {{ $audit->article?->title ?: 'Tanpa Judul' }}
+                        </a>
                         <x-nb.badge :variant="$badgeVariant">{{ $audit->status?->label() }}</x-nb.badge>
                     </div>
-                    <div class="nb-mobile-card-url">{{ $audit->article?->normalized_url }}</div>
-                    <div class="nb-mobile-card-meta">
-                        <span>Score: <strong class="text-dark">{{ $audit->seo_score !== null ? number_format($audit->seo_score, 1) : '—' }}</strong></span>
-                        <span>Coverage: <strong class="text-dark">{{ number_format((float) $audit->coverage_pct, 0) }}%</strong></span>
-                        <span>Issues: <strong class="text-dark">{{ $audit->issues_count }}</strong></span>
+
+                    @if ($audit->article?->normalized_url)
+                        <div class="nb-mobile-card-url">
+                            <a
+                                href="{{ $audit->article->normalized_url }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="nb-url-link"
+                            >
+                                <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>{{ $audit->article->normalized_url }}
+                            </a>
+                        </div>
+                    @endif
+
+                    <div class="nb-mobile-metric-grid nb-mobile-metric-grid-3">
+                        <div class="nb-mobile-metric-cell">
+                            <div class="nb-mobile-metric-label">SEO Score</div>
+                            <div class="nb-mobile-metric-value">{{ $audit->seo_score !== null ? number_format($audit->seo_score, 1) : '—' }}</div>
+                            @if ($audit->isProvisional())
+                                <div class="nb-mobile-metric-sub">Provisional</div>
+                            @endif
+                        </div>
+                        <div class="nb-mobile-metric-cell">
+                            <div class="nb-mobile-metric-label">Coverage</div>
+                            <div class="nb-mobile-metric-value">{{ number_format((float) $audit->coverage_pct, 0) }}%</div>
+                        </div>
+                        <div class="nb-mobile-metric-cell">
+                            <div class="nb-mobile-metric-label">Issues</div>
+                            <div class="nb-mobile-metric-value">{{ number_format((int) $audit->issues_count) }}</div>
+                        </div>
                     </div>
+
                     <div class="nb-mobile-card-meta">
                         <span>{{ $audit->created_at?->format('d M Y H:i') }} (v{{ $audit->scoring_version }})</span>
                     </div>

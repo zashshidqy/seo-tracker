@@ -219,6 +219,8 @@ class ResponsiveMonitoringUiTest extends TestCase
         $dashboard->assertDontSee('id="nbSidebarBackdrop"', false);
         $dashboard->assertSee('nb-sheet-account', false);
         $dashboard->assertSee('Keluar Akun');
+        $dashboard->assertSee('nb-card-item-head', false);
+        $dashboard->assertSee('nb-url-link', false);
 
         // GSC Performance (with rows), Sync Runs, Detail pages, AI pages, Operations & Profile render cleanly with page headers and mobile cards
         $gscPerformance = $this->actingAs($admin)->get(route('performance.index', ['preset' => 'page']));

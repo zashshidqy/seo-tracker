@@ -344,7 +344,7 @@
                             description="Tambahkan URL artikel WordPress pada modul Article Management lalu jalankan SEO Audit untuk melihat skor internal dan temuan issue di sini."
                         />
                     @else
-                        <div class="d-md-none d-flex flex-column gap-2">
+                        <div class="d-md-none d-flex flex-column gap-3">
                             @foreach ($audit['recent_audits'] as $recentAudit)
                                 @php
                                     $statusVariant = match ($recentAudit->status?->value) {
@@ -355,16 +355,50 @@
                                     };
                                 @endphp
                                 <div class="nb-mobile-card-item">
-                                    <div class="d-flex align-items-start justify-content-between gap-2">
-                                        <a href="{{ route('audits.show', $recentAudit) }}" class="nb-mobile-card-title text-decoration-underline">
+                                    <div class="nb-card-item-head">
+                                        <a href="{{ route('audits.show', $recentAudit) }}" class="nb-mobile-card-title text-decoration-none">
                                             {{ $recentAudit->article?->title ?: 'Tanpa Judul' }}
                                         </a>
                                         <x-nb.badge :variant="$statusVariant">{{ $recentAudit->status?->label() }}</x-nb.badge>
                                     </div>
-                                    <div class="nb-mobile-card-url">{{ $recentAudit->article?->normalized_url }}</div>
-                                    <div class="nb-mobile-card-meta">
-                                        <span>Score: <strong class="text-dark">{{ $recentAudit->seo_score !== null ? number_format($recentAudit->seo_score, 1) : '—' }}</strong></span>
-                                        <span>Coverage: <strong class="text-dark">{{ number_format((float) $recentAudit->coverage_pct, 0) }}%</strong></span>
+
+                                    @if ($recentAudit->article?->normalized_url)
+                                        <div class="nb-mobile-card-url">
+                                            <a
+                                                href="{{ $recentAudit->article->normalized_url }}"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="nb-url-link"
+                                            >
+                                                <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>{{ $recentAudit->article->normalized_url }}
+                                            </a>
+                                        </div>
+                                    @endif
+
+                                    <div class="nb-mobile-metric-grid">
+                                        <div class="nb-mobile-metric-cell">
+                                            <div class="nb-mobile-metric-label">SEO Score</div>
+                                            <div class="nb-mobile-metric-value">
+                                                {{ $recentAudit->seo_score !== null ? number_format($recentAudit->seo_score, 1) : '—' }}
+                                            </div>
+                                            @if ($recentAudit->isProvisional())
+                                                <div class="nb-mobile-metric-sub">Provisional</div>
+                                            @endif
+                                        </div>
+                                        <div class="nb-mobile-metric-cell">
+                                            <div class="nb-mobile-metric-label">Coverage</div>
+                                            <div class="nb-mobile-metric-value">
+                                                {{ number_format((float) $recentAudit->coverage_pct, 0) }}%
+                                            </div>
+                                            <div class="nb-mobile-metric-sub">{{ $recentAudit->created_at?->format('d M Y') }}</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="nb-mobile-card-actions">
+                                        <a href="{{ route('audits.show', $recentAudit) }}" class="btn-nb btn-nb-sm">
+                                            <i class="bi bi-eye" aria-hidden="true"></i>
+                                            Detail Audit
+                                        </a>
                                     </div>
                                 </div>
                             @endforeach
@@ -379,6 +413,7 @@
                                         <th>Status</th>
                                         <th class="text-end">SEO Score</th>
                                         <th class="text-end">Coverage</th>
+                                        <th class="text-end">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -393,21 +428,30 @@
                                         @endphp
                                         <tr>
                                             <td class="nb-url-cell">
-                                                <a href="{{ route('audits.show', $recentAudit) }}" class="fw-bold nb-clamp-2 text-decoration-underline text-dark">
+                                                <a href="{{ route('audits.show', $recentAudit) }}" class="fw-bold nb-clamp-2 text-decoration-none text-dark">
                                                     {{ $recentAudit->article?->title ?: 'Tanpa Judul' }}
                                                 </a>
-                                                <div class="small text-muted text-break">
-                                                    {{ $recentAudit->article?->normalized_url }}
-                                                </div>
+                                                @if ($recentAudit->article?->normalized_url)
+                                                    <div class="small mt-1">
+                                                        <a
+                                                            href="{{ $recentAudit->article->normalized_url }}"
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            class="nb-url-link"
+                                                        >
+                                                            {{ $recentAudit->article->normalized_url }}
+                                                        </a>
+                                                    </div>
+                                                @endif
                                             </td>
-                                            <td>
+                                            <td class="text-nowrap">
                                                 <x-nb.badge :variant="$statusVariant">
                                                     {{ $recentAudit->status?->label() }}
                                                 </x-nb.badge>
                                             </td>
-                                            <td class="text-end fw-bold tabular-nums">
+                                            <td class="text-end fw-bold tabular-nums text-nowrap">
                                                 @if ($recentAudit->seo_score !== null)
-                                                    {{ number_format($recentAudit->seo_score, 1) }}
+                                                    <span class="fs-6">{{ number_format($recentAudit->seo_score, 1) }}</span>
                                                     @if ($recentAudit->isProvisional())
                                                         <div class="small text-muted fw-semibold">Provisional</div>
                                                     @endif
@@ -415,8 +459,13 @@
                                                     <span class="text-muted">—</span>
                                                 @endif
                                             </td>
-                                            <td class="text-end tabular-nums">
+                                            <td class="text-end tabular-nums fw-semibold text-nowrap">
                                                 {{ number_format((float) $recentAudit->coverage_pct, 0) }}%
+                                            </td>
+                                            <td class="text-end text-nowrap">
+                                                <a href="{{ route('audits.show', $recentAudit) }}" class="btn-nb btn-nb-sm">
+                                                    Detail
+                                                </a>
                                             </td>
                                         </tr>
                                     @endforeach

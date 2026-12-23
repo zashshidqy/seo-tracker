@@ -19,13 +19,13 @@
         :accent="true"
     >
         <x-slot:badges>
-            <x-nb.badge :variant="$settings['api_key_configured'] ? 'pass' : 'warning'">
+            <x-nb.badge :variant="$settings['api_key_configured'] ? 'pass' : 'warning'" class="nb-badge-wrap">
                 GEMINI_API_KEY: {{ $settings['api_key_configured'] ? 'Terkonfigurasi (Server-Only)' : 'Belum Diisi di .env' }}
             </x-nb.badge>
             <x-nb.badge :variant="$settings['enabled'] ? 'pass' : 'neutral'">
                 AI Feature: {{ $settings['enabled'] ? 'Aktif' : 'Nonaktif' }}
             </x-nb.badge>
-            <x-nb.badge :variant="$settings['data_sharing_approved'] ? 'pass' : 'warning'">
+            <x-nb.badge :variant="$settings['data_sharing_approved'] ? 'pass' : 'warning'" class="nb-badge-wrap">
                 Data Sharing Consent: {{ $settings['data_sharing_approved'] ? 'Disetujui' : 'Belum Disetujui' }}
             </x-nb.badge>
         </x-slot:badges>

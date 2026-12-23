@@ -179,8 +179,8 @@
                     $kwSource = $article->effectiveFocusKeywordSource();
                 @endphp
                 <div class="nb-mobile-card-item">
-                    <div class="d-flex align-items-start justify-content-between gap-2">
-                        <a href="{{ route('articles.show', $article) }}" class="nb-mobile-card-title text-decoration-underline">
+                    <div class="nb-card-item-head">
+                        <a href="{{ route('articles.show', $article) }}" class="nb-mobile-card-title text-decoration-none">
                             {{ $article->title ?: 'Tanpa Judul' }}
                         </a>
                         @if ($article->is_active)
@@ -189,19 +189,44 @@
                             <x-nb.badge variant="neutral">Nonaktif</x-nb.badge>
                         @endif
                     </div>
-                    <div class="nb-mobile-card-url">{{ $article->normalized_url }}</div>
+
+                    <div class="nb-mobile-card-url">
+                        <a
+                            href="{{ $article->normalized_url }}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="nb-url-link"
+                        >
+                            <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>{{ $article->normalized_url }}
+                        </a>
+                    </div>
+
                     <div class="nb-mobile-card-meta">
                         <span>Keyword: <strong class="text-dark">{{ $article->hasFocusKeyword() ? $article->focus_keyword : 'Belum ditentukan' }}</strong></span>
                         <x-nb.badge :variant="$kwSource->badgeVariant()">{{ $kwSource->label() }}</x-nb.badge>
                     </div>
-                    <div class="nb-mobile-card-meta">
-                        @if ($article->latestAudit)
-                            <span>Score: <strong class="text-dark">{{ $article->latestAudit->seo_score !== null ? number_format($article->latestAudit->seo_score, 1) : '—' }}</strong> ({{ number_format((float) $article->latestAudit->coverage_pct, 0) }}%)</span>
-                            <span>Status Audit: <strong class="text-dark">{{ $article->latestAudit->status?->label() }}</strong></span>
-                        @else
-                            <span>Audit: Belum diaudit</span>
-                        @endif
+
+                    <div class="nb-mobile-metric-grid">
+                        <div class="nb-mobile-metric-cell">
+                            <div class="nb-mobile-metric-label">SEO Score</div>
+                            <div class="nb-mobile-metric-value">
+                                {{ $article->latestAudit?->seo_score !== null ? number_format($article->latestAudit->seo_score, 1) : '—' }}
+                            </div>
+                            <div class="nb-mobile-metric-sub">
+                                {{ $article->latestAudit?->status?->label() ?? 'Belum diaudit' }}
+                            </div>
+                        </div>
+                        <div class="nb-mobile-metric-cell">
+                            <div class="nb-mobile-metric-label">Coverage</div>
+                            <div class="nb-mobile-metric-value">
+                                {{ $article->latestAudit ? number_format((float) $article->latestAudit->coverage_pct, 0).'%' : '—' }}
+                            </div>
+                            <div class="nb-mobile-metric-sub">
+                                {{ $article->latestAudit?->isProvisional() ? 'Provisional' : 'Aturan internal' }}
+                            </div>
+                        </div>
                     </div>
+
                     <div class="nb-mobile-card-actions">
                         <x-nb.button :href="route('articles.show', $article)" size="sm" icon="bi-eye">
                             Detail

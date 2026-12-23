@@ -32,9 +32,9 @@
         <x-slot:badges>
             <x-nb.badge variant="info" icon="bi-google">Sumber: Google Search Console API</x-nb.badge>
             @if ($connection && filled($connection->property_url))
-                <x-nb.badge variant="neutral" icon="bi-globe2">{{ $connection->property_url }}</x-nb.badge>
+                <x-nb.badge variant="neutral" icon="bi-globe2" class="nb-badge-wrap">{{ $connection->property_url }}</x-nb.badge>
             @endif
-            <x-nb.badge variant="neutral" icon="bi-clock">Tanggal GSC: PT (America/Los_Angeles)</x-nb.badge>
+            <x-nb.badge variant="neutral" icon="bi-clock" class="nb-badge-wrap">Tanggal GSC: PT (America/Los_Angeles)</x-nb.badge>
         </x-slot:badges>
 
         <x-slot:actions>
