@@ -6,6 +6,7 @@ use App\Enums\ArticleSource;
 use App\Enums\FocusKeywordSource;
 use Database\Factories\ArticleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,6 +20,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'url',
     'normalized_url',
     'normalized_url_hash',
+    'wp_post_id',
+    'wp_post_type',
+    'wp_post_status',
     'focus_keyword',
     'focus_keyword_source',
     'yoast_focus_keyword',
@@ -76,12 +80,34 @@ class Article extends Model
     protected function casts(): array
     {
         return [
+            'wp_post_id' => 'integer',
             'source' => ArticleSource::class,
             'focus_keyword_source' => FocusKeywordSource::class,
             'focus_keyword_synced_at' => 'datetime',
             'is_active' => 'boolean',
             'last_audited_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Scope to active published WordPress `post` articles only (excludes page, product, portfolio, draft, scheduled).
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopePublishedPosts(Builder $query): Builder
+    {
+        return $query
+            ->where('is_active', true)
+            ->where('wp_post_type', 'post')
+            ->where('wp_post_status', 'publish');
+    }
+
+    public function isPublishedPost(): bool
+    {
+        return (bool) $this->is_active
+            && ($this->wp_post_type ?? 'post') === 'post'
+            && ($this->wp_post_status ?? 'publish') === 'publish';
     }
 
     public function hasFocusKeyword(): bool

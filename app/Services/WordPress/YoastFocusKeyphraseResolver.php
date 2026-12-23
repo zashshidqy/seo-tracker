@@ -59,11 +59,11 @@ class YoastFocusKeyphraseResolver
     }
 
     /**
-     * Bulk pre-fetch Yoast Focus Keyphrase metadata across WordPress REST API (`posts` and `pages`).
+     * Bulk pre-fetch Yoast Focus Keyphrase metadata across WordPress REST API (`posts`, `status=publish` ONLY).
      *
      * @return array<string, array{keyword: ?string, status: string, source_endpoint: ?string, reason: ?string}>
      */
-    public function fetchFocusKeyphraseMap(string $sampleUrl, int $maxPagesPerType = 3): array
+    public function fetchFocusKeyphraseMap(string $sampleUrl, int $maxPagesPerType = 5): array
     {
         $origin = $this->extractOrigin($sampleUrl);
         if ($origin === null) {
@@ -74,9 +74,9 @@ class YoastFocusKeyphraseResolver
         $fields = $this->restFieldsQueryParam();
         $contextQuery = $this->contextQuerySegment();
 
-        foreach (['posts', 'pages'] as $postType) {
+        foreach (['posts'] as $postType) {
             for ($page = 1; $page <= $maxPagesPerType; $page++) {
-                $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?per_page=100&page={$page}{$contextQuery}&_fields={$fields}";
+                $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?per_page=100&page={$page}&status=publish{$contextQuery}&_fields={$fields}";
 
                 try {
                     $destination = $this->destinationValidator->validate($endpoint);
@@ -272,10 +272,10 @@ class YoastFocusKeyphraseResolver
 
         $fields = $this->restFieldsQueryParam();
         $contextQuery = $this->contextQuerySegment();
-        $lastReason = 'Artikel tidak ditemukan pada WordPress REST API (posts/pages).';
+        $lastReason = 'Artikel tidak ditemukan pada WordPress REST API (post type: post, status: publish).';
 
-        foreach (['posts', 'pages'] as $postType) {
-            $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?slug=".rawurlencode($slug)."{$contextQuery}&_fields={$fields}";
+        foreach (['posts'] as $postType) {
+            $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?slug=".rawurlencode($slug)."&status=publish{$contextQuery}&_fields={$fields}";
 
             try {
                 $destination = $this->destinationValidator->validate($endpoint);

@@ -117,9 +117,9 @@ class ArticleTitleResolver
         $map = [];
         $userAgent = (string) config('seo.crawler.user_agent', 'SEOTrackerBot/1.0');
 
-        foreach (['posts', 'pages'] as $postType) {
+        foreach (['posts'] as $postType) {
             for ($page = 1; $page <= $maxPagesPerType; $page++) {
-                $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?per_page=100&page={$page}&_fields=link,title";
+                $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?per_page=100&page={$page}&status=publish&_fields=link,title";
 
                 try {
                     $destination = $this->destinationValidator->validate($endpoint);
@@ -219,8 +219,8 @@ class ArticleTitleResolver
 
         $userAgent = (string) config('seo.crawler.user_agent', 'SEOTrackerBot/1.0');
 
-        foreach (['posts', 'pages'] as $postType) {
-            $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?slug=".rawurlencode($slug).'&_fields=link,slug,title';
+        foreach (['posts'] as $postType) {
+            $endpoint = "{$origin}/wp-json/wp/v2/{$postType}?slug=".rawurlencode($slug).'&status=publish&_fields=link,slug,title';
 
             try {
                 $destination = $this->destinationValidator->validate($endpoint);

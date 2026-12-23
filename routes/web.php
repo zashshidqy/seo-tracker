@@ -53,6 +53,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/articles/import/sitemap', [ArticleController::class, 'importSitemap'])
         ->middleware('throttle:sensitive-mutations')
         ->name('articles.import.sitemap');
+    Route::post('/articles/sync-wordpress-posts', [ArticleController::class, 'syncWordPressPosts'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.sync-wordpress-posts');
     Route::post('/articles/backfill-titles', [ArticleController::class, 'backfillTitles'])
         ->middleware('throttle:sensitive-mutations')
         ->name('articles.backfill-titles');

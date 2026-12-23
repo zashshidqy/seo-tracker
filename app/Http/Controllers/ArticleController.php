@@ -9,6 +9,7 @@ use App\Http\Requests\Articles\StoreArticleRequest;
 use App\Http\Requests\Articles\UpdateArticleRequest;
 use App\Http\Requests\Articles\UpdateFocusKeywordRequest;
 use App\Jobs\ImportSitemapJob;
+use App\Jobs\SyncWordPressPostsJob;
 use App\Models\Article;
 use App\Services\Articles\ArticleService;
 use App\Services\Articles\ArticleTitleBackfillService;
@@ -17,6 +18,7 @@ use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\FocusKeywordSyncService;
 use App\Services\Settings\ApplicationSettingsService;
 use App\Services\Sitemap\SitemapImporter;
+use App\Services\WordPress\WordPressPostSyncService;
 use App\Services\WordPress\YoastFocusKeyphraseResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,20 +53,30 @@ class ArticleController extends Controller
             ->when(in_array($source, ArticleSource::values(), true), function ($query) use ($source): void {
                 $query->where('source', $source);
             })
-            ->when($status === 'active', fn ($query) => $query->where('is_active', true))
+            ->when($status === '' || $status === 'active', fn ($query) => $query->publishedPosts())
             ->when($status === 'inactive', fn ($query) => $query->where('is_active', false))
+            ->when($status === 'non_post', fn ($query) => $query->where(function ($q): void {
+                $q->where('wp_post_type', '!=', 'post')->orWhere('wp_post_status', '!=', 'publish');
+            }))
             ->latest('id')
             ->paginate(15)
             ->withQueryString();
 
         $settings = $this->settingsService->all();
+        $publishedPostsCount = Article::query()->publishedPosts()->count();
+        $nonPostHistoricalCount = Article::query()
+            ->where(function ($q): void {
+                $q->where('wp_post_type', '!=', 'post')->orWhere('wp_post_status', '!=', 'publish');
+            })
+            ->count();
         $untitledCount = Article::query()
+            ->publishedPosts()
             ->where(function ($query): void {
                 $query->whereNull('title')->orWhereRaw('TRIM(title) = ?', ['']);
             })
             ->count();
         $missingKeywordCount = Article::query()
-            ->where('is_active', true)
+            ->publishedPosts()
             ->where(function ($query): void {
                 $query->whereNull('focus_keyword')->orWhereRaw('TRIM(focus_keyword) = ?', ['']);
             })
@@ -74,6 +86,8 @@ class ArticleController extends Controller
             'articles' => $articles,
             'allowedHosts' => $this->allowlistService->getAllowedHosts(),
             'configuredSitemapUrl' => $settings['sitemap_url'],
+            'publishedPostsCount' => $publishedPostsCount,
+            'nonPostHistoricalCount' => $nonPostHistoricalCount,
             'untitledCount' => $untitledCount,
             'missingKeywordCount' => $missingKeywordCount,
             'sources' => ArticleSource::cases(),
@@ -300,6 +314,57 @@ class ArticleController extends Controller
             ->route('articles.index')
             ->with('import_summary', ['type' => 'sitemap', ...$summary])
             ->with('status', "Import sitemap selesai: {$summary['imported']} diimpor, {$summary['skipped_duplicate']} duplikat, {$summary['unsupported']} bukan kandidat artikel, {$summary['invalid']} invalid, {$summary['failed']} gagal.");
+    }
+
+    public function syncWordPressPosts(Request $request, WordPressPostSyncService $postSyncService): RedirectResponse
+    {
+        Gate::authorize('create', Article::class);
+
+        $settings = $this->settingsService->all();
+        $siteUrl = trim((string) ($request->input('site_url') ?: $settings['sitemap_url']));
+        if ($siteUrl === '') {
+            $hosts = $this->allowlistService->getAllowedHosts();
+            if ($hosts !== []) {
+                $siteUrl = 'https://'.ltrim($hosts[0], '/');
+            }
+        }
+
+        if ($siteUrl === '' || ! $this->allowlistService->isUrlAllowed($siteUrl)) {
+            return redirect()
+                ->route('articles.index')
+                ->with('error', 'Origin WordPress belum dikonfigurasi atau berada di luar domain allowlist. Atur Allowed Hosts / Sitemap URL di menu Settings.');
+        }
+
+        if ($request->input('run_mode') === 'queue') {
+            SyncWordPressPostsJob::dispatch($siteUrl, $request->user()->id)
+                ->onQueue((string) config('queue.connections.database.queue', 'default'))
+                ->afterCommit();
+
+            return redirect()
+                ->route('articles.index')
+                ->with('status', 'Sinkronisasi WordPress Posts (post_type=post, status=publish) berhasil masuk antrean.');
+        }
+
+        $summary = $postSyncService->syncPublishedPosts($siteUrl, $request->user(), $request->ip());
+
+        if (! $summary['success']) {
+            return redirect()
+                ->route('articles.index')
+                ->with('error', 'Sinkronisasi WordPress Posts gagal: '.($summary['error'] ?? 'Tidak dapat menghubungi WordPress REST API.'));
+        }
+
+        $message = sprintf(
+            'Sinkronisasi WordPress Posts selesai: %d post aktif (%d baru, %d diperbarui, %d Yoast keyword disinkronkan, %d konten non-post dipisahkan dari daftar aktif).',
+            $summary['total_published_posts'],
+            $summary['imported'],
+            $summary['updated'],
+            $summary['keywords_synced'],
+            $summary['deactivated_non_posts'],
+        );
+
+        return redirect()
+            ->route('articles.index')
+            ->with('status', $message);
     }
 
     public function backfillTitles(Request $request, ArticleTitleBackfillService $backfillService): RedirectResponse

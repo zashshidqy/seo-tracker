@@ -216,7 +216,7 @@ class FocusKeywordSyncService
     public function syncBatch(?User $actor = null, int $limit = 100, ?string $ipAddress = null): array
     {
         $articles = Article::query()
-            ->where('is_active', true)
+            ->publishedPosts()
             ->orderBy('id')
             ->limit(max(1, $limit))
             ->get();

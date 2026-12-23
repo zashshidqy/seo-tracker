@@ -243,18 +243,19 @@ class SystemHealthService
         $restAuthConfigured = filled(config('seo.wordpress.rest_username'))
             && filled(config('seo.wordpress.rest_app_password'));
 
-        $activeArticles = Article::query()->where('is_active', true)->count();
+        $activeArticles = Article::query()->publishedPosts()->count();
         $yoastSynced = Article::query()
-            ->where('is_active', true)
+            ->publishedPosts()
             ->where('focus_keyword_source', 'yoast')
             ->count();
         $syncedWithoutYoast = Article::query()
-            ->where('is_active', true)
+            ->publishedPosts()
             ->whereNotNull('focus_keyword_synced_at')
             ->whereNull('yoast_focus_keyword')
             ->count();
 
         $lastYoastSyncRaw = Article::query()
+            ->publishedPosts()
             ->whereNotNull('focus_keyword_synced_at')
             ->max('focus_keyword_synced_at');
         $lastYoastSyncAt = filled($lastYoastSyncRaw) ? Carbon::parse((string) $lastYoastSyncRaw) : null;
@@ -352,7 +353,7 @@ class SystemHealthService
      */
     private function checkSyncAndAudit(): array
     {
-        $articlesCount = Article::query()->where('is_active', true)->count();
+        $articlesCount = Article::query()->publishedPosts()->count();
         $openStatuses = [IssueStatus::Open->value, IssueStatus::InProgress->value];
         $openIssuesCount = SeoIssue::query()->whereIn('status', $openStatuses)->count();
         $criticalHighCount = SeoIssue::query()

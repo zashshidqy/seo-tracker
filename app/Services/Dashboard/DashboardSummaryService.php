@@ -178,9 +178,9 @@ class DashboardSummaryService
      */
     private function buildAuditSummary(): array
     {
-        $totalArticles = Article::query()->where('is_active', true)->count();
+        $totalArticles = Article::query()->publishedPosts()->count();
         $auditedArticles = Article::query()
-            ->where('is_active', true)
+            ->publishedPosts()
             ->whereHas('audits')
             ->count();
         $totalAudits = Audit::query()->count();

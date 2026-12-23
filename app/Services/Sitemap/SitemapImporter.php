@@ -11,6 +11,7 @@ use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\FocusKeywordSyncService;
 use App\Services\Articles\UrlNormalizer;
 use App\Services\Settings\ApplicationSettingsService;
+use App\Services\WordPress\WordPressPostSyncService;
 use App\Services\WordPress\YoastFocusKeyphraseResolver;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -38,7 +39,37 @@ class SitemapImporter
         '#/wp-admin(/|$)#i',
         '#/wp-includes(/|$)#i',
         '#/attachment(/|$)#i',
+        '#/product(/|$)#i',
+        '#/products(/|$)#i',
+        '#/shop(/|$)#i',
+        '#/portfolio(/|$)#i',
+        '#/pgs-portfolio(/|$)#i',
+        '#/project(/|$)#i',
+        '#/cart(/|$)#i',
+        '#/checkout(/|$)#i',
+        '#/my-account(/|$)#i',
         '#\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|xml|css|js)$#i',
+    ];
+
+    /**
+     * Child sitemap filename patterns that explicitly belong to non-post WordPress content types.
+     *
+     * @var list<string>
+     */
+    private const EXCLUDED_CHILD_SITEMAP_PATTERNS = [
+        '#page-sitemap#i',
+        '#product[-_]?sitemap#i',
+        '#portfolio[-_]?sitemap#i',
+        '#pgs[-_]?portfolio#i',
+        '#category[-_]?sitemap#i',
+        '#post_tag[-_]?sitemap#i',
+        '#tag[-_]?sitemap#i',
+        '#author[-_]?sitemap#i',
+        '#product_cat#i',
+        '#product_tag#i',
+        '#wp-sitemap-posts-(?!post\b)(?!\d+\b)[a-z][a-z0-9_-]*#i',
+        '#wp-sitemap-taxonomies-#i',
+        '#wp-sitemap-users-#i',
     ];
 
     public function __construct(
@@ -50,6 +81,7 @@ class SitemapImporter
         private readonly ArticleTitleResolver $titleResolver,
         private readonly YoastFocusKeyphraseResolver $yoastResolver,
         private readonly FocusKeywordSyncService $focusKeywordSyncService,
+        private readonly WordPressPostSyncService $wordPressPostSyncService,
     ) {}
 
     /**
@@ -82,8 +114,14 @@ class SitemapImporter
         $settings = $this->settingsService->all();
         $visitedSitemaps = [];
         $seenHashes = [];
-        $restTitleMap = $this->titleResolver->fetchWordPressRestTitleMap($sitemapUrl);
-        $yoastKeywordMap = $this->yoastResolver->fetchFocusKeyphraseMap($sitemapUrl);
+        $publishedPostsResult = $this->wordPressPostSyncService->fetchPublishedPostsMap($sitemapUrl);
+        $publishedPostsMap = $publishedPostsResult['available'] ? $publishedPostsResult['posts'] : null;
+        $restTitleMap = $publishedPostsMap !== null
+            ? array_filter(array_map(static fn (array $post): ?string => $post['title'], $publishedPostsMap), static fn (?string $t): bool => $t !== null)
+            : $this->titleResolver->fetchWordPressRestTitleMap($sitemapUrl);
+        $yoastKeywordMap = $publishedPostsMap !== null
+            ? array_map(static fn (array $post): array => $post['yoast'], $publishedPostsMap)
+            : $this->yoastResolver->fetchFocusKeyphraseMap($sitemapUrl);
 
         $this->processSitemap(
             url: $sitemapUrl,
@@ -95,6 +133,7 @@ class SitemapImporter
             summary: $summary,
             restTitleMap: $restTitleMap,
             yoastKeywordMap: $yoastKeywordMap,
+            publishedPostsMap: $publishedPostsMap,
         );
 
         $this->activityLogger->log(
@@ -139,11 +178,24 @@ class SitemapImporter
         return true;
     }
 
+    public function isAllowedChildSitemap(string $childSitemapUrl): bool
+    {
+        $path = strtolower((string) (parse_url($childSitemapUrl, PHP_URL_PATH) ?? ''));
+        foreach (self::EXCLUDED_CHILD_SITEMAP_PATTERNS as $pattern) {
+            if (preg_match($pattern, $path) === 1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * @param  array<string, mixed>  $settings
      * @param  array<string, bool>  $visitedSitemaps
      * @param  array<string, bool>  $seenHashes
      * @param  array<string, mixed>  $summary
+     * @param  ?array<string, array<string, mixed>>  $publishedPostsMap
      */
     private function processSitemap(
         string $url,
@@ -155,6 +207,7 @@ class SitemapImporter
         array &$summary,
         array $restTitleMap = [],
         array $yoastKeywordMap = [],
+        ?array $publishedPostsMap = null,
     ): void {
         if ($depth > self::MAX_DEPTH) {
             $summary['failed']++;
@@ -208,6 +261,12 @@ class SitemapImporter
                     break;
                 }
 
+                if (! $this->isAllowedChildSitemap((string) $childItem['loc'])) {
+                    $summary['unsupported']++;
+
+                    continue;
+                }
+
                 $this->processSitemap(
                     url: $childItem['loc'],
                     depth: $depth + 1,
@@ -218,6 +277,7 @@ class SitemapImporter
                     summary: $summary,
                     restTitleMap: $restTitleMap,
                     yoastKeywordMap: $yoastKeywordMap,
+                    publishedPostsMap: $publishedPostsMap,
                 );
             }
 
@@ -253,14 +313,31 @@ class SitemapImporter
 
             $hash = Article::hashNormalizedUrl($normalizedUrl);
 
+            // When WordPress REST API `/wp-json/wp/v2/posts?status=publish` is available,
+            // strictly reject any URL that is not a verified published `post` (excludes pages, products, portfolios, drafts).
+            if ($publishedPostsMap !== null && ! array_key_exists($hash, $publishedPostsMap)) {
+                $summary['unsupported']++;
+
+                continue;
+            }
+
             $existingArticle = ! isset($seenHashes[$hash])
                 ? Article::withTrashed()->where('normalized_url_hash', $hash)->first()
                 : null;
 
             if (isset($seenHashes[$hash]) || $existingArticle !== null) {
                 if ($existingArticle !== null && ! $existingArticle->trashed()) {
+                    $metaUpdate = [];
+                    if ($publishedPostsMap !== null && isset($publishedPostsMap[$hash])) {
+                        $metaUpdate['wp_post_id'] = $publishedPostsMap[$hash]['wp_post_id'] ?? $existingArticle->wp_post_id;
+                        $metaUpdate['wp_post_type'] = 'post';
+                        $metaUpdate['wp_post_status'] = 'publish';
+                    }
                     if (blank(trim((string) ($existingArticle->title ?? ''))) && isset($restTitleMap[$hash])) {
-                        $existingArticle->update(['title' => $restTitleMap[$hash]]);
+                        $metaUpdate['title'] = $restTitleMap[$hash];
+                    }
+                    if ($metaUpdate !== []) {
+                        $existingArticle->update($metaUpdate);
                     }
 
                     if (array_key_exists($hash, $yoastKeywordMap)) {
@@ -294,6 +371,9 @@ class SitemapImporter
                 'url' => $entry['loc'],
                 'normalized_url' => $normalizedUrl,
                 'normalized_url_hash' => $hash,
+                'wp_post_id' => $publishedPostsMap[$hash]['wp_post_id'] ?? null,
+                'wp_post_type' => 'post',
+                'wp_post_status' => 'publish',
                 'focus_keyword' => $resolvedKeyword['focus_keyword'],
                 'focus_keyword_source' => $resolvedKeyword['focus_keyword_source'],
                 'yoast_focus_keyword' => $resolvedKeyword['yoast_focus_keyword'],

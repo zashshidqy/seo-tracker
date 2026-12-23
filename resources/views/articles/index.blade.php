@@ -12,6 +12,16 @@
     >
         <x-slot:meta>
             <span>
+                Published Posts Aktif:
+                <strong class="text-dark">{{ number_format($publishedPostsCount ?? 0) }}</strong>
+            </span>
+            @if (($nonPostHistoricalCount ?? 0) > 0)
+                <span>
+                    Histori Non-Post (dipisahkan):
+                    <strong class="text-dark">{{ number_format($nonPostHistoricalCount) }}</strong>
+                </span>
+            @endif
+            <span>
                 Domain allowlist aktif:
                 <strong class="text-dark">{{ count($allowedHosts) > 0 ? implode(', ', $allowedHosts) : 'Belum diatur' }}</strong>
             </span>
@@ -70,7 +80,13 @@
 
     @can('create', App\Models\Article::class)
         <div class="d-flex flex-wrap align-items-center justify-content-start justify-content-md-end gap-2 mb-3">
-            <x-nb.button :href="route('articles.create')" variant="primary" icon="bi-plus-lg">
+            <form method="POST" action="{{ route('articles.sync-wordpress-posts') }}" data-submit-lock>
+                @csrf
+                <x-nb.button type="submit" variant="primary" icon="bi-wordpress" loading-text="Sinkronisasi Posts...">
+                    Sync WordPress Posts
+                </x-nb.button>
+            </form>
+            <x-nb.button :href="route('articles.create')" icon="bi-plus-lg">
                 Tambah Artikel
             </x-nb.button>
             <x-nb.button
@@ -134,9 +150,10 @@
                 <div class="col-12 col-sm-6 col-lg-3">
                     <label for="status" class="nb-label mb-1">Status</label>
                     <select id="status" name="status" class="form-select nb-input">
-                        <option value="">Semua Status</option>
-                        <option value="active" @selected($filters['status'] === 'active')>Aktif</option>
+                        <option value="" @selected($filters['status'] === '')>Published Posts Aktif</option>
+                        <option value="active" @selected($filters['status'] === 'active')>Aktif (Post Publish)</option>
                         <option value="inactive" @selected($filters['status'] === 'inactive')>Nonaktif</option>
+                        <option value="non_post" @selected($filters['status'] === 'non_post')>Histori Non-Post / Draft</option>
                     </select>
                 </div>
                 <div class="col-12 col-lg-2 d-flex gap-2">

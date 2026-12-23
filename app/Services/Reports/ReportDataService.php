@@ -164,7 +164,7 @@ class ReportDataService
                 'gsc_report_type' => $gscReportType,
             ],
             'seo_summary' => [
-                'active_articles' => Article::query()->where('is_active', true)->count(),
+                'active_articles' => Article::query()->publishedPosts()->count(),
                 'audits_in_scope' => $articleAudits->count(),
                 'average_score' => $averageScore,
                 'provisional_audits' => $provisionalCount,

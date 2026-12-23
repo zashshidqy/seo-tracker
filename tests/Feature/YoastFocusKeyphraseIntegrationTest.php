@@ -45,7 +45,7 @@ class YoastFocusKeyphraseIntegrationTest extends TestCase
         });
     }
 
-    public function test_yoast_focus_keyphrase_available_is_synced_on_sitemap_import_and_posts_or_pages(): void
+    public function test_yoast_focus_keyphrase_available_is_synced_on_sitemap_import_for_published_posts_only(): void
     {
         $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
 
@@ -61,6 +61,9 @@ XML;
             'https://blog.example.test/wp-sitemap.xml' => Http::response($sitemapXml, 200, ['Content-Type' => 'application/xml']),
             'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
                 [
+                    'id' => 101,
+                    'type' => 'post',
+                    'status' => 'publish',
                     'link' => 'https://blog.example.test/instalasi-cctv-cikarang/',
                     'slug' => 'instalasi-cctv-cikarang',
                     'title' => ['rendered' => 'Jasa Instalasi CCTV Cikarang'],
@@ -70,6 +73,9 @@ XML;
             ], 200),
             'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([
                 [
+                    'id' => 201,
+                    'type' => 'page',
+                    'status' => 'publish',
                     'link' => 'https://blog.example.test/layanan-kami/',
                     'slug' => 'layanan-kami',
                     'title' => ['rendered' => 'Layanan Kami'],
@@ -81,8 +87,10 @@ XML;
 
         $summary = app(SitemapImporter::class)->import('https://blog.example.test/wp-sitemap.xml', $staff);
 
-        $this->assertSame(2, $summary['imported']);
-        $this->assertSame(2, $summary['keywords_synced']);
+        // Only published `post` is imported; WordPress `page` is skipped as unsupported.
+        $this->assertSame(1, $summary['imported']);
+        $this->assertSame(1, $summary['unsupported']);
+        $this->assertSame(1, $summary['keywords_synced']);
 
         $post = Article::query()->where('normalized_url', 'https://blog.example.test/instalasi-cctv-cikarang')->firstOrFail();
         $this->assertSame('jasa pasang cctv cikarang', $post->focus_keyword);
@@ -91,9 +99,7 @@ XML;
         $this->assertNull($post->manual_focus_keyword);
         $this->assertNotNull($post->focus_keyword_synced_at);
 
-        $page = Article::query()->where('normalized_url', 'https://blog.example.test/layanan-kami')->firstOrFail();
-        $this->assertSame('jasa instalasi jaringan', $page->focus_keyword);
-        $this->assertSame(FocusKeywordSource::Yoast, $page->focus_keyword_source);
+        $this->assertNull(Article::query()->where('normalized_url', 'https://blog.example.test/layanan-kami')->first());
     }
 
     public function test_unavailable_yoast_metadata_never_fabricates_keyword_from_tags_or_schema(): void
@@ -500,14 +506,14 @@ HTML;
         $this->assertSame('Kunci Kartu', $resolvedSlug['keyword']);
 
         Http::assertSent(function (HttpClientRequest $request): bool {
-            return str_contains($request->url(), '/wp-json/wp/v2/posts?per_page=100&page=1&context=edit&_fields=')
+            return str_contains($request->url(), '/wp-json/wp/v2/posts?per_page=100&page=1&status=publish&context=edit&_fields=')
                 && $request->hasHeader('Authorization')
                 && str_starts_with((string) $request->header('Authorization')[0], 'Basic ')
                 && $request->hasHeader('Cache-Control', 'no-cache');
         });
 
         Http::assertSent(function (HttpClientRequest $request): bool {
-            return str_contains($request->url(), '/wp-json/wp/v2/posts?slug=kunci-kartu-keamanan&context=edit&_fields=')
+            return str_contains($request->url(), '/wp-json/wp/v2/posts?slug=kunci-kartu-keamanan&status=publish&context=edit&_fields=')
                 && $request->hasHeader('Authorization')
                 && str_starts_with((string) $request->header('Authorization')[0], 'Basic ')
                 && $request->hasHeader('Cache-Control', 'no-cache');
@@ -731,24 +737,41 @@ HTML;
         });
     }
 
-    public function test_authenticated_sync_handles_pages_with_and_without_focus_keyphrase_distinctly(): void
+    public function test_authenticated_sync_handles_published_posts_with_and_without_focus_keyphrase_and_excludes_non_post_records(): void
     {
         $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
 
-        $pageWithKeyword = Article::factory()->create([
+        $postWithKeyword = Article::factory()->create([
             'created_by' => $staff->id,
             'title' => 'Layanan Integrasi Security System',
             'url' => 'https://blog.example.test/layanan-security-system/',
             'normalized_url' => 'https://blog.example.test/layanan-security-system',
+            'wp_post_type' => 'post',
+            'wp_post_status' => 'publish',
             'focus_keyword' => null,
             'focus_keyword_source' => FocusKeywordSource::None,
         ]);
 
-        $pageWithoutKeyword = Article::factory()->create([
+        $postWithoutKeyword = Article::factory()->create([
             'created_by' => $staff->id,
-            'title' => 'Kebijakan Privasi Perusahaan',
-            'url' => 'https://blog.example.test/kebijakan-privasi/',
-            'normalized_url' => 'https://blog.example.test/kebijakan-privasi',
+            'title' => 'Tips Keamanan Kantor Modern',
+            'url' => 'https://blog.example.test/tips-keamanan-kantor/',
+            'normalized_url' => 'https://blog.example.test/tips-keamanan-kantor',
+            'wp_post_type' => 'post',
+            'wp_post_status' => 'publish',
+            'focus_keyword' => null,
+            'focus_keyword_source' => FocusKeywordSource::None,
+        ]);
+
+        // Historical non-post record MUST NOT be counted in Yoast sync batch
+        Article::factory()->create([
+            'created_by' => $staff->id,
+            'title' => 'Produk CCTV Lama',
+            'url' => 'https://blog.example.test/product/cctv-lama/',
+            'normalized_url' => 'https://blog.example.test/product/cctv-lama',
+            'wp_post_type' => 'product',
+            'wp_post_status' => 'publish',
+            'is_active' => false,
             'focus_keyword' => null,
             'focus_keyword_source' => FocusKeywordSource::None,
         ]);
@@ -757,16 +780,15 @@ HTML;
         config()->set('seo.wordpress.rest_app_password', 'abcd efgh ijkl mnop');
 
         Http::fake([
-            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([], 200),
-            'https://blog.example.test/wp-json/wp/v2/pages*' => Http::response([
+            'https://blog.example.test/wp-json/wp/v2/posts*' => Http::response([
                 [
                     'link' => 'https://blog.example.test/layanan-security-system/',
                     'slug' => 'layanan-security-system',
                     'yoast_focuskw' => 'jasa security system perusahaan',
                 ],
                 [
-                    'link' => 'https://blog.example.test/kebijakan-privasi/',
-                    'slug' => 'kebijakan-privasi',
+                    'link' => 'https://blog.example.test/tips-keamanan-kantor/',
+                    'slug' => 'tips-keamanan-kantor',
                     'yoast_focuskw' => '',
                 ],
             ], 200),
@@ -779,22 +801,23 @@ HTML;
         $this->assertSame(1, $summary['empty']);
         $this->assertSame(0, $summary['unavailable']);
 
-        $pageWithKeyword->refresh();
-        $this->assertSame('jasa security system perusahaan', $pageWithKeyword->focus_keyword);
-        $this->assertSame(FocusKeywordSource::Yoast, $pageWithKeyword->focus_keyword_source);
-        $this->assertNotNull($pageWithKeyword->focus_keyword_synced_at);
+        $postWithKeyword->refresh();
+        $this->assertSame('jasa security system perusahaan', $postWithKeyword->focus_keyword);
+        $this->assertSame(FocusKeywordSource::Yoast, $postWithKeyword->focus_keyword_source);
+        $this->assertNotNull($postWithKeyword->focus_keyword_synced_at);
 
-        $pageWithoutKeyword->refresh();
-        $this->assertNull($pageWithoutKeyword->focus_keyword);
-        $this->assertNull($pageWithoutKeyword->yoast_focus_keyword);
-        $this->assertSame(FocusKeywordSource::None, $pageWithoutKeyword->focus_keyword_source);
-        $this->assertNotNull($pageWithoutKeyword->focus_keyword_synced_at);
+        $postWithoutKeyword->refresh();
+        $this->assertNull($postWithoutKeyword->focus_keyword);
+        $this->assertNull($postWithoutKeyword->yoast_focus_keyword);
+        $this->assertSame(FocusKeywordSource::None, $postWithoutKeyword->focus_keyword_source);
+        $this->assertNotNull($postWithoutKeyword->focus_keyword_synced_at);
 
         Http::assertSent(function (HttpClientRequest $request): bool {
-            return str_contains($request->url(), '/wp-json/wp/v2/pages?per_page=100&page=1&context=edit&_fields=')
+            return str_contains($request->url(), '/wp-json/wp/v2/posts?per_page=100&page=1&status=publish&context=edit&_fields=')
                 && $request->hasHeader('Authorization')
                 && $request->hasHeader('Cache-Control', 'no-cache');
         });
+        Http::assertNotSent(fn (HttpClientRequest $request): bool => str_contains($request->url(), '/wp-json/wp/v2/pages'));
     }
 
     public function test_out_of_scope_post_type_is_classified_unavailable_without_errors_or_wiping_existing_keyword(): void

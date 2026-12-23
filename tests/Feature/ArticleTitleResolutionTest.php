@@ -141,6 +141,10 @@ XML;
                     'link' => 'https://blog.example.test/artikel-baru-wp/',
                     'title' => ['rendered' => 'Artikel Baru dari WordPress &amp; REST API'],
                 ],
+                [
+                    'link' => 'https://blog.example.test/artikel-fallback-html/',
+                    'title' => ['rendered' => ''],
+                ],
             ], 200),
             'https://blog.example.test/wp-json/wp/v2/pages?per_page=100*' => Http::response([], 200),
             'https://blog.example.test/wp-json/wp/v2/posts?slug=artikel-fallback-html*' => Http::response([], 404),

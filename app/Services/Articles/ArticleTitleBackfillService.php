@@ -28,6 +28,7 @@ class ArticleTitleBackfillService
     public function backfill(?User $actor = null, int $limit = 100, ?string $ipAddress = null): array
     {
         $articles = Article::query()
+            ->publishedPosts()
             ->where(function ($query): void {
                 $query->whereNull('title')
                     ->orWhereRaw('TRIM(title) = ?', ['']);
