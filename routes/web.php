@@ -56,6 +56,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/websites/{website}/verify', [WebsiteConnectionController::class, 'verify'])
             ->middleware('throttle:sensitive-mutations')
             ->name('websites.verify');
+        Route::post('/websites/{website}/sync', [WebsiteConnectionController::class, 'sync'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.sync');
         Route::post('/websites/{website}/gsc-property', [WebsiteConnectionController::class, 'mapGscProperty'])
             ->name('websites.gsc-property');
         Route::post('/websites/{website}/disconnect-gsc', [WebsiteConnectionController::class, 'disconnectGsc'])

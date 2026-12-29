@@ -9,6 +9,8 @@ use App\Models\Website;
 use App\Services\ActivityLogger;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\UrlNormalizer;
+use App\Services\Platforms\WebsiteConnectorFactory;
+use App\Services\Queue\JobProgressTracker;
 use App\Services\Websites\WebsiteAccessService;
 use App\Services\Websites\WebsiteVerificationService;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +24,8 @@ class WebsiteConnectionController extends Controller
     public function __construct(
         private readonly WebsiteAccessService $accessService,
         private readonly WebsiteVerificationService $verificationService,
+        private readonly WebsiteConnectorFactory $connectorFactory,
+        private readonly JobProgressTracker $jobTracker,
         private readonly UrlNormalizer $urlNormalizer,
         private readonly DomainAllowlistService $allowlistService,
         private readonly ActivityLogger $activityLogger,
@@ -194,6 +198,52 @@ class WebsiteConnectionController extends Controller
         return redirect()
             ->route('websites.show', $website)
             ->with($result['verified'] ? 'status' : 'error', $result['message']);
+    }
+
+    public function sync(Request $request, Website $website): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403);
+
+        $run = $this->jobTracker->startPending(
+            module: 'Website Connections',
+            jobName: "Sinkronisasi Website {$website->name}",
+            user: $request->user(),
+            subjectType: Website::class,
+            subjectId: $website->id,
+        );
+
+        $this->jobTracker->markProcessing($run);
+        $connector = $this->connectorFactory->forWebsite($website);
+        $result = $connector->syncWebsite($website, $request->user());
+
+        if ($result['status'] === 'completed') {
+            $this->jobTracker->markCompleted($run, processedItems: (int) $result['pages_discovered']);
+        } else {
+            $this->jobTracker->markFailed($run, (string) ($result['error'] ?? 'Sinkronisasi website gagal.'));
+        }
+
+        $this->activityLogger->log(
+            action: 'website.synced',
+            actor: $request->user(),
+            subject: $website,
+            metadata: [
+                'platform' => $website->platform->value,
+                'status' => $result['status'],
+                'pages_discovered' => $result['pages_discovered'],
+                'articles_synced' => $result['articles_synced'],
+            ],
+            ipAddress: $request->ip(),
+        );
+
+        if ($result['status'] !== 'completed') {
+            return redirect()
+                ->route('websites.show', $website)
+                ->with('error', 'Sinkronisasi website gagal: '.($result['error'] ?? 'Terjadi kendala koneksi.'));
+        }
+
+        return redirect()
+            ->route('websites.show', $website)
+            ->with('status', "Sinkronisasi {$website->name} selesai ({$result['pages_discovered']} halaman terdeteksi, {$result['articles_synced']} entri baru).");
     }
 
     public function mapGscProperty(Request $request, Website $website): RedirectResponse
