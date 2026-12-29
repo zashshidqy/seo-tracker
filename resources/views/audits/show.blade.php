@@ -158,9 +158,24 @@
         @endforeach
     </div>
 
+    <x-nb.card title="Panduan Tingkat Prioritas Pemeriksaan SEO" subtitle="Membantu Staff dan Management memahami arti setiap status temuan" class="mb-4">
+        <div class="row g-2">
+            @foreach ($explanationCatalog->severityGuide() as $guideItem)
+                <div class="col-12 col-md-6 col-xl">
+                    <div class="border border-2 border-dark rounded p-2 h-100 bg-light">
+                        <div class="mb-1">
+                            <x-nb.badge :variant="$guideItem['variant']">{{ $guideItem['label'] }}</x-nb.badge>
+                        </div>
+                        <div class="small text-muted">{{ $guideItem['meaning'] }}</div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </x-nb.card>
+
     <x-nb.table caption="Detail hasil pemeriksaan tiap SEO rule" class="mb-4">
         <x-slot:toolbar>
-            <div class="fw-bold">Detail Rule Checks ({{ $audit->checks->count() }} rule)</div>
+            <div class="fw-bold">Detail Pemeriksaan SEO ({{ $audit->checks->count() }} parameter)</div>
             <x-nb.badge :variant="$statusVariant">{{ $audit->status?->label() }}</x-nb.badge>
         </x-slot:toolbar>
 
@@ -173,36 +188,31 @@
                         'fail', 'error' => 'fail',
                         default => 'neutral',
                     };
+                    $info = $explanationCatalog->forKey((string) $check->check_key);
+                    $friendlyStatus = $explanationCatalog->friendlyCheckStatusLabel($check->status);
+                    $isUnchecked = in_array($check->status?->value, ['not_applicable', 'error'], true);
                 @endphp
                 <div class="nb-mobile-card-item">
                     <div class="d-flex align-items-start justify-content-between gap-2">
                         <div class="min-w-0">
-                            <div class="nb-mobile-card-title">{{ $check->check_key }}</div>
+                            <div class="nb-mobile-card-title">{{ $info['name'] }}</div>
                             <div class="small text-muted">{{ $check->category?->label() }}</div>
                         </div>
-                        <x-nb.badge :variant="$checkVariant">{{ $check->status?->label() }}</x-nb.badge>
+                        <x-nb.badge :variant="$checkVariant">{{ $friendlyStatus }}</x-nb.badge>
                     </div>
                     <div class="small fw-semibold">{{ $check->message }}</div>
-                    @if (! empty($check->details['skips']) && is_array($check->details['skips']))
-                        <ul class="small mb-0 ps-3">
-                            @foreach ($check->details['skips'] as $skip)
-                                <li>
-                                    @if (isset($skip['from_position'], $skip['to_position']) && (int) $skip['from_position'] > 0)
-                                        <span class="text-muted">[Urutan #{{ $skip['from_position'] }} → #{{ $skip['to_position'] }}]</span>
-                                    @elseif (isset($skip['to_position']))
-                                        <span class="text-muted">[Judul H1 → Urutan #{{ $skip['to_position'] }}]</span>
-                                    @endif
-                                    {{ $skip['summary'] ?? '' }}
-                                </li>
-                            @endforeach
-                        </ul>
+                    @if (! $isUnchecked && $check->status?->value !== 'pass')
+                        <div class="small text-muted"><strong>Penjelasan:</strong> {{ $info['explanation'] }}</div>
+                        <div class="small text-muted"><strong>Dampak:</strong> {{ $info['impact'] }}</div>
+                        <div class="small"><strong>Cara memperbaiki:</strong> {{ $check->recommendation ?: $info['how_to_fix'] }}</div>
+                        <div class="small text-muted"><strong>Contoh:</strong> {{ $info['example'] }}</div>
+                    @elseif ($isUnchecked)
+                        <div class="small text-muted">Parameter ini <strong>tidak dapat diperiksa</strong> pada kondisi halaman saat ini dan tidak dihitung sebagai kegagalan skor.</div>
                     @endif
-                    @if ($check->recommendation)
-                        <div class="small text-muted">{{ $check->recommendation }}</div>
-                    @endif
-                    <div class="nb-mobile-card-meta">
-                        <span>Poin: <strong class="text-dark tabular-nums">{{ number_format((float) $check->score_awarded, 1) }} / {{ number_format((float) $check->score_possible, 1) }}</strong></span>
-                    </div>
+                    <details class="small text-muted">
+                        <summary class="fw-semibold">Detail teknis</summary>
+                        <div class="mt-1">Kode rule: <code>{{ $check->check_key }}</code> &middot; Status mentah: {{ $check->status?->label() }} &middot; Poin: {{ number_format((float) $check->score_awarded, 1) }} / {{ number_format((float) $check->score_possible, 1) }}</div>
+                    </details>
                 </div>
             @empty
                 <x-nb.state
@@ -215,10 +225,10 @@
 
         <x-slot:head>
             <tr>
-                <th>Rule &amp; Kategori</th>
+                <th>Parameter Pemeriksaan</th>
                 <th>Status</th>
+                <th>Penjelasan, Dampak &amp; Cara Memperbaiki</th>
                 <th class="text-end">Poin</th>
-                <th>Temuan &amp; Rekomendasi</th>
             </tr>
         </x-slot:head>
 
@@ -230,17 +240,21 @@
                     'fail', 'error' => 'fail',
                     default => 'neutral',
                 };
+                $info = $explanationCatalog->forKey((string) $check->check_key);
+                $friendlyStatus = $explanationCatalog->friendlyCheckStatusLabel($check->status);
+                $isUnchecked = in_array($check->status?->value, ['not_applicable', 'error'], true);
             @endphp
             <tr>
                 <td>
-                    <div class="fw-bold">{{ $check->check_key }}</div>
+                    <div class="fw-bold">{{ $info['name'] }}</div>
                     <div class="small text-muted">{{ $check->category?->label() }}</div>
+                    <details class="small text-muted mt-1">
+                        <summary>Detail teknis</summary>
+                        <code>{{ $check->check_key }}</code> ({{ $check->status?->label() }})
+                    </details>
                 </td>
                 <td>
-                    <x-nb.badge :variant="$checkVariant">{{ $check->status?->label() }}</x-nb.badge>
-                </td>
-                <td class="text-end fw-semibold">
-                    {{ number_format((float) $check->score_awarded, 1) }} / {{ number_format((float) $check->score_possible, 1) }}
+                    <x-nb.badge :variant="$checkVariant">{{ $friendlyStatus }}</x-nb.badge>
                 </td>
                 <td>
                     <div class="fw-semibold">{{ $check->message }}</div>
@@ -258,9 +272,19 @@
                             @endforeach
                         </ul>
                     @endif
-                    @if ($check->recommendation)
+                    @if (! $isUnchecked && $check->status?->value !== 'pass')
+                        <div class="small text-muted mt-1"><strong>Penjelasan:</strong> {{ $info['explanation'] }}</div>
+                        <div class="small text-muted"><strong>Dampak:</strong> {{ $info['impact'] }}</div>
+                        <div class="small mt-1"><strong>Cara memperbaiki:</strong> {{ $check->recommendation ?: $info['how_to_fix'] }}</div>
+                        <div class="small text-muted"><strong>Contoh:</strong> {{ $info['example'] }}</div>
+                    @elseif ($isUnchecked)
+                        <div class="small text-muted mt-1">Tidak dapat diperiksa pada kondisi saat ini (tidak dihitung sebagai Failed maupun Passed).</div>
+                    @elseif ($check->recommendation)
                         <div class="small text-muted mt-1">{{ $check->recommendation }}</div>
                     @endif
+                </td>
+                <td class="text-end fw-semibold tabular-nums">
+                    {{ number_format((float) $check->score_awarded, 1) }} / {{ number_format((float) $check->score_possible, 1) }}
                 </td>
             </tr>
         @empty

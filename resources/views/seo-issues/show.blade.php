@@ -39,28 +39,59 @@
 
     <div class="row g-4">
         <div class="col-12 col-lg-7 d-flex flex-column gap-4">
-            <x-nb.card title="Detail Temuan & Rekomendasi" :accent="true">
+            <x-nb.card title="Ringkasan Masalah & Panduan Perbaikan" :accent="true">
                 <dl class="nb-kv-list">
                     <div class="nb-kv-row">
-                        <dt>Artikel</dt>
+                        <dt>Nama Masalah</dt>
+                        <dd class="fw-bold">{{ $explanation['name'] }} — {{ $issue->title }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Tingkat Prioritas</dt>
+                        <dd>
+                            <x-nb.badge :variant="$sevVariant">{{ $priorityLabel }}</x-nb.badge>
+                        </dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Halaman Terdampak</dt>
                         <dd>
                             <div class="fw-bold">{{ $issue->audit?->article?->title ?: 'Tanpa Judul' }}</div>
                             <div class="small text-muted text-break">{{ $issue->audit?->article?->normalized_url }}</div>
                         </dd>
                     </div>
                     <div class="nb-kv-row">
-                        <dt>Penjelasan Temuan</dt>
-                        <dd>{{ $issue->description }}</dd>
+                        <dt>Penjelasan</dt>
+                        <dd>
+                            <div>{{ $explanation['explanation'] }}</div>
+                            @if ($issue->description)
+                                <div class="small text-muted mt-1">{{ $issue->description }}</div>
+                            @endif
+                        </dd>
                     </div>
                     <div class="nb-kv-row">
-                        <dt>Rekomendasi</dt>
-                        <dd class="fw-semibold">{{ $issue->recommendation }}</dd>
+                        <dt>Dampak</dt>
+                        <dd>{{ $explanation['impact'] }}</dd>
                     </div>
                     <div class="nb-kv-row">
-                        <dt>Waktu Selesai</dt>
-                        <dd>{{ $issue->resolved_at?->format('d M Y H:i') ?? 'Belum resolved' }}</dd>
+                        <dt>Cara Memperbaiki</dt>
+                        <dd class="fw-semibold">{{ $issue->recommendation ?: $explanation['how_to_fix'] }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Contoh</dt>
+                        <dd class="small text-muted">{{ $explanation['example'] }}</dd>
+                    </div>
+                    <div class="nb-kv-row">
+                        <dt>Status Perbaikan</dt>
+                        <dd>
+                            <x-nb.badge :variant="$statusVariant">{{ $issue->status?->label() }}</x-nb.badge>
+                            <span class="small text-muted ms-1">({{ $issue->resolved_at?->format('d M Y H:i') ?? 'Belum selesai' }})</span>
+                        </dd>
                     </div>
                 </dl>
+
+                <details class="small text-muted mt-3 pt-2 border-top border-dark">
+                    <summary class="fw-semibold">Detail Teknis (Untuk Tim Developer / SEO)</summary>
+                    <div class="mt-1">Kode Rule: <code>{{ $issue->issue_key }}</code> &middot; Snapshot Audit: #{{ $issue->audit_id }}</div>
+                </details>
             </x-nb.card>
 
             <x-nb.table caption="Riwayat perubahan status SEO issue">
