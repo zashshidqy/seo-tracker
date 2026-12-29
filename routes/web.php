@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
+use App\Http\Controllers\JobStatusController;
 use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OperationsMonitorController;
@@ -40,6 +41,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
+    Route::get('/jobs/status', [JobStatusController::class, 'index'])->name('jobs.status');
 
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
