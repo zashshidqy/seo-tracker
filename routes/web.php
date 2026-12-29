@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
 use App\Http\Controllers\JobStatusController;
+use App\Http\Controllers\KeywordInventoryController;
 use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OperationsMonitorController;
@@ -125,6 +126,25 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('google.sync');
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
     Route::get('/google/sync-runs/{syncRun}/status', [GscPerformanceController::class, 'syncRunStatus'])->name('google.sync-runs.status');
+
+    // Keyword Inventory (multi-website isolated keyword hub)
+    Route::get('/keyword-inventory', [KeywordInventoryController::class, 'index'])->name('keyword-inventory.index');
+    Route::get('/keyword-inventory/search', [KeywordInventoryController::class, 'search'])
+        ->middleware('throttle:60,1')
+        ->name('keyword-inventory.search');
+    Route::post('/keyword-inventory', [KeywordInventoryController::class, 'store'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.store');
+    Route::post('/keyword-inventory/sync', [KeywordInventoryController::class, 'sync'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.sync');
+    Route::get('/keyword-inventory/{keywordItem}', [KeywordInventoryController::class, 'show'])->name('keyword-inventory.show');
+    Route::patch('/keyword-inventory/{keywordItem}', [KeywordInventoryController::class, 'update'])->name('keyword-inventory.update');
+    Route::post('/keyword-inventory/{keywordItem}/competitors', [KeywordInventoryController::class, 'storeCompetitor'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.competitors.store');
+    Route::delete('/keyword-inventory/{keywordItem}/competitors/{competitor}', [KeywordInventoryController::class, 'destroyCompetitor'])
+        ->name('keyword-inventory.competitors.destroy');
 
     // Keyword Monitor (GSC-Only Website/Query Performance — temporarily disabled via feature flag)
     Route::middleware('feature:keyword_monitor')->group(function () {

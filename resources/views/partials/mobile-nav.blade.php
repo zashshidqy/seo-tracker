@@ -13,7 +13,7 @@
             'ranking-monitor.*',
             'ai.*'
         ),
-        'performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
+        'performance' => request()->routeIs('performance.index', 'google.sync-runs.index', 'keyword-inventory.*'),
         'more' => request()->routeIs(
             'reports.*',
             'websites.*',
@@ -183,6 +183,13 @@
         </div>
 
         <div class="nb-sheet-grid">
+            <a href="{{ route('keyword-inventory.index') }}" class="nb-sheet-link {{ request()->routeIs('keyword-inventory.*') ? 'is-active' : '' }}">
+                <i class="bi bi-key-fill" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">Keyword Inventory</div>
+                    <div class="small text-muted">Inventaris keyword website</div>
+                </div>
+            </a>
             <a href="{{ route('reports.index') }}" class="nb-sheet-link {{ request()->routeIs('reports.*') ? 'is-active' : '' }}">
                 <i class="bi bi-file-earmark-bar-graph-fill" aria-hidden="true"></i>
                 <div>

@@ -26,6 +26,7 @@
         'ai_assistant' => request()->routeIs('ai.assistant.index', 'ai.assistant.show'),
         'ai_usage' => request()->routeIs('ai.usage.index'),
         'gsc_performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
+        'keyword_inventory' => request()->routeIs('keyword-inventory.*'),
         'keyword_monitor' => request()->routeIs('keywords.index', 'keywords.show'),
         'article_performance' => request()->routeIs('article-performance.index', 'article-performance.show'),
         'ranking_monitor' => request()->routeIs('ranking-monitor.*'),
@@ -50,6 +51,7 @@
     $seoToolsGroupActive = $navActive['seo_checker']
         || $navActive['audit_history']
         || $navActive['seo_issues']
+        || $navActive['keyword_inventory']
         || ($featureRankingBeta && $navActive['ranking_monitor'])
         || ($featureAiAssistant && ($navActive['ai_assistant'] || $navActive['ai_usage']));
 @endphp
@@ -210,6 +212,19 @@
                             <span class="nb-nav-link-left">
                                 <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
                                 <span class="nb-sidebar-text">GSC Performance</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ route('keyword-inventory.index') }}"
+                            class="nb-nav-link {{ $navActive['keyword_inventory'] ? 'is-active' : '' }}"
+                            title="Keyword Inventory"
+                            @if($navActive['keyword_inventory']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-key-fill" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Keyword Inventory</span>
                             </span>
                         </a>
                     </li>
@@ -484,6 +499,18 @@
                                     <span class="nb-nav-link-left">
                                         <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
                                         <span class="nb-sidebar-text">SEO Issues</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a
+                                    href="{{ route('keyword-inventory.index') }}"
+                                    class="nb-nav-link nb-nav-sublink {{ $navActive['keyword_inventory'] ? 'is-active' : '' }}"
+                                    @if($navActive['keyword_inventory']) aria-current="page" @endif
+                                >
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-key-fill" aria-hidden="true"></i>
+                                        <span class="nb-sidebar-text">Keyword Inventory</span>
                                     </span>
                                 </a>
                             </li>

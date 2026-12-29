@@ -21,6 +21,8 @@ use App\Policies\ManagedKeywordPolicy;
 use App\Policies\SeoIssuePolicy;
 use App\Policies\UserPolicy;
 use App\Services\Dashboard\DashboardSummaryService;
+use App\Services\Keywords\CompetitorProviderInterface;
+use App\Services\Keywords\UnconfiguredCompetitorProvider;
 use App\Services\Ranking\RankingBetaSettingsService;
 use App\Services\Ranking\RankingProviderInterface;
 use App\Services\Ranking\UnconfiguredRankingProvider;
@@ -45,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(DnsResolverInterface::class, NativeDnsResolver::class);
         $this->app->bind(RankingProviderInterface::class, UnconfiguredRankingProvider::class);
+        $this->app->bind(CompetitorProviderInterface::class, UnconfiguredCompetitorProvider::class);
     }
 
     /**
