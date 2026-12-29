@@ -306,7 +306,7 @@
             </x-nb.card>
 
             {{-- STEP 3: CONNECT GOOGLE SEARCH CONSOLE DATA --}}
-            <x-nb.card title="Langkah 3 — Hubungkan Data Google Search Console" subtitle="Sumber data pencarian gratis resmi dari Google Search Console">
+            <x-nb.card title="Langkah 3 — Hubungkan Data Google Search Console" subtitle="Utama: Service Account (tanpa popup OAuth berulang) · Alternatif: OAuth 2.0 · Fallback: Import CSV">
                 <dl class="nb-kv-list mb-3">
                     <div class="nb-kv-row">
                         <dt>Properti GSC Website</dt>
@@ -319,6 +319,8 @@
                                 <x-nb.badge variant="pass">Connected ({{ strtoupper((string) $website->gsc_auth_mode) }})</x-nb.badge>
                             @elseif ($website->gsc_connection_status === 'manual_csv')
                                 <x-nb.badge variant="warning">Manual CSV Import</x-nb.badge>
+                            @elseif ($website->gsc_connection_status === 'error')
+                                <x-nb.badge variant="fail">Gagal Terhubung</x-nb.badge>
                             @else
                                 <x-nb.badge variant="neutral">Belum Terhubung</x-nb.badge>
                             @endif
@@ -326,41 +328,107 @@
                     </div>
                 </dl>
 
-                @if ($canManage)
-                    <form method="POST" action="{{ route('websites.gsc-property', $website) }}" class="row g-2 align-items-end mb-3">
-                        @csrf
-                        <div class="col-12 col-sm-8">
-                            <label for="gsc_property_url" class="nb-label mb-1">URL Properti GSC</label>
-                            <input
-                                id="gsc_property_url"
-                                type="text"
-                                name="gsc_property_url"
-                                value="{{ old('gsc_property_url', $website->suggestedGscPropertyUrl()) }}"
-                                class="form-control nb-input"
-                                placeholder="https://{{ $website->domain }}/ atau sc-domain:{{ $website->domain }}"
-                                required
-                            >
-                        </div>
-                        <div class="col-12 col-sm-4">
-                            <x-nb.button type="submit" variant="secondary" class="w-100" icon="bi-link-45deg">
-                                Petakan Properti
-                            </x-nb.button>
-                        </div>
-                    </form>
+                @if ($website->gsc_last_error)
+                    <x-nb.alert variant="warning" title="Detail Kendala Koneksi GSC Terakhir" class="mb-3">
+                        {{ $website->gsc_last_error }}
+                    </x-nb.alert>
+                @endif
 
-                    <div class="d-flex flex-wrap gap-2">
-                        <x-nb.button :href="route('google.connection.show')" size="sm" icon="bi-google">
-                            Pengaturan Service Account &amp; OAuth
-                        </x-nb.button>
-                        @if ($website->gsc_property_url)
-                            <form method="POST" action="{{ route('websites.disconnect-gsc', $website) }}" data-confirm="Lepaskan pemetaan properti GSC untuk website ini?">
+                {{-- Option 1: Service Account (Primary — No Repeated OAuth Popup) --}}
+                <div class="p-3 mb-3 border border-2 border-dark rounded bg-light">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div class="fw-bold">
+                            <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
+                            Opsi Utama: Service Account (Tanpa Popup OAuth Berulang)
+                        </div>
+                        <x-nb.badge :variant="$serviceAccount['configured'] ? 'pass' : 'warning'">
+                            {{ $serviceAccount['configured'] ? 'Siap' : 'Perlu Setup Admin' }}
+                        </x-nb.badge>
+                    </div>
+
+                    @if ($serviceAccount['configured'] && filled($serviceAccount['client_email']))
+                        <p class="small mb-2">
+                            Tambahkan email Service Account berikut pada <strong>Google Search Console &rarr; Settings &rarr; Users and permissions</strong> dengan izin <strong>Restricted (baca)</strong>, lalu klik <strong>Periksa Koneksi GSC</strong>:
+                        </p>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                            <code class="p-2 bg-white border border-dark rounded small text-break">{{ $serviceAccount['client_email'] }}</code>
+                            <button type="button" class="btn-nb btn-nb-sm" data-copy-text="{{ $serviceAccount['client_email'] }}">
+                                <i class="bi bi-clipboard" aria-hidden="true"></i> Salin Email
+                            </button>
+                        </div>
+
+                        @if ($canManage)
+                            <form method="POST" action="{{ route('websites.connect-service-account', $website) }}" class="row g-2 align-items-end" data-submit-lock>
                                 @csrf
-                                <x-nb.button type="submit" size="sm" variant="danger" icon="bi-plug">
-                                    Disconnect GSC
-                                </x-nb.button>
+                                <div class="col-12 col-sm-8">
+                                    <label for="sa_property_url" class="nb-label mb-1">Properti GSC Website</label>
+                                    <input
+                                        id="sa_property_url"
+                                        type="text"
+                                        name="gsc_property_url"
+                                        value="{{ old('gsc_property_url', $website->suggestedGscPropertyUrl()) }}"
+                                        class="form-control nb-input"
+                                        placeholder="https://{{ $website->domain }}/ atau sc-domain:{{ $website->domain }}"
+                                    >
+                                </div>
+                                <div class="col-12 col-sm-4">
+                                    <x-nb.button type="submit" variant="primary" class="w-100" icon="bi-plug-fill" loading-text="Memeriksa...">
+                                        Periksa Koneksi GSC
+                                    </x-nb.button>
+                                </div>
                             </form>
                         @endif
-                    </div>
+                    @else
+                        <p class="small text-muted mb-2">
+                            Konfigurasi Service Account sistem perlu disiapkan terlebih dahulu oleh <strong>Administrator</strong> (Staff tidak perlu membuat Google Cloud project sendiri).
+                        </p>
+                        @if ($canManage)
+                            <x-nb.button :href="route('google.connection.show')" size="sm" variant="secondary" icon="bi-gear-fill">
+                                Konfigurasi Service Account (Admin)
+                            </x-nb.button>
+                        @endif
+                    @endif
+                </div>
+
+                {{-- Option 2: Alternative OAuth Property Mapping --}}
+                @if ($canManage)
+                    <details class="mb-3">
+                        <summary class="small fw-bold" style="cursor: pointer;">Opsi Alternatif: Pemetaan Properti Google OAuth 2.0</summary>
+                        <div class="pt-3">
+                            <form method="POST" action="{{ route('websites.gsc-property', $website) }}" class="row g-2 align-items-end mb-2">
+                                @csrf
+                                <div class="col-12 col-sm-8">
+                                    <label for="gsc_property_url" class="nb-label mb-1">URL Properti GSC</label>
+                                    <input
+                                        id="gsc_property_url"
+                                        type="text"
+                                        name="gsc_property_url"
+                                        value="{{ old('gsc_property_url', $website->suggestedGscPropertyUrl()) }}"
+                                        class="form-control nb-input"
+                                        placeholder="https://{{ $website->domain }}/ atau sc-domain:{{ $website->domain }}"
+                                        required
+                                    >
+                                </div>
+                                <div class="col-12 col-sm-4">
+                                    <x-nb.button type="submit" variant="secondary" class="w-100" icon="bi-link-45deg">
+                                        Petakan Properti
+                                    </x-nb.button>
+                                </div>
+                            </form>
+                            <x-nb.button :href="route('google.connection.show')" size="sm" icon="bi-google">
+                                Buka Pengaturan Google OAuth
+                            </x-nb.button>
+                        </div>
+                    </details>
+
+                    @if ($website->gsc_property_url)
+                        <form method="POST" action="{{ route('websites.disconnect-gsc', $website) }}" data-confirm="Lepaskan koneksi properti GSC untuk website ini?">
+                            @csrf
+                            <x-nb.button type="submit" size="sm" variant="danger" icon="bi-plug">
+                                Disconnect GSC
+                            </x-nb.button>
+                        </form>
+                    @endif
                 @endif
             </x-nb.card>
         </div>

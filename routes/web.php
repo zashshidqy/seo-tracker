@@ -66,6 +66,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/websites/{website}/sync', [WebsiteConnectionController::class, 'sync'])
             ->middleware('throttle:sensitive-mutations')
             ->name('websites.sync');
+        Route::post('/websites/{website}/connect-service-account', [WebsiteConnectionController::class, 'connectServiceAccount'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.connect-service-account');
         Route::post('/websites/{website}/gsc-property', [WebsiteConnectionController::class, 'mapGscProperty'])
             ->name('websites.gsc-property');
         Route::post('/websites/{website}/disconnect-gsc', [WebsiteConnectionController::class, 'disconnectGsc'])
@@ -226,6 +229,15 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('/ai-usage/admin/users/{user}/quota', [AiUsageController::class, 'updateUserQuota'])->name('ai.usage.admin.user-quota');
         });
         Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
+        Route::post('/google/service-account', [GoogleConnectionController::class, 'updateServiceAccount'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google.service-account.update');
+        Route::post('/google/service-account/test', [GoogleConnectionController::class, 'testServiceAccount'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google.service-account.test');
+        Route::delete('/google/service-account', [GoogleConnectionController::class, 'clearServiceAccount'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google.service-account.clear');
         Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])
             ->middleware('throttle:sensitive-mutations')
             ->name('google.connect');

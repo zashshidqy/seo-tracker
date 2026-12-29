@@ -10,6 +10,7 @@ use App\Models\Website;
 use App\Services\ActivityLogger;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\UrlNormalizer;
+use App\Services\Google\OAuth\GoogleServiceAccountService;
 use App\Services\Platforms\WebsiteConnectorFactory;
 use App\Services\Queue\JobProgressTracker;
 use App\Services\Websites\WebsiteAccessService;
@@ -26,6 +27,7 @@ class WebsiteConnectionController extends Controller
     public function __construct(
         private readonly WebsiteAccessService $accessService,
         private readonly WebsiteVerificationService $verificationService,
+        private readonly GoogleServiceAccountService $serviceAccountService,
         private readonly WebsiteConnectorFactory $connectorFactory,
         private readonly JobProgressTracker $jobTracker,
         private readonly UrlNormalizer $urlNormalizer,
@@ -166,6 +168,11 @@ class WebsiteConnectionController extends Controller
             'activeMethod' => $activeMethod,
             'platforms' => WebsitePlatform::cases(),
             'activeGscConnection' => $activeGscConnection,
+            'serviceAccount' => [
+                'configured' => $this->serviceAccountService->isConfigured(),
+                'client_email' => $this->serviceAccountService->clientEmail(),
+                'auth_mode' => $this->serviceAccountService->authMode(),
+            ],
             'canManage' => $request->user()->isAdmin(),
         ]);
     }
@@ -349,6 +356,26 @@ class WebsiteConnectionController extends Controller
         return redirect()
             ->route('websites.show', $website)
             ->with('status', "Analisis & sinkronisasi {$website->name} selesai ({$result['pages_discovered']} halaman terdeteksi, {$result['articles_synced']} entri baru).");
+    }
+
+    public function connectServiceAccount(Request $request, Website $website): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403);
+
+        $validated = $request->validate([
+            'gsc_property_url' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $result = $this->serviceAccountService->connectWebsite(
+            website: $website,
+            actor: $request->user(),
+            requestedPropertyUrl: $validated['gsc_property_url'] ?? null,
+            ipAddress: $request->ip(),
+        );
+
+        return redirect()
+            ->route('websites.show', $website)
+            ->with($result['ok'] ? 'status' : 'error', $result['message']);
     }
 
     public function mapGscProperty(Request $request, Website $website): RedirectResponse
