@@ -29,6 +29,8 @@ use App\Services\Ranking\UnconfiguredRankingProvider;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Crawler\NativeDnsResolver;
 use App\Services\Settings\MaintenanceModeService;
+use App\Services\Subscriptions\NullPaymentGateway;
+use App\Services\Subscriptions\PaymentGatewayInterface;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -48,6 +50,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DnsResolverInterface::class, NativeDnsResolver::class);
         $this->app->bind(RankingProviderInterface::class, UnconfiguredRankingProvider::class);
         $this->app->bind(CompetitorProviderInterface::class, UnconfiguredCompetitorProvider::class);
+        $this->app->bind(PaymentGatewayInterface::class, NullPaymentGateway::class);
     }
 
     /**

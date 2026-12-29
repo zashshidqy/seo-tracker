@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\SubscriptionStatus;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'user_id',
+    'subscription_plan_id',
+    'status',
+    'is_internal_exempt',
+    'trial_starts_at',
+    'trial_ends_at',
+    'starts_at',
+    'ends_at',
+    'custom_limits',
+    'notes',
+    'assigned_by',
+])]
+class Subscription extends Model
+{
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => SubscriptionStatus::class,
+            'is_internal_exempt' => 'boolean',
+            'trial_starts_at' => 'datetime',
+            'trial_ends_at' => 'datetime',
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
+            'custom_limits' => 'array',
+        ];
+    }
+
+    public function isTrialExpired(): bool
+    {
+        return $this->status === SubscriptionStatus::Trial
+            && $this->trial_ends_at !== null
+            && $this->trial_ends_at->isPast();
+    }
+
+    public function isPeriodExpired(): bool
+    {
+        return $this->status === SubscriptionStatus::Active
+            && $this->ends_at !== null
+            && $this->ends_at->isPast();
+    }
+
+    public function effectiveLimit(string $limitKey): ?int
+    {
+        $custom = is_array($this->custom_limits) ? $this->custom_limits : [];
+        if (array_key_exists($limitKey, $custom)) {
+            return $custom[$limitKey] !== null ? (int) $custom[$limitKey] : null;
+        }
+
+        $planValue = $this->plan?->{$limitKey};
+
+        return $planValue !== null ? (int) $planValue : null;
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<SubscriptionPlan, $this>
+     */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionPlan::class, 'subscription_plan_id');
+    }
+
+    /**
+     * @return HasMany<SubscriptionHistory, $this>
+     */
+    public function histories(): HasMany
+    {
+        return $this->hasMany(SubscriptionHistory::class);
+    }
+}
