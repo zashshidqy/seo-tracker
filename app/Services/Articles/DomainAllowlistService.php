@@ -3,6 +3,9 @@
 namespace App\Services\Articles;
 
 use App\Models\ApplicationSetting;
+use App\Models\Website;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 class DomainAllowlistService
 {
@@ -13,13 +16,27 @@ class DomainAllowlistService
      */
     public function getAllowedHosts(): array
     {
-        $setting = ApplicationSetting::query()
-            ->where('key', 'allowed_hosts')
-            ->first();
+        $hosts = (array) config('seo.allowed_hosts', []);
 
-        $hosts = $setting !== null
-            ? (array) $setting->typedValue()
-            : (array) config('seo.allowed_hosts', []);
+        try {
+            $setting = ApplicationSetting::query()
+                ->where('key', 'allowed_hosts')
+                ->first();
+
+            if ($setting !== null) {
+                $hosts = (array) $setting->typedValue();
+            }
+
+            if (Schema::hasTable('websites')) {
+                $websiteDomains = Website::query()
+                    ->where('status', 'active')
+                    ->pluck('domain')
+                    ->all();
+                $hosts = array_merge($hosts, $websiteDomains);
+            }
+        } catch (Throwable) {
+            // Fall back to config allowlist when running isolated unit tests without DB.
+        }
 
         return $this->sanitizeHostList($hosts);
     }

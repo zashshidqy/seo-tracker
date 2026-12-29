@@ -30,6 +30,7 @@
         'article_performance' => request()->routeIs('article-performance.index', 'article-performance.show'),
         'ranking_monitor' => request()->routeIs('ranking-monitor.*'),
         'reports' => request()->routeIs('reports.index'),
+        'websites' => request()->routeIs('websites.*'),
         'google_connection' => request()->routeIs(
             'google.connection.show',
             'google.connect',
@@ -285,6 +286,19 @@
             <nav class="nb-nav-section" aria-label="Configuration">
                 <p class="nb-nav-heading">Configuration</p>
                 <ul class="nb-nav-list">
+                    <li>
+                        <a
+                            href="{{ route('websites.index') }}"
+                            class="nb-nav-link {{ $navActive['websites'] ? 'is-active' : '' }}"
+                            title="Website Connections"
+                            @if($navActive['websites']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-globe2" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Website Connections</span>
+                            </span>
+                        </a>
+                    </li>
                     <li>
                         <a
                             href="{{ route('google.connection.show') }}"

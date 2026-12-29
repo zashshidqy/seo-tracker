@@ -21,6 +21,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WebsiteConnectionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -42,6 +43,25 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
     Route::get('/jobs/status', [JobStatusController::class, 'index'])->name('jobs.status');
+
+    // Website Connections (multi-website ownership & access enforced in controller/service)
+    Route::get('/websites', [WebsiteConnectionController::class, 'index'])->name('websites.index');
+    Route::post('/websites/switch', [WebsiteConnectionController::class, 'switch'])->name('websites.switch');
+    Route::get('/websites/{website}', [WebsiteConnectionController::class, 'show'])->name('websites.show');
+    Route::middleware('role:admin')->group(function () {
+        Route::post('/websites', [WebsiteConnectionController::class, 'store'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.store');
+        Route::put('/websites/{website}', [WebsiteConnectionController::class, 'update'])->name('websites.update');
+        Route::post('/websites/{website}/verify', [WebsiteConnectionController::class, 'verify'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.verify');
+        Route::post('/websites/{website}/gsc-property', [WebsiteConnectionController::class, 'mapGscProperty'])
+            ->name('websites.gsc-property');
+        Route::post('/websites/{website}/disconnect-gsc', [WebsiteConnectionController::class, 'disconnectGsc'])
+            ->name('websites.disconnect-gsc');
+        Route::delete('/websites/{website}', [WebsiteConnectionController::class, 'destroy'])->name('websites.destroy');
+    });
 
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])

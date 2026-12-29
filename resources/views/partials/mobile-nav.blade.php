@@ -16,6 +16,7 @@
         'performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
         'more' => request()->routeIs(
             'reports.*',
+            'websites.*',
             'profile.*',
             'settings.*',
             'users.*',
@@ -204,6 +205,13 @@
                 </div>
             </a>
             @if ($isAdmin)
+                <a href="{{ route('websites.index') }}" class="nb-sheet-link {{ request()->routeIs('websites.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-globe2" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Website Connections</div>
+                        <div class="small text-muted">Multi-website &amp; verifikasi</div>
+                    </div>
+                </a>
                 <a href="{{ route('google.connection.show') }}" class="nb-sheet-link {{ request()->routeIs('google.connection.*') ? 'is-active' : '' }}">
                     <i class="bi bi-google" aria-hidden="true"></i>
                     <div>
