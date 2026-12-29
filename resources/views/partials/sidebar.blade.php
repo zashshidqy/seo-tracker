@@ -44,6 +44,7 @@
         'users' => request()->routeIs('users.index', 'users.create', 'users.edit'),
         'operations' => request()->routeIs('operations.index'),
         'data_management' => request()->routeIs('admin.data-management.*'),
+        'subscriptions' => request()->routeIs('admin.subscriptions.*'),
         'ai_admin' => request()->routeIs('ai.usage.admin'),
         'profile' => request()->routeIs('profile.show'),
     ];
@@ -376,6 +377,19 @@
                             <span class="nb-nav-link-left">
                                 <i class="bi bi-database-gear" aria-hidden="true"></i>
                                 <span class="nb-sidebar-text">Data Management</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ route('admin.subscriptions.index') }}"
+                            class="nb-nav-link {{ $navActive['subscriptions'] ? 'is-active' : '' }}"
+                            title="Subscriptions"
+                            @if($navActive['subscriptions']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Subscriptions</span>
                             </span>
                         </a>
                     </li>

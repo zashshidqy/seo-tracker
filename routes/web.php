@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminDataManagementController;
+use App\Http\Controllers\AdminSubscriptionController;
 use App\Http\Controllers\AiSeoAssistantController;
 use App\Http\Controllers\AiUsageController;
 use App\Http\Controllers\ArticleController;
@@ -238,6 +239,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/admin/data-management/reset', [AdminDataManagementController::class, 'reset'])
             ->middleware('throttle:sensitive-mutations')
             ->name('admin.data-management.reset');
+
+        Route::get('/admin/subscriptions', [AdminSubscriptionController::class, 'index'])->name('admin.subscriptions.index');
+        Route::put('/admin/subscriptions/settings', [AdminSubscriptionController::class, 'updateSettings'])->name('admin.subscriptions.settings.update');
+        Route::post('/admin/subscriptions/plans', [AdminSubscriptionController::class, 'storePlan'])->name('admin.subscriptions.plans.store');
+        Route::patch('/admin/subscriptions/plans/{plan}/toggle', [AdminSubscriptionController::class, 'togglePlan'])->name('admin.subscriptions.plans.toggle');
+        Route::post('/admin/subscriptions/assign', [AdminSubscriptionController::class, 'assign'])->name('admin.subscriptions.assign');
 
         Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');

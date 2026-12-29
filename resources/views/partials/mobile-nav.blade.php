@@ -22,6 +22,7 @@
             'users.*',
             'operations.*',
             'admin.data-management.*',
+            'admin.subscriptions.*',
             'google.connection.*',
             'google.connect',
             'google.callback'
@@ -252,6 +253,13 @@
                     <div>
                         <div class="fw-bold">Data Management</div>
                         <div class="small text-muted">Reset data SEO terkendali</div>
+                    </div>
+                </a>
+                <a href="{{ route('admin.subscriptions.index') }}" class="nb-sheet-link {{ request()->routeIs('admin.subscriptions.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Subscriptions</div>
+                        <div class="small text-muted">Paket, trial &amp; internal mode</div>
                     </div>
                 </a>
                 @if ($featureAiAssistant)
