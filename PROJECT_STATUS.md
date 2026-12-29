@@ -2,30 +2,22 @@
 
 **Proyek:** SEO TRACKER — Google Search Performance & Article SEO Audit System
 **Repository:** `https://github.com/zashshidqy/seo-tracker.git` (Private, branch utama `main`)
-**Branch Kerja Aktif:** `refactor/internship-report-scope` (dikembalikan secara non-destruktif ke ruang lingkup laporan magang awal; fitur pasca-MVP dinonaktifkan via feature flag)
-**Stack Aktif:** Laravel 13.45.0 | PHP 8.3.16 | MySQL 8.4.3 | Blade + Bootstrap 5.3 + Custom Neobrutalism CSS + Chart.js | Google Search Console API + WordPress REST/Yoast | Vite 7.3.8
-**Terakhir Diperbarui:** 13 Desember 2026
+**Branch Kerja Aktif:** `feat/simple-gsc-website-connection` (GSC-Only Free Integration, Simplified Website Connection Wizard, Service Account & CSV Fallback, Automatic Keyword Inventory, Multi-Platform Connector, Queue UX, Sidebar Scroll Fix, Password-Protected Admin Reset, dan Subscription Foundation)
+**Stack Aktif:** Laravel 13.45.0 | PHP 8.3.16 | MySQL 8.4.3 | Blade + Bootstrap 5.3 + Custom Neobrutalism CSS + Chart.js | Google Search Console API (Service Account + OAuth 2.0 + CSV Fallback) + WordPress REST/Generic Crawler + Gemini AI | Vite 7.3.8
+**Terakhir Diperbarui:** 29 Desember 2026
 
 ---
 
 ## 1. Current Development Phase
 
-- **Fase Saat Ini:** **Internship Report Core Scope Stabilization (`refactor/internship-report-scope`)**.
-- **Ruang Lingkup Aktif untuk Laporan Magang (Sesuai PRD v1.0 & ERD Awal):**
-  - **Dashboard** (`/dashboard`)
-  - **Article Management** (`/articles`, termasuk impor CSV/Sitemap, *Backfill Titles*, dan **Yoast Focus Keyphrase**)
-  - **SEO Checker** (`/audits`, `/audits/{id}` — *Secure Crawler*, perbaikan hierarki heading, 21 aturan berbobot 100)
-  - **Audit History** (`/audits/compare`)
-  - **SEO Issues** (`/seo-issues`)
-  - **GSC Performance** (`/performance`, `/google/sync-runs`)
-  - **Reports** (`/reports`, ekspor PDF & Excel aman formula injection)
-  - **Configuration & Operasional Inti:** **Google Connection** (`/google/connection`), **Settings** (`/settings`), **User Management** (`/users`), **Operations** (`/operations`), dan **Profil Saya** (`/profile`).
-- **Fitur Pengembangan Lanjutan yang Sementara Dinonaktifkan (Non-Destruktif via `config/seo.php` Feature Flags = `false`):**
-  - **Keyword Monitor** (`SEO_FEATURE_KEYWORD_MONITOR=false`) — disembunyikan dari navigasi/dashboard/scheduler dan rute mengembalikan `404`.
-  - **Article Performance** (`SEO_FEATURE_ARTICLE_PERFORMANCE=false`) — disembunyikan dari navigasi/dashboard dan rute (termasuk legacy redirect `/serp-ranking`, `/manage-keywords`) mengembalikan `404`.
-  - **AI SEO Assistant, AI Usage & Credits, AI Admin & Quotas** (`SEO_FEATURE_AI_ASSISTANT=false`) — di luar PRD v1.0 (`docs/03_SCOPE_ASSUMPTIONS.md` §4), disembunyikan dari navigasi/detail artikel/detail audit dan rute mengembalikan `404`.
-  - **Jaminan Non-Destruktif:** Seluruh *source code*, controller, service, model, view, migration, dan histori data database untuk fitur yang dinonaktifkan **tetap dipertahankan utuh** tanpa penghapusan.
-- **Fase Berikutnya:** **PHASE 12 — Final Documentation Sync & Internship Report Evidence** (`docs/final-report`).
+- **Fase Saat Ini:** **Multi-Website GSC-Only Platform & SaaS Foundation (`feat/simple-gsc-website-connection`)**.
+- **Fitur Utama Aktif:**
+  - **Website Connections & 4-Step Verification Wizard** (`/websites`, `/websites/{id}` — HTML Meta Tag resmi Google sebagai metode utama URL-prefix, DNS TXT untuk Domain Property, HTML File + download, pengecekan GA/GTM jujur tanpa klaim kepemilikan otomatis, pemisahan tegas status verifikasi vs otorisasi API).
+  - **Google Search Console Free Integration** (`/google/connection` — Service Account server-to-server RS256 tanpa popup OAuth berulang, OAuth 2.0 sebagai alternatif, serta Manual CSV Import 2-tahap dengan preview & deduplikasi).
+  - **Multi-Platform Website Connector** (`WordPressConnector` khusus published `post` dengan Yoast opsional + `GenericWebsiteConnector` SSRF-safe untuk Laravel, Next.js, React, Custom PHP, HTML Statis).
+  - **Automatic Keyword Inventory & GSC-Only Competitor Management** (`/keyword-inventory` — otomatisasi dari GSC sync, overview tren aktual, preset periode `1W/1M/3M/6M/1Y/Kustom`, AJAX search, isolasi per website, Global Website Switcher otomatis saat >1 website, pencatatan kompetitor manual CRUD + perbandingan antar-properti milik sendiri tanpa klaim ranking kompetitor palsu).
+  - **SEO Checker Staff-Friendly** (21 rule dengan penjelasan, dampak, solusi, contoh, panduan severity, label *"Tidak dapat diperiksa"*, tanpa mengubah rumus SEO Score), **Persistent Queue Loading Feedback**, **Desktop Sidebar Scroll Preservation**, **Reports Mingguan/Bulanan/Tahunan/Kustom**, **Admin Reset Data berproteksi password (`Hash::check`)**, serta **Subscription Foundation** (Internal Mode, Commercial Mode, Trial, Plans, Entitlements terpisah dari RBAC, `NullPaymentGateway`).
+  - **Seluruh modul existing tetap aktif & teruji:** Dashboard, System Health, Article Management, Audit History, SEO Issues, AI SEO Assistant & AI Usage/Credits, Ranking Monitor (Beta), GSC Performance, Reports, Settings, User Management, Operations, dan Maintenance Mode.
 
 ---
 
@@ -74,12 +66,13 @@
 
 ---
 
-## 6. Latest Verification Results (13 Desember 2026 — Internship Report Scope)
+## 6. Latest Verification Results (29 Desember 2026 — `feat/simple-gsc-website-connection`)
 
 | Pemeriksaan | Perintah | Hasil |
 |---|---|---|
-| Full Automated Test Suite | `php artisan test` | **PASS** — **151 passed (1,720 assertions)** dalam `37.65s` |
+| Full Automated Test Suite | `php artisan test` | **PASS** — **214 passed (2,659 assertions)** |
 | Code Style Check | `php vendor/bin/pint --test` | **PASS** — `{"tool":"pint","result":"passed"}` |
-| Frontend Production Build | `npm run build` | **PASS** — Vite 7.3.8 (`1.71s`) |
+| Frontend Production Build | `npm run build` | **PASS** — Vite 7.3.8 (`2.05s`) |
+| Responsive Browser Audit | Live CDP 14 Viewport (`320px`–`1920px`) | **PASS** — `126/126` checks, `0` overflow, `0` cramped select, `0` console/network error |
 | Git Diff Check | `git diff --check` | **PASS** — 0 error |
-| MySQL 8.4.3 Migrations | `php artisan migrate:status` (`seo_tracker`) | **PASS** — 21/21 migrasi `[Ran]` (seluruh tabel & histori data tetap utuh) |
+| Additive Migrations | `2026_12_29_000100` – `000500` | **PASS** — 5 migrasi aditif non-destruktif terverifikasi |
