@@ -6,8 +6,8 @@
 
 @section('content')
     <x-nb.page-header
-        title="Website Connections — Multi-Website Hub"
-        description="Kelola beberapa website WordPress maupun non-WordPress, verifikasi kepemilikan secara aman, dan petakan properti Google Search Console per website."
+        title="Website Connections"
+        description="Tambahkan website dalam 4 langkah sederhana: masukkan domain, pilih metode verifikasi (HTML Meta Tag direkomendasikan), hubungkan Google Search Console, lalu mulai analisis."
         :accent="true"
     >
         <x-slot:actions>
@@ -24,7 +24,7 @@
             @endif
             @if (auth()->user()?->isAdmin())
                 <x-nb.button :href="route('google.connection.show')" size="sm" icon="bi-google">
-                    Google Connection
+                    Pengaturan GSC
                 </x-nb.button>
             @endif
         </x-slot:actions>
@@ -35,7 +35,7 @@
             variant="empty"
             icon="bi-globe2"
             title="Belum ada website terdaftar"
-            description="Tambahkan website WordPress, Laravel, Custom PHP, Next.js, React, atau HTML statis untuk mulai mengelola data SEO secara terisolasi per website."
+            description="Mulai dengan menambahkan domain website Anda (WordPress, Laravel, Next.js, React, Custom Website, atau HTML Statis) — tanpa perlu login OAuth berulang."
         >
             @if ($canManage)
                 <x-slot:actions>
@@ -60,57 +60,52 @@
                             <x-nb.badge :variant="$website->verification_status->badgeVariant()">
                                 {{ $website->verification_status->label() }}
                             </x-nb.badge>
-                            <x-nb.badge :variant="$website->isActive() ? 'pass' : 'neutral'">
-                                {{ $website->isActive() ? 'Aktif' : 'Nonaktif' }}
-                            </x-nb.badge>
+                            @if ($website->isGscConnected())
+                                <x-nb.badge variant="pass">GSC Connected</x-nb.badge>
+                            @elseif ($website->gsc_connection_status === 'manual_csv')
+                                <x-nb.badge variant="warning">Manual CSV</x-nb.badge>
+                            @else
+                                <x-nb.badge variant="neutral">GSC Belum Terhubung</x-nb.badge>
+                            @endif
                         </x-slot:headerActions>
 
                         <dl class="nb-kv-list mb-3">
                             <div class="nb-kv-row">
                                 <dt>Platform</dt>
-                                <dd class="fw-semibold">{{ $website->platform->label() }} <span class="small text-muted">({{ $website->platform->connectorLabel() }})</span></dd>
+                                <dd class="fw-semibold">{{ $website->platform->label() }}</dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>Tipe Property</dt>
+                                <dd>{{ $website->isDomainProperty() ? 'Domain Property (sc-domain:)' : 'URL-Prefix Property' }}</dd>
                             </div>
                             <div class="nb-kv-row">
                                 <dt>GSC Property</dt>
                                 <dd>
                                     @if ($website->gsc_property_url)
-                                        <x-nb.badge variant="pass">{{ $website->gsc_property_url }}</x-nb.badge>
+                                        <span class="fw-semibold text-break">{{ $website->gsc_property_url }}</span>
                                     @else
-                                        <span class="text-muted">Belum dipetakan</span>
-                                    @endif
-                                </dd>
-                            </div>
-                            <div class="nb-kv-row">
-                                <dt>Sync Terakhir</dt>
-                                <dd>
-                                    @if ($website->last_synced_at)
-                                        {{ $website->last_synced_at->timezone(config('app.timezone'))->format('d M Y H:i') }}
-                                        @if ($website->last_sync_status)
-                                            <span class="text-muted">({{ $website->last_sync_status }})</span>
-                                        @endif
-                                    @else
-                                        <span class="text-muted">Belum pernah disinkronkan</span>
+                                        <span class="text-muted">Belum terhubung</span>
                                     @endif
                                 </dd>
                             </div>
                             <div class="nb-kv-row">
                                 <dt>Konten Terdata</dt>
                                 <dd>
-                                    <strong>{{ number_format((int) $website->active_articles_count) }}</strong> artikel aktif &middot;
-                                    <strong>{{ number_format((int) $website->pages_count) }}</strong> halaman teridentifikasi
+                                    <strong>{{ number_format((int) $website->active_articles_count) }}</strong> artikel &middot;
+                                    <strong>{{ number_format((int) $website->pages_count) }}</strong> halaman
                                 </dd>
                             </div>
                         </dl>
 
                         @if ($website->last_sync_error)
-                            <x-nb.alert variant="warning" title="Catatan Sinkronisasi Terakhir" class="mb-3">
+                            <x-nb.alert variant="warning" title="Catatan Terakhir" class="mb-3">
                                 {{ $website->last_sync_error }}
                             </x-nb.alert>
                         @endif
 
                         <div class="d-flex flex-wrap gap-2 mt-auto pt-2 border-top border-dark">
                             <x-nb.button :href="route('websites.show', $website)" size="sm" variant="primary" icon="bi-sliders">
-                                Kelola Website
+                                Buka Wizard Koneksi
                             </x-nb.button>
                             <form method="POST" action="{{ route('websites.switch') }}">
                                 @csrf
@@ -127,11 +122,15 @@
     @endif
 
     @if ($canManage)
-        <x-nb.modal id="addWebsiteModal" title="Tambah Website Baru">
+        <x-nb.modal id="addWebsiteModal" title="Tambah Website — Langkah 1 dari 4">
             <form method="POST" action="{{ route('websites.store') }}" data-submit-lock>
                 @csrf
-                <x-nb.input name="name" label="Nama Website" placeholder="Misal: Website Utama Perusahaan" :required="true" />
-                <x-nb.input name="base_url" type="url" label="URL atau Domain Utama" placeholder="https://example.com" :required="true" helper="Localhost dan alamat IP internal otomatis ditolak demi keamanan SSRF." />
+                <p class="small text-muted mb-3">
+                    Masukkan informasi dasar website. Setelah disimpan, Anda akan dipandu memilih metode verifikasi (HTML Meta Tag direkomendasikan) dan menghubungkan Google Search Console.
+                </p>
+
+                <x-nb.input name="name" label="Nama Website" placeholder="Misal: Blog Resmi Perusahaan" :required="true" />
+                <x-nb.input name="base_url" type="text" label="Domain atau URL Website" placeholder="example.com atau https://example.com" :required="true" helper="HTTPS digunakan otomatis jika skema tidak ditulis. Localhost dan IP internal ditolak." />
                 <x-nb.select
                     name="platform"
                     label="Platform Website"
@@ -140,19 +139,19 @@
                     :required="true"
                 />
                 <x-nb.select
-                    name="seo_plugin"
-                    label="Plugin SEO Opsional (Tidak Wajib)"
-                    :options="['none' => 'Tanpa Plugin SEO / Standalone', 'yoast' => 'Yoast SEO (Opsional)', 'rank_math' => 'Rank Math (Opsional)', 'other' => 'Plugin SEO Lainnya (Opsional)']"
-                    selected="none"
-                    helper="SEO TRACKER tetap berjalan penuh tanpa plugin SEO apa pun."
+                    name="gsc_property_type"
+                    label="Jenis Properti Google Search Console"
+                    :options="[
+                        'url_prefix' => 'URL-Prefix Property (Direkomendasikan — mendukung HTML Meta Tag)',
+                        'domain' => 'Domain Property (sc-domain: — wajib verifikasi DNS TXT)',
+                    ]"
+                    selected="url_prefix"
                 />
-                <x-nb.input name="sitemap_url" type="url" label="URL Sitemap (Opsional)" placeholder="https://example.com/sitemap.xml" />
-                <x-nb.textarea name="description" label="Deskripsi (Opsional)" :rows="2" />
 
-                <div class="d-flex justify-content-end gap-2">
+                <div class="d-flex justify-content-end gap-2 pt-2">
                     <x-nb.button data-bs-dismiss="modal">Batal</x-nb.button>
-                    <x-nb.button type="submit" variant="primary" icon="bi-save" loading-text="Menyimpan...">
-                        Simpan Website
+                    <x-nb.button type="submit" variant="primary" icon="bi-arrow-right" loading-text="Menyimpan...">
+                        Lanjut ke Verifikasi
                     </x-nb.button>
                 </div>
             </form>

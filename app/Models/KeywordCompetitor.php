@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'keyword_inventory_item_id',
     'provider',
     'competitor_domain',
+    'competitor_name',
+    'relevance_status',
     'competitor_url',
     'position',
     'location',

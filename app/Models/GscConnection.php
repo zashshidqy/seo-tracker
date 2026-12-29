@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'user_id',
     'google_subject',
     'property_url',
+    'auth_mode',
     'encrypted_token',
     'token_expires_at',
     'connected_at',
@@ -42,6 +43,16 @@ class GscConnection extends Model
     public function isConnected(): bool
     {
         return $this->disconnected_at === null;
+    }
+
+    public function isServiceAccount(): bool
+    {
+        return ($this->auth_mode ?? 'oauth') === 'service_account';
+    }
+
+    public function isCsvImport(): bool
+    {
+        return ($this->auth_mode ?? 'oauth') === 'csv_import';
     }
 
     /**

@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'dimension_schema',
     'data_state',
     'status',
+    'source',
     'rows_received',
     'error_code',
     'error_message',

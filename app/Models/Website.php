@@ -23,9 +23,17 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'status',
     'verification_method',
     'verification_token',
+    'google_verification_token',
+    'google_verification_filename',
     'verification_status',
     'verified_at',
+    'verification_detected_at',
     'gsc_property_url',
+    'gsc_property_type',
+    'gsc_auth_mode',
+    'gsc_connection_status',
+    'gsc_connected_at',
+    'gsc_last_error',
     'sitemap_url',
     'last_synced_at',
     'last_sync_status',
@@ -48,6 +56,8 @@ class Website extends Model
             'verification_method' => WebsiteVerificationMethod::class,
             'verification_status' => WebsiteVerificationStatus::class,
             'verified_at' => 'datetime',
+            'verification_detected_at' => 'datetime',
+            'gsc_connected_at' => 'datetime',
             'last_synced_at' => 'datetime',
             'pages_count' => 'integer',
             'articles_count' => 'integer',
@@ -57,6 +67,39 @@ class Website extends Model
     public function isVerified(): bool
     {
         return $this->verification_status === WebsiteVerificationStatus::Verified;
+    }
+
+    public function isGscConnected(): bool
+    {
+        return $this->gsc_connection_status === 'connected' && filled($this->gsc_property_url);
+    }
+
+    public function isDomainProperty(): bool
+    {
+        return $this->gsc_property_type === 'domain'
+            || str_starts_with((string) ($this->gsc_property_url ?? ''), 'sc-domain:');
+    }
+
+    public function suggestedGscPropertyUrl(): string
+    {
+        if (filled($this->gsc_property_url)) {
+            return (string) $this->gsc_property_url;
+        }
+
+        if ($this->gsc_property_type === 'domain') {
+            return 'sc-domain:'.$this->domain;
+        }
+
+        return rtrim($this->base_url, '/').'/';
+    }
+
+    public function googleMetaTagSnippet(): string
+    {
+        $token = filled($this->google_verification_token)
+            ? (string) $this->google_verification_token
+            : 'TOKEN_DARI_GOOGLE';
+
+        return '<meta name="google-site-verification" content="'.$token.'" />';
     }
 
     public function isActive(): bool

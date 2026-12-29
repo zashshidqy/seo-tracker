@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\WebsitePlatform;
 use App\Enums\WebsiteVerificationMethod;
+use App\Enums\WebsiteVerificationStatus;
 use App\Models\GscConnection;
 use App\Models\Website;
 use App\Services\ActivityLogger;
@@ -15,6 +16,7 @@ use App\Services\Websites\WebsiteAccessService;
 use App\Services\Websites\WebsiteVerificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -63,22 +65,28 @@ class WebsiteConnectionController extends Controller
             'name' => ['required', 'string', 'max:160'],
             'base_url' => ['required', 'string', 'max:255'],
             'platform' => ['required', Rule::in(WebsitePlatform::values())],
+            'gsc_property_type' => ['nullable', Rule::in(['url_prefix', 'domain'])],
             'seo_plugin' => ['nullable', Rule::in(['none', 'yoast', 'rank_math', 'other'])],
             'description' => ['nullable', 'string', 'max:1000'],
             'sitemap_url' => ['nullable', 'url', 'max:255'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
 
+        $rawUrl = trim((string) $validated['base_url']);
+        if (! preg_match('#^https?://#i', $rawUrl)) {
+            $rawUrl = 'https://'.$rawUrl;
+        }
+
         try {
-            $normalized = $this->urlNormalizer->normalize($validated['base_url']);
+            $normalized = $this->urlNormalizer->normalize($rawUrl);
         } catch (InvalidArgumentException $e) {
-            return back()->withInput()->withErrors(['base_url' => 'URL website tidak valid: '.$e->getMessage()]);
+            return back()->withInput()->withErrors(['base_url' => 'URL atau domain website tidak valid: '.$e->getMessage()]);
         }
 
         $domain = strtolower((string) parse_url($normalized, PHP_URL_HOST));
         $sanitizedHosts = $this->allowlistService->sanitizeHostList([$domain]);
         if ($sanitizedHosts === []) {
-            return back()->withInput()->withErrors(['base_url' => 'Domain tidak valid atau diblokir (localhost / alamat IP tidak diizinkan).']);
+            return back()->withInput()->withErrors(['base_url' => 'Domain tidak valid atau diblokir (localhost / alamat IP internal tidak diizinkan).']);
         }
 
         $domain = $sanitizedHosts[0];
@@ -88,42 +96,53 @@ class WebsiteConnectionController extends Controller
 
         $scheme = strtolower((string) (parse_url($normalized, PHP_URL_SCHEME) ?: 'https'));
         $baseUrl = "{$scheme}://{$domain}";
+        $propertyType = (string) ($validated['gsc_property_type'] ?? 'url_prefix');
+        $defaultMethod = $propertyType === 'domain'
+            ? WebsiteVerificationMethod::DnsTxt
+            : WebsiteVerificationMethod::MetaTag;
 
         $website = Website::query()->create([
             'name' => trim((string) $validated['name']),
             'domain' => $domain,
             'base_url' => $baseUrl,
             'platform' => WebsitePlatform::from((string) $validated['platform']),
+            'gsc_property_type' => $propertyType,
             'seo_plugin' => (string) ($validated['seo_plugin'] ?? 'none'),
             'description' => $validated['description'] ?? null,
             'sitemap_url' => $validated['sitemap_url'] ?? null,
             'status' => (string) ($validated['status'] ?? 'active'),
+            'verification_method' => $defaultMethod,
+            'verification_status' => WebsiteVerificationStatus::Unverified,
+            'gsc_connection_status' => 'disconnected',
             'created_by' => $request->user()->id,
         ]);
 
         $website->users()->syncWithoutDetaching([$request->user()->id => ['access_role' => 'owner']]);
-        $this->verificationService->ensureToken($website);
 
         $this->activityLogger->log(
             action: 'website.created',
             actor: $request->user(),
             subject: $website,
-            metadata: ['domain' => $domain, 'platform' => $website->platform->value],
+            metadata: [
+                'domain' => $domain,
+                'platform' => $website->platform->value,
+                'gsc_property_type' => $propertyType,
+            ],
             ipAddress: $request->ip(),
         );
 
         return redirect()
             ->route('websites.show', $website)
-            ->with('status', "Website {$website->name} ({$website->domain}) berhasil ditambahkan. Lanjutkan verifikasi kepemilikan atau hubungkan Google Search Console.");
+            ->with('status', "Website {$website->name} ({$website->domain}) berhasil ditambahkan. Lanjutkan Langkah 2 untuk verifikasi kepemilikan.");
     }
 
     public function show(Request $request, Website $website): View
     {
         abort_unless($this->accessService->canAccess($request->user(), $website), 403);
 
-        $token = $this->verificationService->ensureToken($website);
         $activeGscConnection = GscConnection::query()
             ->whereNull('disconnected_at')
+            ->where('auth_mode', '!=', 'csv_import')
             ->where(function ($q) use ($website): void {
                 $q->where('website_id', $website->id)
                     ->orWhereNull('website_id');
@@ -131,10 +150,20 @@ class WebsiteConnectionController extends Controller
             ->latest('connected_at')
             ->first();
 
+        $activeMethod = $website->verification_method ?? ($website->isDomainProperty()
+            ? WebsiteVerificationMethod::DnsTxt
+            : WebsiteVerificationMethod::MetaTag);
+
+        if ($activeMethod === WebsiteVerificationMethod::Gsc) {
+            $activeMethod = $website->isDomainProperty()
+                ? WebsiteVerificationMethod::DnsTxt
+                : WebsiteVerificationMethod::MetaTag;
+        }
+
         return view('websites.show', [
             'website' => $website->loadCount(['articles as active_articles_count' => fn ($q) => $q->where('is_active', true)]),
-            'verificationToken' => $token,
-            'verificationMethods' => WebsiteVerificationMethod::cases(),
+            'wizardMethods' => WebsiteVerificationMethod::wizardCases(),
+            'activeMethod' => $activeMethod,
             'platforms' => WebsitePlatform::cases(),
             'activeGscConnection' => $activeGscConnection,
             'canManage' => $request->user()->isAdmin(),
@@ -148,6 +177,7 @@ class WebsiteConnectionController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'platform' => ['required', Rule::in(WebsitePlatform::values())],
+            'gsc_property_type' => ['nullable', Rule::in(['url_prefix', 'domain'])],
             'seo_plugin' => ['nullable', Rule::in(['none', 'yoast', 'rank_math', 'other'])],
             'description' => ['nullable', 'string', 'max:1000'],
             'sitemap_url' => ['nullable', 'url', 'max:255'],
@@ -157,6 +187,7 @@ class WebsiteConnectionController extends Controller
         $website->update([
             'name' => trim((string) $validated['name']),
             'platform' => WebsitePlatform::from((string) $validated['platform']),
+            'gsc_property_type' => (string) ($validated['gsc_property_type'] ?? $website->gsc_property_type ?? 'url_prefix'),
             'seo_plugin' => (string) ($validated['seo_plugin'] ?? 'none'),
             'description' => $validated['description'] ?? null,
             'sitemap_url' => $validated['sitemap_url'] ?? null,
@@ -176,28 +207,102 @@ class WebsiteConnectionController extends Controller
             ->with('status', 'Informasi website berhasil diperbarui.');
     }
 
+    public function saveVerificationCode(Request $request, Website $website): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403);
+
+        $validated = $request->validate([
+            'method' => ['required', Rule::in(WebsiteVerificationMethod::values())],
+            'verification_code' => ['nullable', 'string', 'max:500'],
+            'verification_filename' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $method = WebsiteVerificationMethod::from((string) $validated['method']);
+        $saved = $this->verificationService->saveVerificationInput(
+            website: $website,
+            method: $method,
+            tokenInput: $validated['verification_code'] ?? null,
+            filenameInput: $validated['verification_filename'] ?? null,
+        );
+
+        // Security: never log the raw verification token.
+        $this->activityLogger->log(
+            action: 'website.verification_code_updated',
+            actor: $request->user(),
+            subject: $website,
+            metadata: ['method' => $method->value, 'saved' => $saved['ok']],
+            ipAddress: $request->ip(),
+        );
+
+        return redirect()
+            ->route('websites.show', $website)
+            ->with($saved['ok'] ? 'status' : 'error', $saved['message']);
+    }
+
+    public function downloadVerificationFile(Request $request, Website $website): Response
+    {
+        abort_unless($this->accessService->canAccess($request->user(), $website), 403);
+
+        $filename = $this->verificationService->normalizeGoogleVerificationFilename($website->google_verification_filename);
+        abort_if($filename === null, 404, 'Nama file verifikasi Google belum disimpan.');
+
+        $content = $this->verificationService->buildGoogleHtmlFileContent($filename);
+
+        return response($content, 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function verify(Request $request, Website $website): RedirectResponse
     {
         abort_unless($request->user()?->isAdmin(), 403);
 
         $validated = $request->validate([
             'method' => ['required', Rule::in(WebsiteVerificationMethod::values())],
+            'verification_code' => ['nullable', 'string', 'max:500'],
+            'verification_filename' => ['nullable', 'string', 'max:255'],
         ]);
 
         $method = WebsiteVerificationMethod::from((string) $validated['method']);
+
+        // Allow one-step paste + check when verification code or filename is provided
+        if (filled($validated['verification_code'] ?? null) || filled($validated['verification_filename'] ?? null)) {
+            $saved = $this->verificationService->saveVerificationInput(
+                website: $website,
+                method: $method,
+                tokenInput: $validated['verification_code'] ?? null,
+                filenameInput: $validated['verification_filename'] ?? null,
+            );
+
+            if (! $saved['ok']) {
+                return redirect()
+                    ->route('websites.show', $website)
+                    ->with('error', $saved['message']);
+            }
+            $website->refresh();
+        }
+
         $result = $this->verificationService->verify($website, $method);
 
         $this->activityLogger->log(
             action: 'website.verification_checked',
             actor: $request->user(),
             subject: $website,
-            metadata: ['method' => $method->value, 'status' => $result['status']->value],
+            metadata: [
+                'method' => $method->value,
+                'status' => $result['status']->value,
+                'detected' => $result['detected'],
+            ],
             ipAddress: $request->ip(),
         );
 
+        $flashType = ($result['verified'] || $result['detected']) ? 'status' : 'error';
+
         return redirect()
             ->route('websites.show', $website)
-            ->with($result['verified'] ? 'status' : 'error', $result['message']);
+            ->with($flashType, $result['message']);
     }
 
     public function sync(Request $request, Website $website): RedirectResponse
@@ -206,7 +311,7 @@ class WebsiteConnectionController extends Controller
 
         $run = $this->jobTracker->startPending(
             module: 'Website Connections',
-            jobName: "Sinkronisasi Website {$website->name}",
+            jobName: "Analisis & Sinkronisasi {$website->name}",
             user: $request->user(),
             subjectType: Website::class,
             subjectId: $website->id,
@@ -243,7 +348,7 @@ class WebsiteConnectionController extends Controller
 
         return redirect()
             ->route('websites.show', $website)
-            ->with('status', "Sinkronisasi {$website->name} selesai ({$result['pages_discovered']} halaman terdeteksi, {$result['articles_synced']} entri baru).");
+            ->with('status', "Analisis & sinkronisasi {$website->name} selesai ({$result['pages_discovered']} halaman terdeteksi, {$result['articles_synced']} entri baru).");
     }
 
     public function mapGscProperty(Request $request, Website $website): RedirectResponse
@@ -255,18 +360,32 @@ class WebsiteConnectionController extends Controller
         ]);
 
         $propertyUrl = trim((string) $validated['gsc_property_url']);
-        $website->update(['gsc_property_url' => $propertyUrl]);
+        $propertyType = str_starts_with($propertyUrl, 'sc-domain:') ? 'domain' : 'url_prefix';
 
-        GscConnection::query()
+        $matchedConnection = GscConnection::query()
             ->whereNull('disconnected_at')
+            ->where('auth_mode', '!=', 'csv_import')
             ->where('property_url', $propertyUrl)
-            ->update(['website_id' => $website->id]);
+            ->latest('connected_at')
+            ->first();
+
+        $website->update([
+            'gsc_property_url' => $propertyUrl,
+            'gsc_property_type' => $propertyType,
+            'gsc_auth_mode' => $matchedConnection?->auth_mode ?? $website->gsc_auth_mode,
+            'gsc_connection_status' => $matchedConnection !== null ? 'connected' : $website->gsc_connection_status,
+            'gsc_connected_at' => $matchedConnection !== null ? now() : $website->gsc_connected_at,
+        ]);
+
+        if ($matchedConnection !== null) {
+            $matchedConnection->update(['website_id' => $website->id]);
+        }
 
         $this->activityLogger->log(
             action: 'website.gsc_mapped',
             actor: $request->user(),
             subject: $website,
-            metadata: ['property_url' => $propertyUrl],
+            metadata: ['property_url' => $propertyUrl, 'property_type' => $propertyType],
             ipAddress: $request->ip(),
         );
 
@@ -279,7 +398,13 @@ class WebsiteConnectionController extends Controller
     {
         abort_unless($request->user()?->isAdmin(), 403);
 
-        $website->update(['gsc_property_url' => null]);
+        $website->update([
+            'gsc_property_url' => null,
+            'gsc_auth_mode' => null,
+            'gsc_connection_status' => 'disconnected',
+            'gsc_connected_at' => null,
+            'gsc_last_error' => null,
+        ]);
         GscConnection::query()->where('website_id', $website->id)->update(['website_id' => null]);
 
         $this->activityLogger->log(

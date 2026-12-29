@@ -1,87 +1,328 @@
 @extends('layouts.app')
 
-@section('title', $website->name.' — Website Connection')
+@section('title', $website->name.' — Website Connection Wizard')
 @section('breadcrumb', 'SEO TRACKER / Website Connections / '.$website->name)
 @section('page_title', $website->name)
 
 @section('content')
+    @php
+        $step1Done = true;
+        $step2Done = in_array($website->verification_status->value, ['tag_detected', 'verified'], true);
+        $step3Done = $website->isGscConnected() || $website->gsc_connection_status === 'manual_csv';
+        $step4Done = $website->last_synced_at !== null;
+        $dnsTxtValue = filled($website->google_verification_token)
+            ? 'google-site-verification='.$website->google_verification_token
+            : 'google-site-verification=TOKEN_DARI_GOOGLE';
+        $metaTagSnippet = $website->googleMetaTagSnippet();
+    @endphp
+
     <x-nb.page-header
         :title="$website->name.' ('.$website->domain.')'"
-        :description="$website->description ?: $website->platform->connectorLabel()"
+        :description="'Platform: '.$website->platform->label().' · '.($website->isDomainProperty() ? 'Domain Property (DNS TXT)' : 'URL-Prefix Property (HTML Meta Tag Direkomendasikan)')"
         :accent="true"
     >
         <x-slot:badges>
             <x-nb.badge :variant="$website->verification_status->badgeVariant()">
-                {{ $website->verification_status->label() }}
+                Verifikasi: {{ $website->verification_status->label() }}
             </x-nb.badge>
-            <x-nb.badge variant="info">{{ $website->platform->label() }}</x-nb.badge>
+            @if ($website->isGscConnected())
+                <x-nb.badge variant="pass">GSC API Connected</x-nb.badge>
+            @elseif ($website->gsc_connection_status === 'manual_csv')
+                <x-nb.badge variant="warning">GSC Manual CSV</x-nb.badge>
+            @else
+                <x-nb.badge variant="neutral">GSC Belum Terhubung</x-nb.badge>
+            @endif
         </x-slot:badges>
 
         <x-slot:actions>
             <x-nb.button :href="route('websites.index')" size="sm" icon="bi-arrow-left">Daftar Website</x-nb.button>
-            @if ($canManage && Route::has('websites.sync'))
+            @if ($canManage)
                 <form method="POST" action="{{ route('websites.sync', $website) }}" data-submit-lock>
                     @csrf
-                    <x-nb.button type="submit" size="sm" variant="primary" icon="bi-arrow-repeat" loading-text="Menyinkronkan...">
-                        Sync Website
+                    <x-nb.button type="submit" size="sm" variant="primary" icon="bi-play-fill" loading-text="Menganalisis...">
+                        Mulai Analisis
                     </x-nb.button>
                 </form>
             @endif
         </x-slot:actions>
     </x-nb.page-header>
 
+    {{-- 4-Step Visual Progress Tracker --}}
+    <div class="row g-2 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="nb-card p-3 h-100 {{ $step1Done ? 'nb-card-accent' : '' }}">
+                <div class="small fw-bold text-uppercase text-muted">Langkah 1</div>
+                <div class="fw-bold mt-1"><i class="bi bi-check-circle-fill text-success me-1"></i>Domain Terdaftar</div>
+                <div class="small text-muted text-truncate">{{ $website->domain }}</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="nb-card p-3 h-100 {{ $step2Done ? 'nb-card-accent' : '' }}">
+                <div class="small fw-bold text-uppercase text-muted">Langkah 2</div>
+                <div class="fw-bold mt-1">
+                    <i class="bi {{ $step2Done ? 'bi-check-circle-fill text-success' : 'bi-patch-check' }} me-1"></i>
+                    Verifikasi Website
+                </div>
+                <div class="small text-muted">{{ $website->verification_status->label() }}</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="nb-card p-3 h-100 {{ $step3Done ? 'nb-card-accent' : '' }}">
+                <div class="small fw-bold text-uppercase text-muted">Langkah 3</div>
+                <div class="fw-bold mt-1">
+                    <i class="bi {{ $step3Done ? 'bi-check-circle-fill text-success' : 'bi-google' }} me-1"></i>
+                    Hubungkan GSC
+                </div>
+                <div class="small text-muted">
+                    {{ $website->isGscConnected() ? 'Terhubung ('.strtoupper((string) $website->gsc_auth_mode).')' : ($website->gsc_connection_status === 'manual_csv' ? 'Manual CSV Import' : 'Belum terhubung') }}
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="nb-card p-3 h-100 {{ $step4Done ? 'nb-card-accent' : '' }}">
+                <div class="small fw-bold text-uppercase text-muted">Langkah 4</div>
+                <div class="fw-bold mt-1">
+                    <i class="bi {{ $step4Done ? 'bi-check-circle-fill text-success' : 'bi-graph-up-arrow' }} me-1"></i>
+                    Mulai Analisis
+                </div>
+                <div class="small text-muted">{{ $website->last_synced_at ? $website->last_synced_at->timezone(config('app.timezone'))->format('d M Y H:i') : 'Siap dijalankan' }}</div>
+            </div>
+        </div>
+    </div>
+
     @if ($website->platform->requiresJsRenderingNote())
-        <x-nb.alert variant="info" title="Catatan Crawler untuk Platform JavaScript ({{ $website->platform->label() }})" class="mb-4">
-            Generic Website Connector membaca HTML publik yang dikirim server (SSR/SSG). Jika sebagian konten hanya dirender di sisi browser (Client-Side Rendering), beberapa tag atau heading mungkin tidak terbaca oleh crawler HTML standar.
+        <x-nb.alert variant="info" title="Catatan Crawler untuk {{ $website->platform->label() }}" class="mb-4">
+            Generic Website Connector membaca HTML publik yang dikirim server (SSR/SSG). Jika konten hanya dirender oleh JavaScript di browser (CSR murni), sebagian metadata mungkin tidak terbaca oleh crawler HTML standar.
         </x-nb.alert>
     @endif
 
     <div class="row g-4">
-        <div class="col-12 col-lg-7 d-flex flex-column gap-4">
-            <x-nb.card title="Verifikasi Kepemilikan Website" subtitle="Tanpa password administrator website — gunakan salah satu metode resmi berikut" :accent="true">
-                <div class="small mb-3">
-                    Token verifikasi unik untuk <strong>{{ $website->domain }}</strong>:
-                    <div class="p-2 mt-1 border border-2 border-dark rounded bg-light font-monospace text-break">{{ $verificationToken }}</div>
-                </div>
+        <div class="col-12 col-lg-8 d-flex flex-column gap-4">
+            {{-- STEP 2: WEBSITE OWNERSHIP VERIFICATION --}}
+            <x-nb.card title="Langkah 2 — Verifikasi Kepemilikan Website" subtitle="Pilih salah satu metode resmi Google Search Console (tanpa login OAuth berulang)" :accent="true">
+                <x-slot:headerActions>
+                    <x-nb.badge :variant="$website->verification_status->badgeVariant()">
+                        {{ $website->verification_status->label() }}
+                    </x-nb.badge>
+                </x-slot:headerActions>
 
-                <ul class="small ps-3 mb-3 d-flex flex-column gap-1">
-                    <li><strong>Google Search Console:</strong> Verifikasi otomatis melalui properti GSC yang sudah terhubung.</li>
-                    <li><strong>HTML Meta Tag:</strong> Pasang <code>&lt;meta name="seo-tracker-verification" content="{{ $verificationToken }}"&gt;</code> di <code>&lt;head&gt;</code> halaman beranda.</li>
-                    <li><strong>HTML File:</strong> Letakkan token pada <code>{{ rtrim($website->base_url, '/') }}/.well-known/seo-tracker-verification.txt</code>.</li>
-                    <li><strong>DNS TXT:</strong> Tambahkan TXT record bernilai token di atas pada zona DNS <code>{{ $website->domain }}</code>.</li>
+                @if ($website->isDomainProperty())
+                    <x-nb.alert variant="warning" title="Domain Property Memerlukan DNS TXT" class="mb-3">
+                        Untuk <strong>Domain Property</strong> (<code>sc-domain:{{ $website->domain }}</code>), Google Search Console hanya mendukung verifikasi <strong>DNS TXT Record</strong> (HTML Meta Tag dan HTML File tidak tersedia).
+                    </x-nb.alert>
+                @endif
+
+                {{-- Simple Method Selector Tabs --}}
+                <ul class="nav nav-pills flex-wrap gap-2 mb-3" id="verificationMethodTabs" role="tablist">
+                    @foreach ($wizardMethods as $method)
+                        @php $isSelected = $activeMethod === $method; @endphp
+                        <li class="nav-item" role="presentation">
+                            <button
+                                class="btn-nb btn-nb-sm {{ $isSelected ? 'btn-nb-primary' : '' }}"
+                                id="tab-{{ $method->value }}"
+                                data-bs-toggle="pill"
+                                data-bs-target="#pane-{{ $method->value }}"
+                                type="button"
+                                role="tab"
+                                aria-controls="pane-{{ $method->value }}"
+                                aria-selected="{{ $isSelected ? 'true' : 'false' }}"
+                            >
+                                {{ $method->label() }}
+                            </button>
+                        </li>
+                    @endforeach
                 </ul>
 
-                @if ($canManage)
-                    <form method="POST" action="{{ route('websites.verify', $website) }}" class="row g-2 align-items-end" data-submit-lock>
-                        @csrf
-                        <div class="col-12 col-sm-8">
-                            <label for="verify_method" class="nb-label mb-1">Pilih Metode Verifikasi</label>
-                            <select id="verify_method" name="method" class="form-select nb-input">
-                                @foreach ($verificationMethods as $method)
-                                    <option value="{{ $method->value }}" @selected($website->verification_method === $method)>
-                                        {{ $method->label() }}
-                                    </option>
-                                @endforeach
-                            </select>
+                <div class="tab-content">
+                    {{-- OPTION 1: HTML META TAG (RECOMMENDED) --}}
+                    <div class="tab-pane fade {{ $activeMethod->value === 'meta_tag' ? 'show active' : '' }}" id="pane-meta_tag" role="tabpanel">
+                        <p class="small mb-2">
+                            <strong>Tempel kode ini di bagian HEAD website Anda, sebelum tag <code>&lt;/head&gt;</code> penutup.</strong>
+                            Kode meta tag berasal langsung dari proses verifikasi resmi <strong>Google Search Console</strong> (URL-prefix property &rarr; metode <em>HTML Tag</em>).
+                        </p>
+
+                        <div class="p-3 mb-3 border border-2 border-dark rounded bg-light">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <span class="small fw-bold">Kode Meta Tag Resmi Google</span>
+                                <button type="button" class="btn-nb btn-nb-sm" data-copy-text="{{ $metaTagSnippet }}">
+                                    <i class="bi bi-clipboard" aria-hidden="true"></i> Salin Kode
+                                </button>
+                            </div>
+                            <code class="d-block font-monospace small text-break">{{ $metaTagSnippet }}</code>
                         </div>
-                        <div class="col-12 col-sm-4">
-                            <x-nb.button type="submit" variant="primary" class="w-100" icon="bi-patch-check-fill" loading-text="Memeriksa...">
-                                Verifikasi Sekarang
-                            </x-nb.button>
+
+                        @if ($canManage)
+                            <form method="POST" action="{{ route('websites.verify', $website) }}" class="mb-3" data-submit-lock>
+                                @csrf
+                                <input type="hidden" name="method" value="meta_tag">
+                                <label for="meta_verification_code" class="nb-label mb-1">Tempel Tag Meta atau Token dari Google Search Console</label>
+                                <input
+                                    id="meta_verification_code"
+                                    type="text"
+                                    name="verification_code"
+                                    value="{{ old('verification_code', $website->google_verification_token ? $metaTagSnippet : '') }}"
+                                    class="form-control nb-input mb-2"
+                                    placeholder='<meta name="google-site-verification" content="TOKEN_DARI_GOOGLE" />'
+                                >
+                                <div class="d-flex flex-wrap gap-2">
+                                    <x-nb.button type="submit" variant="primary" size="sm" icon="bi-search" loading-text="Memeriksa HEAD...">
+                                        Periksa Kode
+                                    </x-nb.button>
+                                    <button class="btn-nb btn-nb-sm" type="button" data-bs-toggle="collapse" data-bs-target="#guideMetaTag">
+                                        <i class="bi bi-book" aria-hidden="true"></i> Lihat Panduan
+                                    </button>
+                                </div>
+                            </form>
+                        @endif
+
+                        <div class="collapse mb-3" id="guideMetaTag">
+                            <div class="p-3 border border-2 border-dark rounded bg-white small">
+                                <div class="fw-bold mb-1">Langkah Singkat Pemasangan HTML Meta Tag:</div>
+                                <ol class="mb-0 ps-3 d-flex flex-column gap-1">
+                                    <li>Buka <strong>Google Search Console</strong> &rarr; Tambah Properti &rarr; pilih <strong>URL Prefix</strong> (<code>{{ $website->suggestedGscPropertyUrl() }}</code>).</li>
+                                    <li>Pilih metode verifikasi <strong>Tag HTML (HTML Tag)</strong> lalu salin kode <code>&lt;meta name="google-site-verification" ... /&gt;</code>.</li>
+                                    <li>Tempelkan kode tersebut di dalam tag <code>&lt;head&gt; ... &lt;/head&gt;</code> pada halaman beranda website Anda (di WordPress dapat ditempel pada <code>header.php</code> atau plugin header script).</li>
+                                    <li>Tempelkan kode yang sama pada kolom di atas lalu klik <strong>Periksa Kode</strong> untuk memastikan kode sudah terbaca secara publik.</li>
+                                    <li>Kembali ke Google Search Console dan klik <strong>Verifikasi</strong>, lalu lanjutkan ke <strong>Langkah 3</strong>.</li>
+                                </ol>
+                            </div>
                         </div>
-                    </form>
-                @endif
+
+                        <x-nb.alert variant="info" title="Catatan Penting: Verifikasi ≠ Akses Data API">
+                            HTML Meta Tag membuktikan kepemilikan website di Google Search Console, tetapi <strong>tidak</strong> memberikan akses langsung ke data Search Analytics API. Setelah kode terdeteksi, lanjutkan ke <strong>Langkah 3</strong> untuk menghubungkan akses baca GSC.
+                        </x-nb.alert>
+                    </div>
+
+                    {{-- OPTION 2: DNS TXT RECORD --}}
+                    <div class="tab-pane fade {{ $activeMethod->value === 'dns_txt' ? 'show active' : '' }}" id="pane-dns_txt" role="tabpanel">
+                        <p class="small mb-2">
+                            Tambahkan record DNS TXT resmi dari Google Search Console pada panel DNS domain <strong>{{ $website->domain }}</strong>. Metode ini wajib untuk <strong>Domain Property</strong>.
+                        </p>
+
+                        <dl class="nb-kv-list mb-3">
+                            <div class="nb-kv-row">
+                                <dt>Host / Name</dt>
+                                <dd><code>@</code> (atau <code>{{ $website->domain }}</code>)</dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>Record Type</dt>
+                                <dd><code>TXT</code></dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>Value</dt>
+                                <dd class="d-flex flex-wrap align-items-center gap-2">
+                                    <code class="text-break">{{ $dnsTxtValue }}</code>
+                                    <button type="button" class="btn-nb btn-nb-sm" data-copy-text="{{ $dnsTxtValue }}">
+                                        <i class="bi bi-clipboard" aria-hidden="true"></i> Salin
+                                    </button>
+                                </dd>
+                            </div>
+                        </dl>
+
+                        @if ($canManage)
+                            <form method="POST" action="{{ route('websites.verify', $website) }}" class="mb-3" data-submit-lock>
+                                @csrf
+                                <input type="hidden" name="method" value="dns_txt">
+                                <label for="dns_verification_code" class="nb-label mb-1">Tempel Nilai TXT Resmi dari Google Search Console</label>
+                                <input
+                                    id="dns_verification_code"
+                                    type="text"
+                                    name="verification_code"
+                                    value="{{ old('verification_code', $website->google_verification_token ? $dnsTxtValue : '') }}"
+                                    class="form-control nb-input mb-2"
+                                    placeholder="google-site-verification=TOKEN_DARI_GOOGLE"
+                                >
+                                <x-nb.button type="submit" variant="primary" size="sm" icon="bi-search" loading-text="Memeriksa DNS...">
+                                    Periksa DNS TXT
+                                </x-nb.button>
+                            </form>
+                        @endif
+                    </div>
+
+                    {{-- OPTION 3: HTML FILE VERIFICATION --}}
+                    <div class="tab-pane fade {{ $activeMethod->value === 'html_file' ? 'show active' : '' }}" id="pane-html_file" role="tabpanel">
+                        <p class="small mb-2">
+                            Unggah file verifikasi HTML resmi dari Google Search Console ke folder root publik website Anda (hanya berlaku untuk <strong>URL-prefix property</strong> dan harus dapat diakses tanpa login).
+                        </p>
+
+                        <dl class="nb-kv-list mb-3">
+                            <div class="nb-kv-row">
+                                <dt>Nama File Resmi</dt>
+                                <dd><code>{{ $website->google_verification_filename ?: 'googleXXXXXXXXXXXX.html' }}</code></dd>
+                            </div>
+                            <div class="nb-kv-row">
+                                <dt>Lokasi Upload</dt>
+                                <dd class="text-break"><code>{{ rtrim($website->base_url, '/') }}/{{ $website->google_verification_filename ?: 'googleXXXXXXXXXXXX.html' }}</code></dd>
+                            </div>
+                        </dl>
+
+                        @if ($canManage)
+                            <form method="POST" action="{{ route('websites.verify', $website) }}" class="mb-3" data-submit-lock>
+                                @csrf
+                                <input type="hidden" name="method" value="html_file">
+                                <label for="html_verification_filename" class="nb-label mb-1">Nama File HTML dari Google Search Console</label>
+                                <input
+                                    id="html_verification_filename"
+                                    type="text"
+                                    name="verification_filename"
+                                    value="{{ old('verification_filename', $website->google_verification_filename) }}"
+                                    class="form-control nb-input mb-2"
+                                    placeholder="google1234567890abcdef.html"
+                                >
+                                <div class="d-flex flex-wrap gap-2">
+                                    <x-nb.button type="submit" variant="primary" size="sm" icon="bi-search" loading-text="Memeriksa File...">
+                                        Periksa File
+                                    </x-nb.button>
+                                    @if (filled($website->google_verification_filename))
+                                        <x-nb.button :href="route('websites.verification-file', $website)" size="sm" icon="bi-download">
+                                            Unduh File HTML
+                                        </x-nb.button>
+                                    @endif
+                                </div>
+                            </form>
+                        @endif
+                    </div>
+
+                    {{-- OPTION 4: GOOGLE ANALYTICS / TAG MANAGER --}}
+                    <div class="tab-pane fade {{ $activeMethod->value === 'ga_gtm' ? 'show active' : '' }}" id="pane-ga_gtm" role="tabpanel">
+                        <p class="small mb-2">
+                            Apabila website Anda sudah memasang <strong>Google Analytics (GA4)</strong> atau <strong>Google Tag Manager (GTM)</strong> dan akun Google Anda memiliki izin Edit/Publish yang sesuai, Google Search Console menyediakan verifikasi langsung tanpa kode tambahan.
+                        </p>
+                        <x-nb.alert variant="warning" title="Penting" class="mb-3">
+                            Terdeteksinya kode tracking GA/GTM pada HTML publik <strong>tidak otomatis</strong> membuktikan kepemilikan website. Verifikasi tetap harus diselesaikan di Google Search Console dengan akun yang berwenang.
+                        </x-nb.alert>
+
+                        @if ($canManage)
+                            <form method="POST" action="{{ route('websites.verify', $website) }}" data-submit-lock>
+                                @csrf
+                                <input type="hidden" name="method" value="ga_gtm">
+                                <x-nb.button type="submit" variant="secondary" size="sm" icon="bi-search" loading-text="Memeriksa GA/GTM...">
+                                    Periksa Ketersediaan Kode GA / GTM
+                                </x-nb.button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
             </x-nb.card>
 
-            <x-nb.card title="Pemetaan Google Search Console">
+            {{-- STEP 3: CONNECT GOOGLE SEARCH CONSOLE DATA --}}
+            <x-nb.card title="Langkah 3 — Hubungkan Data Google Search Console" subtitle="Sumber data pencarian gratis resmi dari Google Search Console">
                 <dl class="nb-kv-list mb-3">
                     <div class="nb-kv-row">
                         <dt>Properti GSC Website</dt>
-                        <dd class="fw-bold">{{ $website->gsc_property_url ?: 'Belum dipetakan' }}</dd>
+                        <dd class="fw-bold text-break">{{ $website->gsc_property_url ?: 'Belum terhubung' }}</dd>
                     </div>
                     <div class="nb-kv-row">
-                        <dt>Koneksi OAuth Aktif</dt>
-                        <dd>{{ $activeGscConnection?->property_url ?: 'Belum ada koneksi OAuth aktif' }}</dd>
+                        <dt>Status Koneksi</dt>
+                        <dd>
+                            @if ($website->isGscConnected())
+                                <x-nb.badge variant="pass">Connected ({{ strtoupper((string) $website->gsc_auth_mode) }})</x-nb.badge>
+                            @elseif ($website->gsc_connection_status === 'manual_csv')
+                                <x-nb.badge variant="warning">Manual CSV Import</x-nb.badge>
+                            @else
+                                <x-nb.badge variant="neutral">Belum Terhubung</x-nb.badge>
+                            @endif
+                        </dd>
                     </div>
                 </dl>
 
@@ -94,7 +335,7 @@
                                 id="gsc_property_url"
                                 type="text"
                                 name="gsc_property_url"
-                                value="{{ old('gsc_property_url', $website->gsc_property_url ?: $activeGscConnection?->property_url) }}"
+                                value="{{ old('gsc_property_url', $website->suggestedGscPropertyUrl()) }}"
                                 class="form-control nb-input"
                                 placeholder="https://{{ $website->domain }}/ atau sc-domain:{{ $website->domain }}"
                                 required
@@ -109,7 +350,7 @@
 
                     <div class="d-flex flex-wrap gap-2">
                         <x-nb.button :href="route('google.connection.show')" size="sm" icon="bi-google">
-                            Buka / Reconnect Google OAuth
+                            Pengaturan Service Account &amp; OAuth
                         </x-nb.button>
                         @if ($website->gsc_property_url)
                             <form method="POST" action="{{ route('websites.disconnect-gsc', $website) }}" data-confirm="Lepaskan pemetaan properti GSC untuk website ini?">
@@ -124,7 +365,30 @@
             </x-nb.card>
         </div>
 
-        <div class="col-12 col-lg-5 d-flex flex-column gap-4">
+        <div class="col-12 col-lg-4 d-flex flex-column gap-4">
+            {{-- STEP 4: START ANALYSIS --}}
+            <x-nb.card title="Langkah 4 — Mulai Analisis" subtitle="Sinkronisasi konten dan siapkan audit SEO">
+                <p class="small text-muted mb-3">
+                    Jalankan sinkronisasi website untuk mendeteksi halaman/artikel dan mempersiapkan audit SEO maupun inventaris keyword.
+                </p>
+                @if ($canManage)
+                    <form method="POST" action="{{ route('websites.sync', $website) }}" data-submit-lock>
+                        @csrf
+                        <x-nb.button type="submit" variant="primary" class="w-100" icon="bi-play-circle-fill" loading-text="Memulai analisis...">
+                            Mulai Analisis &amp; Sinkronkan
+                        </x-nb.button>
+                    </form>
+                @endif
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <x-nb.button :href="route('keyword-inventory.index', ['website_id' => $website->id])" size="sm" icon="bi-key">
+                        Keyword Inventory
+                    </x-nb.button>
+                    <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-text">
+                        Artikel
+                    </x-nb.button>
+                </div>
+            </x-nb.card>
+
             @if ($canManage)
                 <x-nb.card title="Edit Pengaturan Website">
                     <form method="POST" action="{{ route('websites.update', $website) }}" data-submit-lock>
@@ -140,12 +404,18 @@
                             :required="true"
                         />
                         <x-nb.select
+                            name="gsc_property_type"
+                            label="Jenis Property GSC"
+                            :options="['url_prefix' => 'URL-Prefix Property', 'domain' => 'Domain Property (sc-domain:)']"
+                            :selected="$website->gsc_property_type ?? 'url_prefix'"
+                        />
+                        <x-nb.select
                             name="seo_plugin"
                             label="Plugin SEO Opsional"
                             :options="['none' => 'Tanpa Plugin SEO / Standalone', 'yoast' => 'Yoast SEO (Opsional)', 'rank_math' => 'Rank Math (Opsional)', 'other' => 'Lainnya']"
                             :selected="$website->seo_plugin ?? 'none'"
                         />
-                        <x-nb.input name="sitemap_url" type="url" label="URL Sitemap" :value="$website->sitemap_url" />
+                        <x-nb.input name="sitemap_url" type="url" label="URL Sitemap (Opsional)" :value="$website->sitemap_url" />
                         <x-nb.select
                             name="status"
                             label="Status"
@@ -153,19 +423,16 @@
                             :selected="$website->status"
                             :required="true"
                         />
-                        <x-nb.textarea name="description" label="Deskripsi" :value="$website->description" :rows="2" />
 
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <x-nb.button type="submit" variant="primary" icon="bi-save" loading-text="Menyimpan...">
-                                Simpan Perubahan
-                            </x-nb.button>
-                        </div>
+                        <x-nb.button type="submit" variant="secondary" size="sm" icon="bi-save" loading-text="Menyimpan...">
+                            Simpan Perubahan
+                        </x-nb.button>
                     </form>
                 </x-nb.card>
 
-                <x-nb.card title="Hapus / Arsipkan Website">
+                <x-nb.card title="Arsipkan Website">
                     <p class="small text-muted mb-3">
-                        Menghapus website menggunakan arsip aman (soft delete) sehingga histori artikel dan audit tidak hilang secara permanen.
+                        Menghapus website menggunakan soft delete agar histori artikel dan audit tidak hilang secara permanen.
                     </p>
                     <form method="POST" action="{{ route('websites.destroy', $website) }}" data-confirm="Arsipkan website {{ $website->name }}?">
                         @csrf

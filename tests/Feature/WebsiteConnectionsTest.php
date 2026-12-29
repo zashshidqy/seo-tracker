@@ -58,24 +58,31 @@ class WebsiteConnectionsTest extends TestCase
             ->assertRedirect();
 
         $website = Website::query()->where('domain', 'site-a.example.test')->firstOrFail();
-        $this->assertNotEmpty($website->verification_token);
+        // Never self-generates fake Google verification token
+        $this->assertNull($website->google_verification_token);
 
-        // Verify via meta tag (SSRF-safe)
+        // Paste official Google meta tag and check HEAD (SSRF-safe)
+        $googleToken = 'googleOfficialVerifyToken123456';
         Http::fake([
             'https://site-a.example.test*' => Http::response(
-                '<!doctype html><html><head><meta name="seo-tracker-verification" content="'.$website->verification_token.'"></head><body><h1>Hello</h1></body></html>',
+                '<!doctype html><html><head><meta name="google-site-verification" content="'.$googleToken.'" /></head><body><h1>Hello</h1></body></html>',
                 200,
                 ['Content-Type' => 'text/html']
             ),
         ]);
 
         $this->actingAs($admin)
-            ->post(route('websites.verify', $website), ['method' => WebsiteVerificationMethod::MetaTag->value])
+            ->post(route('websites.verify', $website), [
+                'method' => WebsiteVerificationMethod::MetaTag->value,
+                'verification_code' => '<meta name="google-site-verification" content="'.$googleToken.'" />',
+            ])
             ->assertRedirect(route('websites.show', $website))
             ->assertSessionHas('status');
 
         $website->refresh();
-        $this->assertSame(WebsiteVerificationStatus::Verified, $website->verification_status);
+        // Meta tag detection marks TagDetected, NOT GSC Connected / fully Verified until GSC confirms
+        $this->assertSame(WebsiteVerificationStatus::TagDetected, $website->verification_status);
+        $this->assertFalse($website->isGscConnected());
 
         // Map GSC property & disconnect
         $gsc = GscConnection::factory()->create([

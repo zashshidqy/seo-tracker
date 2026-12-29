@@ -50,11 +50,16 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/websites', [WebsiteConnectionController::class, 'index'])->name('websites.index');
     Route::post('/websites/switch', [WebsiteConnectionController::class, 'switch'])->name('websites.switch');
     Route::get('/websites/{website}', [WebsiteConnectionController::class, 'show'])->name('websites.show');
+    Route::get('/websites/{website}/verification-file', [WebsiteConnectionController::class, 'downloadVerificationFile'])
+        ->name('websites.verification-file');
     Route::middleware('role:admin')->group(function () {
         Route::post('/websites', [WebsiteConnectionController::class, 'store'])
             ->middleware('throttle:sensitive-mutations')
             ->name('websites.store');
         Route::put('/websites/{website}', [WebsiteConnectionController::class, 'update'])->name('websites.update');
+        Route::post('/websites/{website}/verification-code', [WebsiteConnectionController::class, 'saveVerificationCode'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.verification-code');
         Route::post('/websites/{website}/verify', [WebsiteConnectionController::class, 'verify'])
             ->middleware('throttle:sensitive-mutations')
             ->name('websites.verify');
