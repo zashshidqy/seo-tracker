@@ -293,21 +293,20 @@
             </div>
 
             <div class="mb-2">
-                <label for="confirm_email_seo_checker" class="nb-label">
-                    Masukkan email akun Admin Anda untuk melanjutkan <span class="text-danger">*</span>
+                <label for="confirm_password_seo_checker" class="nb-label">
+                    Masukkan password akun Admin Anda untuk melanjutkan <span class="text-danger">*</span>
                 </label>
                 <input
-                    type="email"
-                    id="confirm_email_seo_checker"
-                    name="confirm_email"
-                    class="form-control nb-input {{ $oldFeature === 'seo_checker' && $errors->has('confirm_email') ? 'is-invalid' : '' }}"
-                    placeholder="Masukkan email Admin yang sedang login"
-                    value="{{ $oldFeature === 'seo_checker' ? old('confirm_email') : '' }}"
-                    autocomplete="off"
+                    type="password"
+                    id="confirm_password_seo_checker"
+                    name="confirm_password"
+                    class="form-control nb-input {{ $oldFeature === 'seo_checker' && $errors->has('confirm_password') ? 'is-invalid' : '' }}"
+                    placeholder="Masukkan password akun Admin yang sedang login"
+                    autocomplete="current-password"
                     required
                 >
                 @if ($oldFeature === 'seo_checker')
-                    @error('confirm_email')
+                    @error('confirm_password')
                         <div class="nb-error-text" role="alert">{{ $message }}</div>
                     @enderror
                 @endif
@@ -374,21 +373,20 @@
             </div>
 
             <div class="mb-2">
-                <label for="confirm_email_audit_history" class="nb-label">
-                    Masukkan email akun Admin Anda untuk melanjutkan <span class="text-danger">*</span>
+                <label for="confirm_password_audit_history" class="nb-label">
+                    Masukkan password akun Admin Anda untuk melanjutkan <span class="text-danger">*</span>
                 </label>
                 <input
-                    type="email"
-                    id="confirm_email_audit_history"
-                    name="confirm_email"
-                    class="form-control nb-input {{ $oldFeature === 'audit_history' && $errors->has('confirm_email') ? 'is-invalid' : '' }}"
-                    placeholder="Masukkan email Admin yang sedang login"
-                    value="{{ $oldFeature === 'audit_history' ? old('confirm_email') : '' }}"
-                    autocomplete="off"
+                    type="password"
+                    id="confirm_password_audit_history"
+                    name="confirm_password"
+                    class="form-control nb-input {{ $oldFeature === 'audit_history' && $errors->has('confirm_password') ? 'is-invalid' : '' }}"
+                    placeholder="Masukkan password akun Admin yang sedang login"
+                    autocomplete="current-password"
                     required
                 >
                 @if ($oldFeature === 'audit_history')
-                    @error('confirm_email')
+                    @error('confirm_password')
                         <div class="nb-error-text" role="alert">{{ $message }}</div>
                     @enderror
                 @endif
@@ -442,21 +440,20 @@
             </div>
 
             <div class="mb-2">
-                <label for="confirm_email_seo_issues" class="nb-label">
-                    Masukkan email akun Admin Anda untuk melanjutkan <span class="text-danger">*</span>
+                <label for="confirm_password_seo_issues" class="nb-label">
+                    Masukkan password akun Admin Anda untuk melanjutkan <span class="text-danger">*</span>
                 </label>
                 <input
-                    type="email"
-                    id="confirm_email_seo_issues"
-                    name="confirm_email"
-                    class="form-control nb-input {{ $oldFeature === 'seo_issues' && $errors->has('confirm_email') ? 'is-invalid' : '' }}"
-                    placeholder="Masukkan email Admin yang sedang login"
-                    value="{{ $oldFeature === 'seo_issues' ? old('confirm_email') : '' }}"
-                    autocomplete="off"
+                    type="password"
+                    id="confirm_password_seo_issues"
+                    name="confirm_password"
+                    class="form-control nb-input {{ $oldFeature === 'seo_issues' && $errors->has('confirm_password') ? 'is-invalid' : '' }}"
+                    placeholder="Masukkan password akun Admin yang sedang login"
+                    autocomplete="current-password"
                     required
                 >
                 @if ($oldFeature === 'seo_issues')
-                    @error('confirm_email')
+                    @error('confirm_password')
                         <div class="nb-error-text" role="alert">{{ $message }}</div>
                     @enderror
                 @endif
