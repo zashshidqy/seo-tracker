@@ -16,7 +16,7 @@
 
     <x-nb.page-header
         title="Data Management (Khusus Administrator)"
-        description="Kelola reset data secara terisolasi untuk modul SEO Checker, Audit History, dan SEO Issues dengan mekanisme arsip soft delete, transaksi database, konfirmasi email Admin, dan pencatatan audit log."
+        description="Kelola reset data secara terisolasi untuk modul SEO Checker, Audit History, dan SEO Issues dengan mekanisme arsip soft delete, transaksi database, verifikasi password Admin, dan pencatatan audit log."
         :accent="true"
     >
         <x-slot:badges>
