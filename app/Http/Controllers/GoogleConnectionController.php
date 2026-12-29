@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Google\SelectGscPropertyRequest;
 use App\Models\GscConnection;
 use App\Services\Google\OAuth\GoogleOAuthService;
+use App\Services\Google\OAuth\GoogleServiceAccountService;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Google\SearchConsole\GscApiException;
 use App\Services\Google\SearchConsole\GscSitesClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class GoogleConnectionController extends Controller
@@ -23,6 +25,7 @@ class GoogleConnectionController extends Controller
 
     public function __construct(
         private readonly GoogleOAuthService $oauthService,
+        private readonly GoogleServiceAccountService $serviceAccountService,
         private readonly GscConnectionService $connectionService,
         private readonly GscSitesClient $sitesClient,
     ) {}
@@ -35,7 +38,7 @@ class GoogleConnectionController extends Controller
         $properties = [];
         $propertiesError = null;
 
-        if ($connection !== null) {
+        if ($connection !== null && ! $connection->isCsvImport()) {
             try {
                 $properties = $this->sitesClient->listProperties($connection);
             } catch (GscApiException $exception) {
@@ -52,6 +55,8 @@ class GoogleConnectionController extends Controller
             : route('google.connection.show');
 
         return view('google.connection', [
+            'serviceAccount' => $this->serviceAccountService->statusSummary(),
+            'serviceAccountTestResult' => $request->session()->get('service_account_test_result'),
             'oauthConfigured' => $oauthConfigured,
             'redirectUri' => $this->oauthService->redirectUri(),
             'currentOrigin' => $currentOrigin,
@@ -63,6 +68,72 @@ class GoogleConnectionController extends Controller
             'properties' => $properties,
             'propertiesError' => $propertiesError,
         ]);
+    }
+
+    public function updateServiceAccount(Request $request): RedirectResponse
+    {
+        Gate::authorize('connect', GscConnection::class);
+
+        $validated = $request->validate([
+            'auth_mode' => ['required', Rule::in(['service_account', 'oauth'])],
+            'service_account_json' => ['nullable', 'string', 'max:20000'],
+            'service_account_file' => ['nullable', 'file', 'max:64'],
+        ]);
+
+        $this->serviceAccountService->setAuthMode((string) $validated['auth_mode'], $request->user(), $request->ip());
+
+        $rawJson = '';
+        if ($request->hasFile('service_account_file')) {
+            $rawJson = trim((string) file_get_contents($request->file('service_account_file')->getRealPath()));
+        } elseif (filled($validated['service_account_json'] ?? null)) {
+            $rawJson = trim((string) $validated['service_account_json']);
+        }
+
+        if ($rawJson !== '') {
+            $saved = $this->serviceAccountService->saveEncryptedCredentials($rawJson, $request->user(), $request->ip());
+            if (! $saved['ok']) {
+                return redirect()
+                    ->route('google.connection.show')
+                    ->with('error', $saved['message']);
+            }
+
+            return redirect()
+                ->route('google.connection.show')
+                ->with('status', $saved['message']);
+        }
+
+        return redirect()
+            ->route('google.connection.show')
+            ->with('status', 'Mode koneksi Google Search Console berhasil diperbarui ke: '.strtoupper((string) $validated['auth_mode']).'.');
+    }
+
+    public function testServiceAccount(Request $request): RedirectResponse
+    {
+        Gate::authorize('connect', GscConnection::class);
+
+        $result = $this->serviceAccountService->testConnection();
+
+        return redirect()
+            ->route('google.connection.show')
+            ->with('service_account_test_result', [
+                'ok' => $result['ok'],
+                'api_enabled' => $result['api_enabled'],
+                'properties_count' => count($result['properties']),
+                'properties' => $result['properties'],
+                'message' => $result['message'],
+            ])
+            ->with($result['ok'] ? 'status' : 'error', $result['message']);
+    }
+
+    public function clearServiceAccount(Request $request): RedirectResponse
+    {
+        Gate::authorize('connect', GscConnection::class);
+
+        $this->serviceAccountService->clearEncryptedCredentials($request->user(), $request->ip());
+
+        return redirect()
+            ->route('google.connection.show')
+            ->with('status', 'Kredensial Service Account tersimpan berhasil dihapus dari server.');
     }
 
     public function connect(Request $request): RedirectResponse

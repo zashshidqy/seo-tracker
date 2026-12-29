@@ -44,9 +44,12 @@
     @endif
 
     @if ($variant === 'loading')
-        <div class="mt-3" aria-hidden="true">
-            <div class="nb-skeleton-line" style="width: 65%;"></div>
-            <div class="nb-skeleton-line" style="width: 45%;"></div>
+        <div class="mt-3 mx-auto" style="max-width: 360px;" aria-hidden="true">
+            <div class="nb-queue-progress mb-2">
+                <div class="nb-queue-progress-indeterminate"></div>
+            </div>
+            <div class="nb-skeleton-line" style="width: 68%;"></div>
+            <div class="nb-skeleton-line" style="width: 48%;"></div>
         </div>
     @endif
 

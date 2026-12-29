@@ -9,6 +9,16 @@ Format mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+- **Multi-Website GSC-Only Platform, Verification Wizard, Keyword Automation & SaaS Foundation (`feat/simple-gsc-website-connection`):**
+  - **Queue Loading Feedback & Sidebar Scroll Preservation:** Pelacakan antrean `background_job_runs` (`JobProgressTracker`, `GET /jobs/status`, status bar persisten lintas halaman dengan spinner & progress aktual) dan pelestarian posisi scroll sidebar desktop via `#nbSidebarScroll` + `sessionStorage`.
+  - **SEO Checker Staff-Friendly & Yoast Optionality:** Katalog penjelasan ramah Staff untuk seluruh 21 rule (`SeoIssueExplanationCatalog`) dengan dampak, solusi, contoh, panduan severity, label *"Tidak dapat diperiksa"* tanpa mengubah rumus SEO Score, serta penghapusan ketergantungan wajib Yoast pada System Health & audit.
+  - **Simplified Website Connection & 4-Step Verification Wizard:** CRUD multi-website terisolasi (`websites`, `website_user`, `app:backfill-default-website --dry-run`), verifikasi kepemilikan resmi Google (HTML Meta Tag di `<head>` sebagai opsi utama URL-prefix, DNS TXT untuk Domain Property, HTML File + download, pengecekan GA/GTM jujur tanpa auto-verify), serta `GenericWebsiteConnector` SSRF-safe untuk website non-WordPress.
+  - **Google Search Console Service Account & CSV Fallback:** `GoogleServiceAccountService` (JWT RS256 server-to-server `webmasters.readonly`, penyimpanan JSON terenkripsi di server, uji akses API nyata tanpa popup OAuth berulang), OAuth 2.0 tetap aktif sebagai alternatif, serta `GscCsvImportService` 2-tahap (pratinjau → konfirmasi import, deduplikasi, label manual CSV).
+  - **Automatic Keyword Inventory & GSC-Only Competitor Management:** Otomatisasi pengisian Keyword Inventory dari `GscSyncService`, overview tren aktual (`Meningkat`/`Menurun` vs sync sebelumnya), preset periode `1W/1M/3M/6M/1Y/Kustom`, AJAX search, Global Website Selector (otomatis tampil saat >1 website), manajemen kompetitor manual CRUD, dan perbandingan antar-properti GSC milik sendiri tanpa klaim ranking kompetitor palsu.
+  - **Subscription Foundation & Password-Protected Admin Reset:** Fondasi paket, trial, Internal Mode vs Commercial Mode, pemisahan entitlement dari RBAC, `NullPaymentGateway`, serta peningkatan Admin Data Reset wajib verifikasi password (`Hash::check`) dengan `$dontFlash`.
+  - **Testing & QA:** Suite pengujian otomatis meningkat menjadi **214 passed (2,659 assertions)**, Pint lulus, Vite build sukses, serta audit responsif 14 viewport (`320px`–`1920px`) bebas overflow/error.
+
 ### Changed
 - **Internship Report Core Scope (`refactor/internship-report-scope`):**
   - Menambahkan mekanisme feature flag non-destruktif di `config/seo.php` (`SEO_FEATURE_KEYWORD_MONITOR`, `SEO_FEATURE_ARTICLE_PERFORMANCE`, `SEO_FEATURE_AI_ASSISTANT` — seluruhnya default `false`) beserta middleware `EnsureFeatureEnabled` (`feature` alias di `bootstrap/app.php`).

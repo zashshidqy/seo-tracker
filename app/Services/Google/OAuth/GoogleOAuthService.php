@@ -140,6 +140,19 @@ class GoogleOAuthService
             throw new GscApiException('GSC_DISCONNECTED', 'Koneksi Google Search Console sudah diputus.', 401, false);
         }
 
+        if ($connection->isServiceAccount()) {
+            return app(GoogleServiceAccountService::class)->getAccessToken();
+        }
+
+        if ($connection->isCsvImport()) {
+            throw new GscApiException(
+                'GSC_MANUAL_CSV_ONLY',
+                'Koneksi ini bersumber dari Manual CSV Import dan tidak memiliki token Google Search Console API.',
+                400,
+                false
+            );
+        }
+
         $tokenData = is_array($connection->encrypted_token) ? $connection->encrypted_token : [];
         $accessToken = (string) ($tokenData['access_token'] ?? '');
 

@@ -10,6 +10,7 @@ use App\Services\Articles\DomainAllowlistService;
 use App\Services\Seo\AuditComparisonService;
 use App\Services\Seo\Scoring\SeoScoringService;
 use App\Services\Seo\SeoAuditService;
+use App\Services\Seo\SeoIssueExplanationCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -111,6 +112,7 @@ class AuditController extends Controller
             'audit' => $audit,
             'categorySummary' => $categorySummary,
             'scoreBand' => $scoreBand,
+            'explanationCatalog' => app(SeoIssueExplanationCatalog::class),
         ]);
     }
 

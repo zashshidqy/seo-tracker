@@ -46,7 +46,7 @@ class AdminDataManagementResetTest extends TestCase
             $this->actingAs($nonAdmin)
                 ->post(route('admin.data-management.reset'), [
                     'feature' => AdminResetFeature::SeoIssues->value,
-                    'confirm_email' => $nonAdmin->email,
+                    'confirm_password' => 'password',
                 ])
                 ->assertForbidden();
         }
@@ -56,34 +56,36 @@ class AdminDataManagementResetTest extends TestCase
         $this->assertSame(1, SeoIssue::query()->count());
     }
 
-    public function test_admin_reset_rejects_empty_invalid_or_mismatched_email_on_backend(): void
+    public function test_admin_reset_rejects_empty_or_wrong_password_on_backend(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin.utama@asatechid.com']);
-        $otherAdmin = User::factory()->admin()->create(['email' => 'admin.lain@asatechid.com']);
+        $admin = User::factory()->admin()->create([
+            'email' => 'admin.utama@asatechid.com',
+            'password' => 'SecretAdminPass123!',
+        ]);
         $article = Article::factory()->create(['created_by' => $admin->id]);
         $audit = Audit::factory()->create(['article_id' => $article->id]);
         SeoIssue::factory()->create(['audit_id' => $audit->id]);
 
-        // Empty email
+        // Empty password
         $this->actingAs($admin)
             ->from(route('admin.data-management.index'))
             ->post(route('admin.data-management.reset'), [
                 'feature' => AdminResetFeature::SeoIssues->value,
-                'confirm_email' => '',
+                'confirm_password' => '',
             ])
             ->assertRedirect(route('admin.data-management.index'))
-            ->assertSessionHasErrors('confirm_email');
+            ->assertSessionHasErrors('confirm_password');
 
-        // Wrong email (even another admin's email must be rejected!)
+        // Wrong password must be rejected server-side
         $this->actingAs($admin)
             ->from(route('admin.data-management.index'))
             ->post(route('admin.data-management.reset'), [
                 'feature' => AdminResetFeature::SeoIssues->value,
-                'confirm_email' => $otherAdmin->email,
+                'confirm_password' => 'WrongPassword999!',
             ])
             ->assertRedirect(route('admin.data-management.index'))
             ->assertSessionHasErrors([
-                'confirm_email' => 'Email konfirmasi tidak sesuai dengan akun Admin yang sedang login.',
+                'confirm_password' => 'Password konfirmasi tidak sesuai dengan akun Admin yang sedang login.',
             ]);
 
         $this->assertSame(1, SeoIssue::query()->count());
@@ -92,7 +94,7 @@ class AdminDataManagementResetTest extends TestCase
 
     public function test_reset_seo_issues_only_soft_deletes_issues_and_preserves_audits_and_articles(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com']);
+        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
         $article = Article::factory()->create([
             'created_by' => $admin->id,
             'focus_keyword' => 'pasang cctv cikarang',
@@ -105,7 +107,7 @@ class AdminDataManagementResetTest extends TestCase
 
         $response = $this->actingAs($admin)->post(route('admin.data-management.reset'), [
             'feature' => AdminResetFeature::SeoIssues->value,
-            'confirm_email' => 'admin@asatechid.com',
+            'confirm_password' => 'SecretAdminPass123!',
         ]);
 
         $response->assertRedirect(route('admin.data-management.index'));
@@ -121,7 +123,7 @@ class AdminDataManagementResetTest extends TestCase
         $this->assertDatabaseHas('articles', ['id' => $article->id, 'yoast_focus_keyword' => 'pasang cctv cikarang']);
         $this->assertDatabaseHas('gsc_connections', ['id' => $gsc->id]);
 
-        // Audit log recorded with required metadata
+        // Audit log recorded with required metadata and NEVER contains password
         $log = ActivityLog::query()->where('action', 'admin.data_reset.completed')->latest('id')->first();
         $this->assertNotNull($log);
         $this->assertSame($admin->id, $log->metadata['admin_id']);
@@ -129,11 +131,12 @@ class AdminDataManagementResetTest extends TestCase
         $this->assertSame('seo_issues', $log->metadata['feature']);
         $this->assertSame(1, $log->metadata['affected_issues']);
         $this->assertSame('completed', $log->metadata['status']);
+        $this->assertStringNotContainsString('SecretAdminPass123!', json_encode($log->metadata));
     }
 
     public function test_reset_audit_history_older_snapshots_preserves_latest_audit_per_article_and_articles(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com']);
+        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
         $article = Article::factory()->create(['created_by' => $admin->id]);
 
         $olderAudit1 = Audit::factory()->create(['article_id' => $article->id, 'seo_score' => 60.0]);
@@ -146,7 +149,7 @@ class AdminDataManagementResetTest extends TestCase
         $this->actingAs($admin)->post(route('admin.data-management.reset'), [
             'feature' => AdminResetFeature::AuditHistory->value,
             'scope' => AdminDataResetService::SCOPE_OLDER_SNAPSHOTS,
-            'confirm_email' => 'admin@asatechid.com',
+            'confirm_password' => 'SecretAdminPass123!',
         ])->assertRedirect(route('admin.data-management.index'))
             ->assertSessionHas('status');
 
@@ -163,7 +166,7 @@ class AdminDataManagementResetTest extends TestCase
 
     public function test_reset_seo_checker_clears_audits_and_issues_without_touching_protected_tables_and_pages_work(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com']);
+        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
         $article = Article::factory()->create([
             'created_by' => $admin->id,
             'focus_keyword' => 'vendor parkir',
@@ -186,7 +189,7 @@ class AdminDataManagementResetTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.data-management.reset'), [
             'feature' => AdminResetFeature::SeoChecker->value,
-            'confirm_email' => 'admin@asatechid.com',
+            'confirm_password' => 'SecretAdminPass123!',
         ])->assertRedirect(route('admin.data-management.index'))
             ->assertSessionHas('status');
 
@@ -215,7 +218,7 @@ class AdminDataManagementResetTest extends TestCase
 
     public function test_concurrent_reset_lock_and_transaction_failure_are_handled_safely(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com']);
+        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
         $article = Article::factory()->create(['created_by' => $admin->id]);
         $audit = Audit::factory()->create(['article_id' => $article->id]);
         SeoIssue::factory()->create(['audit_id' => $audit->id]);
@@ -227,7 +230,7 @@ class AdminDataManagementResetTest extends TestCase
         try {
             $this->actingAs($admin)->post(route('admin.data-management.reset'), [
                 'feature' => AdminResetFeature::SeoIssues->value,
-                'confirm_email' => 'admin@asatechid.com',
+                'confirm_password' => 'SecretAdminPass123!',
             ])->assertRedirect(route('admin.data-management.index'))
                 ->assertSessionHas('error');
 

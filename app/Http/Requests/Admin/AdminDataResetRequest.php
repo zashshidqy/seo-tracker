@@ -6,10 +6,14 @@ use App\Enums\AdminResetFeature;
 use App\Services\Admin\AdminDataResetService;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class AdminDataResetRequest extends FormRequest
 {
+    /** @var list<string> */
+    protected $dontFlash = ['confirm_password', 'password'];
+
     public function authorize(): bool
     {
         $user = $this->user();
@@ -29,16 +33,15 @@ class AdminDataResetRequest extends FormRequest
                 AdminDataResetService::SCOPE_OLDER_SNAPSHOTS,
                 AdminDataResetService::SCOPE_ALL_SNAPSHOTS,
             ])],
-            'confirm_email' => [
+            'confirm_password' => [
                 'required',
                 'string',
-                'email',
                 function (string $attribute, mixed $value, Closure $fail): void {
-                    $adminEmail = trim((string) ($this->user()?->email ?? ''));
-                    $submitted = trim((string) $value);
+                    $hashedPassword = (string) ($this->user()?->password ?? '');
+                    $submitted = (string) $value;
 
-                    if ($adminEmail === '' || ! hash_equals($adminEmail, $submitted)) {
-                        $fail('Email konfirmasi tidak sesuai dengan akun Admin yang sedang login.');
+                    if ($hashedPassword === '' || ! Hash::check($submitted, $hashedPassword)) {
+                        $fail('Password konfirmasi tidak sesuai dengan akun Admin yang sedang login.');
                     }
                 },
             ],
@@ -54,8 +57,7 @@ class AdminDataResetRequest extends FormRequest
             'feature.required' => 'Fitur target reset wajib dipilih.',
             'feature.in' => 'Fitur target reset tidak valid.',
             'scope.in' => 'Cakupan reset tidak valid.',
-            'confirm_email.required' => 'Email konfirmasi wajib diisi.',
-            'confirm_email.email' => 'Format email konfirmasi tidak valid.',
+            'confirm_password.required' => 'Password akun Admin wajib diisi untuk mengonfirmasi reset.',
         ];
     }
 }

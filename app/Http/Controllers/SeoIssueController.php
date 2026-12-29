@@ -6,6 +6,7 @@ use App\Enums\IssueSeverity;
 use App\Enums\IssueStatus;
 use App\Http\Requests\Seo\UpdateSeoIssueStatusRequest;
 use App\Models\SeoIssue;
+use App\Services\Seo\SeoIssueExplanationCatalog;
 use App\Services\Seo\SeoIssueService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,9 +61,14 @@ class SeoIssueController extends Controller
 
         $issue->load(['audit.article', 'histories' => fn ($query) => $query->with('user:id,name')->latest('id')]);
 
+        $catalog = app(SeoIssueExplanationCatalog::class);
+
         return view('seo-issues.show', [
             'issue' => $issue,
             'statuses' => IssueStatus::cases(),
+            'explanation' => $catalog->forKey((string) $issue->issue_key),
+            'priorityLabel' => $catalog->priorityLabel($issue->severity),
+            'severityGuide' => $catalog->severityGuide(),
         ]);
     }
 

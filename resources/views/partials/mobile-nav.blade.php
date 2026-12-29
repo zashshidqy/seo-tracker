@@ -13,14 +13,16 @@
             'ranking-monitor.*',
             'ai.*'
         ),
-        'performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
+        'performance' => request()->routeIs('performance.index', 'google.sync-runs.index', 'keyword-inventory.*'),
         'more' => request()->routeIs(
             'reports.*',
+            'websites.*',
             'profile.*',
             'settings.*',
             'users.*',
             'operations.*',
             'admin.data-management.*',
+            'admin.subscriptions.*',
             'google.connection.*',
             'google.connect',
             'google.callback'
@@ -182,6 +184,13 @@
         </div>
 
         <div class="nb-sheet-grid">
+            <a href="{{ route('keyword-inventory.index') }}" class="nb-sheet-link {{ request()->routeIs('keyword-inventory.*') ? 'is-active' : '' }}">
+                <i class="bi bi-key-fill" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">Keyword Inventory</div>
+                    <div class="small text-muted">Inventaris keyword website</div>
+                </div>
+            </a>
             <a href="{{ route('reports.index') }}" class="nb-sheet-link {{ request()->routeIs('reports.*') ? 'is-active' : '' }}">
                 <i class="bi bi-file-earmark-bar-graph-fill" aria-hidden="true"></i>
                 <div>
@@ -204,6 +213,13 @@
                 </div>
             </a>
             @if ($isAdmin)
+                <a href="{{ route('websites.index') }}" class="nb-sheet-link {{ request()->routeIs('websites.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-globe2" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Website Connections</div>
+                        <div class="small text-muted">Multi-website &amp; verifikasi</div>
+                    </div>
+                </a>
                 <a href="{{ route('google.connection.show') }}" class="nb-sheet-link {{ request()->routeIs('google.connection.*') ? 'is-active' : '' }}">
                     <i class="bi bi-google" aria-hidden="true"></i>
                     <div>
@@ -237,6 +253,13 @@
                     <div>
                         <div class="fw-bold">Data Management</div>
                         <div class="small text-muted">Reset data SEO terkendali</div>
+                    </div>
+                </a>
+                <a href="{{ route('admin.subscriptions.index') }}" class="nb-sheet-link {{ request()->routeIs('admin.subscriptions.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Subscriptions</div>
+                        <div class="small text-muted">Paket, trial &amp; internal mode</div>
                     </div>
                 </a>
                 @if ($featureAiAssistant)

@@ -12,6 +12,49 @@ document.addEventListener('DOMContentLoaded', () => {
     const shell = document.querySelector('.nb-shell');
     const collapseBtn = document.getElementById('nbSidebarCollapse');
 
+    // Desktop sidebar scroll position preservation across full-page navigation
+    const sidebarScroll = document.getElementById('nbSidebarScroll');
+    const sidebarScrollKey = 'nb-sidebar-scroll-top';
+    if (sidebarScroll) {
+        const persistSidebarScroll = () => {
+            try {
+                window.sessionStorage.setItem(sidebarScrollKey, String(Math.max(0, Math.round(sidebarScroll.scrollTop))));
+            } catch {
+                // Ignore storage restrictions
+            }
+        };
+
+        try {
+            const savedRaw = window.sessionStorage.getItem(sidebarScrollKey);
+            if (savedRaw !== null && /^\d+$/.test(savedRaw)) {
+                sidebarScroll.scrollTop = Number(savedRaw);
+            }
+        } catch {
+            // Ignore storage restrictions
+        }
+
+        // Only scroll active item into view if it is currently outside the sidebar scroll viewport
+        const activeNavLink = sidebarScroll.querySelector('.nb-nav-link.is-active');
+        if (activeNavLink) {
+            const containerRect = sidebarScroll.getBoundingClientRect();
+            const itemRect = activeNavLink.getBoundingClientRect();
+            const isAbove = itemRect.top < containerRect.top + 8;
+            const isBelow = itemRect.bottom > containerRect.bottom - 8;
+            if (isAbove || isBelow) {
+                activeNavLink.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                persistSidebarScroll();
+            }
+        }
+
+        sidebarScroll.addEventListener('scroll', persistSidebarScroll, { passive: true });
+        sidebarScroll.addEventListener('click', (event) => {
+            if (event.target instanceof Element && event.target.closest('a.nb-nav-link')) {
+                persistSidebarScroll();
+            }
+        });
+        window.addEventListener('pagehide', persistSidebarScroll);
+    }
+
     // Desktop collapsible sidebar persisted in localStorage
     const collapseStorageKey = 'nb-sidebar-collapsed';
     try {
@@ -648,4 +691,156 @@ document.addEventListener('DOMContentLoaded', () => {
             // Silently ignore invalid chart JSON
         }
     });
+
+    // Persistent Queue Activity Bar (bounded polling while active, stops on terminal)
+    const queueRegion = document.getElementById('nbQueueStatusRegion');
+    const queueList = document.getElementById('nbQueueStatusList');
+    if (queueRegion && queueList) {
+        const pollUrl = queueRegion.getAttribute('data-queue-poll-url');
+        const dismissKey = 'nb-dismissed-queue-runs';
+        const getDismissed = () => {
+            try {
+                const raw = window.sessionStorage.getItem(dismissKey);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? new Set(parsed) : new Set();
+            } catch {
+                return new Set();
+            }
+        };
+        const saveDismissed = (set) => {
+            try {
+                window.sessionStorage.setItem(dismissKey, JSON.stringify(Array.from(set).slice(-30)));
+            } catch {
+                // Ignore storage errors
+            }
+        };
+        const escapeHtml = (str) => String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+
+        const formatDuration = (seconds) => {
+            const total = Math.max(0, Number(seconds) || 0);
+            if (total < 60) return `${total}d`;
+            const m = Math.floor(total / 60);
+            const s = total % 60;
+            return `${m}m ${s}d`;
+        };
+
+        const renderQueueJobs = (jobs) => {
+            const dismissed = getDismissed();
+            const visible = (Array.isArray(jobs) ? jobs : []).filter((job) => !(job.is_terminal && dismissed.has(job.uuid)));
+            if (visible.length === 0) {
+                queueRegion.classList.add('d-none');
+                queueList.innerHTML = '';
+                return;
+            }
+            queueRegion.classList.remove('d-none');
+            queueList.innerHTML = visible.map((job) => {
+                const isTerminal = Boolean(job.is_terminal);
+                const pct = typeof job.progress_pct === 'number' ? job.progress_pct : null;
+                const iconHtml = !isTerminal
+                    ? '<span class="nb-spinner" aria-hidden="true"></span>'
+                    : (job.status === 'completed'
+                        ? '<i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>'
+                        : (job.status === 'failed'
+                            ? '<i class="bi bi-exclamation-octagon-fill text-danger" aria-hidden="true"></i>'
+                            : '<i class="bi bi-slash-circle-fill text-warning" aria-hidden="true"></i>'));
+                const metaParts = [`<span>Modul: <strong>${escapeHtml(job.module)}</strong></span>`];
+                if (job.started_at) metaParts.push(`<span>Mulai: <strong>${escapeHtml(job.started_at)}</strong></span>`);
+                metaParts.push(`<span>Durasi: <strong>${formatDuration(job.duration_seconds)}</strong></span>`);
+                if (job.total_items !== null && job.total_items !== undefined) {
+                    metaParts.push(`<span>Diproses: <strong>${Number(job.processed_items || 0)} / ${Number(job.total_items)}</strong></span>`);
+                } else if (Number(job.processed_items || 0) > 0) {
+                    metaParts.push(`<span>Diproses: <strong>${Number(job.processed_items)} item</strong></span>`);
+                }
+                if (Number(job.failed_items || 0) > 0) {
+                    metaParts.push(`<span class="text-danger">Gagal: <strong>${Number(job.failed_items)}</strong></span>`);
+                }
+                const badgeClass = `nb-badge nb-badge-${escapeHtml(job.badge_variant || 'neutral')}`;
+                const badgeText = escapeHtml(job.status_label) + (pct !== null && !isTerminal ? ` (${pct}%)` : '');
+                const dismissBtn = isTerminal
+                    ? `<button type="button" class="btn-nb btn-nb-sm" data-queue-dismiss="${escapeHtml(job.uuid)}" aria-label="Tutup notifikasi proses"><i class="bi bi-x-lg" aria-hidden="true"></i></button>`
+                    : '';
+                const progressHtml = !isTerminal
+                    ? `<div class="nb-queue-progress" role="progressbar" aria-label="Progres ${escapeHtml(job.job_name)}" ${pct !== null ? `aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"` : ''}>${pct === null || job.is_indeterminate ? '<div class="nb-queue-progress-indeterminate"></div>' : `<div class="nb-queue-progress-bar" style="width: ${pct}%;"></div>`}</div>`
+                    : '';
+                const errorHtml = job.error_message ? `<div class="nb-queue-error">${escapeHtml(job.error_message)}</div>` : '';
+
+                return `<div class="nb-queue-item nb-queue-item-${escapeHtml(job.status)}" data-job-uuid="${escapeHtml(job.uuid)}">
+                    <div class="nb-queue-item-head">
+                        <div class="nb-queue-item-title-wrap">
+                            ${iconHtml}
+                            <div class="min-w-0">
+                                <div class="nb-queue-title">${escapeHtml(job.job_name)}</div>
+                                <div class="nb-queue-meta">${metaParts.join('')}</div>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                            <span class="${badgeClass}"><span>${badgeText}</span></span>
+                            ${dismissBtn}
+                        </div>
+                    </div>
+                    ${progressHtml}
+                    ${errorHtml}
+                </div>`;
+            }).join('');
+        };
+
+        queueRegion.addEventListener('click', (event) => {
+            const btn = event.target instanceof Element ? event.target.closest('[data-queue-dismiss]') : null;
+            if (!btn) return;
+            const uuid = btn.getAttribute('data-queue-dismiss');
+            if (!uuid) return;
+            const dismissed = getDismissed();
+            dismissed.add(uuid);
+            saveDismissed(dismissed);
+            btn.closest('.nb-queue-item')?.remove();
+            if (!queueList.querySelector('.nb-queue-item')) {
+                queueRegion.classList.add('d-none');
+            }
+        });
+
+        // Hide already-dismissed terminal items on initial SSR render
+        const initialDismissed = getDismissed();
+        queueList.querySelectorAll('.nb-queue-item[data-job-uuid]').forEach((el) => {
+            const uuid = el.getAttribute('data-job-uuid');
+            if (uuid && initialDismissed.has(uuid) && el.querySelector('[data-queue-dismiss]')) {
+                el.remove();
+            }
+        });
+        if (!queueList.querySelector('.nb-queue-item')) {
+            queueRegion.classList.add('d-none');
+        }
+
+        if (pollUrl && queueRegion.getAttribute('data-queue-has-active') === '1') {
+            let pollCount = 0;
+            const maxPolls = 60;
+            const queueTimer = window.setInterval(async () => {
+                pollCount += 1;
+                if (pollCount > maxPolls) {
+                    window.clearInterval(queueTimer);
+                    return;
+                }
+                try {
+                    const res = await fetch(pollUrl, {
+                        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin',
+                    });
+                    if (!res.ok) {
+                        window.clearInterval(queueTimer);
+                        return;
+                    }
+                    const payload = await res.json();
+                    renderQueueJobs(payload.jobs || []);
+                    if (!payload.has_active) {
+                        window.clearInterval(queueTimer);
+                    }
+                } catch {
+                    // Stop quietly on repeated failures after maxPolls
+                }
+            }, 3000);
+        }
+    }
 });

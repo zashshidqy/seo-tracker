@@ -21,12 +21,19 @@ use App\Policies\ManagedKeywordPolicy;
 use App\Policies\SeoIssuePolicy;
 use App\Policies\UserPolicy;
 use App\Services\Dashboard\DashboardSummaryService;
+use App\Services\Keywords\CompetitorProviderInterface;
+use App\Services\Keywords\UnconfiguredCompetitorProvider;
 use App\Services\Ranking\RankingBetaSettingsService;
 use App\Services\Ranking\RankingProviderInterface;
 use App\Services\Ranking\UnconfiguredRankingProvider;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Crawler\NativeDnsResolver;
 use App\Services\Settings\MaintenanceModeService;
+use App\Services\Subscriptions\NullPaymentGateway;
+use App\Services\Subscriptions\PaymentGatewayInterface;
+use App\Services\Websites\DnsTxtResolverInterface;
+use App\Services\Websites\NativeDnsTxtResolver;
+use App\Services\Websites\WebsiteAccessService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -44,7 +51,10 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(DnsResolverInterface::class, NativeDnsResolver::class);
+        $this->app->bind(DnsTxtResolverInterface::class, NativeDnsTxtResolver::class);
         $this->app->bind(RankingProviderInterface::class, UnconfiguredRankingProvider::class);
+        $this->app->bind(CompetitorProviderInterface::class, UnconfiguredCompetitorProvider::class);
+        $this->app->bind(PaymentGatewayInterface::class, NullPaymentGateway::class);
     }
 
     /**
@@ -88,6 +98,21 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('partials.topbar', function (\Illuminate\View\View $view): void {
             $view->with('gscTopbarStatus', app(DashboardSummaryService::class)->getTopbarGscStatus());
+
+            $user = auth()->user();
+            if ($user instanceof User) {
+                try {
+                    $websiteAccess = app(WebsiteAccessService::class);
+                    $view->with('topbarWebsites', $websiteAccess->accessibleWebsites($user));
+                    $view->with('topbarActiveWebsite', $websiteAccess->resolveSelectedWebsite(request()));
+                } catch (\Throwable) {
+                    $view->with('topbarWebsites', collect());
+                    $view->with('topbarActiveWebsite', null);
+                }
+            } else {
+                $view->with('topbarWebsites', collect());
+                $view->with('topbarActiveWebsite', null);
+            }
         });
 
         View::composer(['partials.topbar', 'layouts.app', 'auth.login'], function (\Illuminate\View\View $view): void {

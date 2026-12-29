@@ -37,6 +37,7 @@
                         </x-nb.alert>
                     @endif
                     @include('partials.alerts')
+                    @include('partials.queue-status-bar')
                     @yield('content')
                 </div>
             </main>

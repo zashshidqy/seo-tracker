@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminDataManagementController;
+use App\Http\Controllers\AdminSubscriptionController;
 use App\Http\Controllers\AiSeoAssistantController;
 use App\Http\Controllers\AiUsageController;
 use App\Http\Controllers\ArticleController;
@@ -11,6 +12,8 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
+use App\Http\Controllers\JobStatusController;
+use App\Http\Controllers\KeywordInventoryController;
 use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OperationsMonitorController;
@@ -20,6 +23,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WebsiteConnectionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -40,6 +44,43 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
+    Route::get('/jobs/status', [JobStatusController::class, 'index'])->name('jobs.status');
+
+    // Website Connections (multi-website ownership & access enforced in controller/service)
+    Route::get('/websites', [WebsiteConnectionController::class, 'index'])->name('websites.index');
+    Route::post('/websites/switch', [WebsiteConnectionController::class, 'switch'])->name('websites.switch');
+    Route::get('/websites/{website}', [WebsiteConnectionController::class, 'show'])->name('websites.show');
+    Route::get('/websites/{website}/verification-file', [WebsiteConnectionController::class, 'downloadVerificationFile'])
+        ->name('websites.verification-file');
+    Route::middleware('role:admin')->group(function () {
+        Route::post('/websites', [WebsiteConnectionController::class, 'store'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.store');
+        Route::put('/websites/{website}', [WebsiteConnectionController::class, 'update'])->name('websites.update');
+        Route::post('/websites/{website}/verification-code', [WebsiteConnectionController::class, 'saveVerificationCode'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.verification-code');
+        Route::post('/websites/{website}/verify', [WebsiteConnectionController::class, 'verify'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.verify');
+        Route::post('/websites/{website}/sync', [WebsiteConnectionController::class, 'sync'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.sync');
+        Route::post('/websites/{website}/connect-service-account', [WebsiteConnectionController::class, 'connectServiceAccount'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.connect-service-account');
+        Route::post('/websites/{website}/gsc-csv/preview', [WebsiteConnectionController::class, 'previewGscCsv'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.gsc-csv.preview');
+        Route::post('/websites/{website}/gsc-csv/import', [WebsiteConnectionController::class, 'confirmGscCsvImport'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.gsc-csv.import');
+        Route::post('/websites/{website}/gsc-property', [WebsiteConnectionController::class, 'mapGscProperty'])
+            ->name('websites.gsc-property');
+        Route::post('/websites/{website}/disconnect-gsc', [WebsiteConnectionController::class, 'disconnectGsc'])
+            ->name('websites.disconnect-gsc');
+        Route::delete('/websites/{website}', [WebsiteConnectionController::class, 'destroy'])->name('websites.destroy');
+    });
 
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
@@ -100,6 +141,28 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('google.sync');
     Route::get('/google/sync-runs', [GscPerformanceController::class, 'syncRuns'])->name('google.sync-runs.index');
     Route::get('/google/sync-runs/{syncRun}/status', [GscPerformanceController::class, 'syncRunStatus'])->name('google.sync-runs.status');
+
+    // Keyword Inventory (multi-website isolated keyword hub)
+    Route::get('/keyword-inventory', [KeywordInventoryController::class, 'index'])->name('keyword-inventory.index');
+    Route::get('/keyword-inventory/search', [KeywordInventoryController::class, 'search'])
+        ->middleware('throttle:60,1')
+        ->name('keyword-inventory.search');
+    Route::post('/keyword-inventory', [KeywordInventoryController::class, 'store'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.store');
+    Route::post('/keyword-inventory/sync', [KeywordInventoryController::class, 'sync'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.sync');
+    Route::get('/keyword-inventory/{keywordItem}', [KeywordInventoryController::class, 'show'])->name('keyword-inventory.show');
+    Route::patch('/keyword-inventory/{keywordItem}', [KeywordInventoryController::class, 'update'])->name('keyword-inventory.update');
+    Route::post('/keyword-inventory/{keywordItem}/competitors', [KeywordInventoryController::class, 'storeCompetitor'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.competitors.store');
+    Route::patch('/keyword-inventory/{keywordItem}/competitors/{competitor}', [KeywordInventoryController::class, 'updateCompetitor'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.competitors.update');
+    Route::delete('/keyword-inventory/{keywordItem}/competitors/{competitor}', [KeywordInventoryController::class, 'destroyCompetitor'])
+        ->name('keyword-inventory.competitors.destroy');
 
     // Keyword Monitor (GSC-Only Website/Query Performance — temporarily disabled via feature flag)
     Route::middleware('feature:keyword_monitor')->group(function () {
@@ -175,6 +238,15 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('/ai-usage/admin/users/{user}/quota', [AiUsageController::class, 'updateUserQuota'])->name('ai.usage.admin.user-quota');
         });
         Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
+        Route::post('/google/service-account', [GoogleConnectionController::class, 'updateServiceAccount'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google.service-account.update');
+        Route::post('/google/service-account/test', [GoogleConnectionController::class, 'testServiceAccount'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google.service-account.test');
+        Route::delete('/google/service-account', [GoogleConnectionController::class, 'clearServiceAccount'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google.service-account.clear');
         Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])
             ->middleware('throttle:sensitive-mutations')
             ->name('google.connect');
@@ -193,6 +265,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/admin/data-management/reset', [AdminDataManagementController::class, 'reset'])
             ->middleware('throttle:sensitive-mutations')
             ->name('admin.data-management.reset');
+
+        Route::get('/admin/subscriptions', [AdminSubscriptionController::class, 'index'])->name('admin.subscriptions.index');
+        Route::put('/admin/subscriptions/settings', [AdminSubscriptionController::class, 'updateSettings'])->name('admin.subscriptions.settings.update');
+        Route::post('/admin/subscriptions/plans', [AdminSubscriptionController::class, 'storePlan'])->name('admin.subscriptions.plans.store');
+        Route::patch('/admin/subscriptions/plans/{plan}/toggle', [AdminSubscriptionController::class, 'togglePlan'])->name('admin.subscriptions.plans.toggle');
+        Route::post('/admin/subscriptions/assign', [AdminSubscriptionController::class, 'assign'])->name('admin.subscriptions.assign');
 
         Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');

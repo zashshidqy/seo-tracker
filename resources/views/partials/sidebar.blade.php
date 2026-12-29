@@ -26,10 +26,12 @@
         'ai_assistant' => request()->routeIs('ai.assistant.index', 'ai.assistant.show'),
         'ai_usage' => request()->routeIs('ai.usage.index'),
         'gsc_performance' => request()->routeIs('performance.index', 'google.sync-runs.index'),
+        'keyword_inventory' => request()->routeIs('keyword-inventory.*'),
         'keyword_monitor' => request()->routeIs('keywords.index', 'keywords.show'),
         'article_performance' => request()->routeIs('article-performance.index', 'article-performance.show'),
         'ranking_monitor' => request()->routeIs('ranking-monitor.*'),
         'reports' => request()->routeIs('reports.index'),
+        'websites' => request()->routeIs('websites.*'),
         'google_connection' => request()->routeIs(
             'google.connection.show',
             'google.connect',
@@ -42,6 +44,7 @@
         'users' => request()->routeIs('users.index', 'users.create', 'users.edit'),
         'operations' => request()->routeIs('operations.index'),
         'data_management' => request()->routeIs('admin.data-management.*'),
+        'subscriptions' => request()->routeIs('admin.subscriptions.*'),
         'ai_admin' => request()->routeIs('ai.usage.admin'),
         'profile' => request()->routeIs('profile.show'),
     ];
@@ -49,6 +52,7 @@
     $seoToolsGroupActive = $navActive['seo_checker']
         || $navActive['audit_history']
         || $navActive['seo_issues']
+        || $navActive['keyword_inventory']
         || ($featureRankingBeta && $navActive['ranking_monitor'])
         || ($featureAiAssistant && ($navActive['ai_assistant'] || $navActive['ai_usage']));
 @endphp
@@ -69,7 +73,7 @@
         </a>
     </div>
 
-    <div class="nb-sidebar-scroll">
+    <div id="nbSidebarScroll" class="nb-sidebar-scroll" data-sidebar-scroll>
         @if ($isAdmin)
             {{-- ADMIN NAVIGATION (Full Administrative Access Preserved) --}}
             <nav class="nb-nav-section" aria-label="Dashboard">
@@ -212,6 +216,19 @@
                             </span>
                         </a>
                     </li>
+                    <li>
+                        <a
+                            href="{{ route('keyword-inventory.index') }}"
+                            class="nb-nav-link {{ $navActive['keyword_inventory'] ? 'is-active' : '' }}"
+                            title="Keyword Inventory"
+                            @if($navActive['keyword_inventory']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-key-fill" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Keyword Inventory</span>
+                            </span>
+                        </a>
+                    </li>
                     @if($featureKeywordMonitor)
                         <li>
                             <a
@@ -287,6 +304,19 @@
                 <ul class="nb-nav-list">
                     <li>
                         <a
+                            href="{{ route('websites.index') }}"
+                            class="nb-nav-link {{ $navActive['websites'] ? 'is-active' : '' }}"
+                            title="Website Connections"
+                            @if($navActive['websites']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-globe2" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Website Connections</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
                             href="{{ route('google.connection.show') }}"
                             class="nb-nav-link {{ $navActive['google_connection'] ? 'is-active' : '' }}"
                             title="Google Connection"
@@ -347,6 +377,19 @@
                             <span class="nb-nav-link-left">
                                 <i class="bi bi-database-gear" aria-hidden="true"></i>
                                 <span class="nb-sidebar-text">Data Management</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ route('admin.subscriptions.index') }}"
+                            class="nb-nav-link {{ $navActive['subscriptions'] ? 'is-active' : '' }}"
+                            title="Subscriptions"
+                            @if($navActive['subscriptions']) aria-current="page" @endif
+                        >
+                            <span class="nb-nav-link-left">
+                                <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>
+                                <span class="nb-sidebar-text">Subscriptions</span>
                             </span>
                         </a>
                     </li>
@@ -470,6 +513,18 @@
                                     <span class="nb-nav-link-left">
                                         <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
                                         <span class="nb-sidebar-text">SEO Issues</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a
+                                    href="{{ route('keyword-inventory.index') }}"
+                                    class="nb-nav-link nb-nav-sublink {{ $navActive['keyword_inventory'] ? 'is-active' : '' }}"
+                                    @if($navActive['keyword_inventory']) aria-current="page" @endif
+                                >
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-key-fill" aria-hidden="true"></i>
+                                        <span class="nb-sidebar-text">Keyword Inventory</span>
                                     </span>
                                 </a>
                             </li>
