@@ -5,6 +5,15 @@
 @section('page_title', $item->keyword)
 
 @section('content')
+    @php
+        $relevanceLabels = [
+            'high' => 'Relevansi Tinggi',
+            'medium' => 'Relevansi Sedang',
+            'low' => 'Relevansi Rendah',
+            'monitoring' => 'Dipantau',
+        ];
+    @endphp
+
     <x-nb.page-header
         :title="$item->keyword"
         :description="'Website: '.$item->website->name.' ('.$item->website->domain.')'"
@@ -46,7 +55,7 @@
                     </div>
                     <div class="nb-kv-row">
                         <dt>URL Halaman</dt>
-                        <dd>{{ $item->page_url ?: 'Belum tertaut' }}</dd>
+                        <dd class="text-break">{{ $item->page_url ?: 'Belum tertaut' }}</dd>
                     </div>
                     <div class="nb-kv-row">
                         <dt>Periode Data</dt>
@@ -91,16 +100,43 @@
                     </form>
                 @endif
             </x-nb.card>
+
+            @if (! empty($multiPropertyComparisons))
+                <x-nb.card title="Perbandingan Performa Antar-Properti GSC Terhubung" subtitle="Hanya membandingkan properti website internal yang Anda miliki aksesnya — bukan ranking website kompetitor eksternal">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered border-dark mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>Website / Properti</th>
+                                    <th class="text-end">Clicks</th>
+                                    <th class="text-end">Impressions</th>
+                                    <th class="text-end">Avg Pos</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($multiPropertyComparisons as $peer)
+                                    <tr>
+                                        <td>
+                                            <div class="fw-bold">{{ $peer['website_name'] }}</div>
+                                            <div class="text-muted">{{ $peer['property_url'] ?: $peer['domain'] }} ({{ $peer['data_source'] }})</div>
+                                        </td>
+                                        <td class="text-end tabular-nums">{{ $peer['clicks'] !== null ? number_format($peer['clicks']) : '—' }}</td>
+                                        <td class="text-end tabular-nums">{{ $peer['impressions'] !== null ? number_format($peer['impressions']) : '—' }}</td>
+                                        <td class="text-end tabular-nums">{{ $peer['avg_position'] !== null ? number_format($peer['avg_position'], 2) : '—' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </x-nb.card>
+            @endif
         </div>
 
         <div class="col-12 col-lg-6 d-flex flex-column gap-4">
-            <x-nb.card title="Informasi Kompetitor (Halaman Pertama Google)">
+            <x-nb.card title="Manajemen Kompetitor (Kebijakan GSC-Only)">
                 @if (! ($competitorLookup['available'] ?? false))
-                    <x-nb.alert variant="info" title="Sumber Data Kompetitor Otomatis Belum Tersedia" class="mb-3">
+                    <x-nb.alert variant="info" title="Data Ranking Kompetitor Otomatis Tidak Tersedia di GSC" class="mb-3">
                         {{ $competitorLookup['message'] }}
-                        <div class="small mt-1">
-                            Google Search Console tidak menyediakan posisi domain pihak lain. Anda tetap dapat mencatat domain kompetitor secara manual di bawah ini.
-                        </div>
                     </x-nb.alert>
                 @endif
 
@@ -108,24 +144,61 @@
                     <div class="d-flex flex-column gap-2 mb-3">
                         @foreach ($item->competitors as $comp)
                             <div class="nb-mobile-card-item">
-                                <div class="d-flex align-items-center justify-content-between gap-2">
-                                    <div class="fw-bold">{{ $comp->competitor_domain }}</div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <x-nb.badge variant="neutral">{{ strtoupper($comp->provider) }}</x-nb.badge>
-                                        @if ($canMutate)
-                                            <form method="POST" action="{{ route('keyword-inventory.competitors.destroy', [$item, $comp]) }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <x-nb.button type="submit" size="sm" variant="danger" icon="bi-trash3" aria-label="Hapus kompetitor"></x-nb.button>
-                                            </form>
-                                        @endif
+                                <div class="d-flex align-items-start justify-content-between gap-2">
+                                    <div>
+                                        <div class="fw-bold">
+                                            {{ $comp->competitor_name ? $comp->competitor_name.' — ' : '' }}{{ $comp->competitor_domain }}
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            <x-nb.badge variant="neutral">{{ $relevanceLabels[$comp->relevance_status ?? 'medium'] ?? 'Relevansi Sedang' }}</x-nb.badge>
+                                            <x-nb.badge variant="info">Manual</x-nb.badge>
+                                        </div>
                                     </div>
+                                    @if ($canMutate)
+                                        <form method="POST" action="{{ route('keyword-inventory.competitors.destroy', [$item, $comp]) }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <x-nb.button type="submit" size="sm" variant="danger" icon="bi-trash3" aria-label="Hapus kompetitor"></x-nb.button>
+                                        </form>
+                                    @endif
                                 </div>
                                 @if ($comp->competitor_url)
-                                    <div class="nb-mobile-card-url">{{ $comp->competitor_url }}</div>
+                                    <div class="nb-mobile-card-url mt-1">{{ $comp->competitor_url }}</div>
                                 @endif
                                 @if ($comp->notes)
-                                    <div class="small text-muted">{{ $comp->notes }}</div>
+                                    <div class="small text-muted mt-1">{{ $comp->notes }}</div>
+                                @endif
+
+                                @if ($canMutate)
+                                    <details class="mt-2 pt-2 border-top">
+                                        <summary class="small fw-semibold" style="cursor: pointer;">Edit Kompetitor</summary>
+                                        <form method="POST" action="{{ route('keyword-inventory.competitors.update', [$item, $comp]) }}" class="row g-2 mt-1">
+                                            @csrf
+                                            @method('PATCH')
+                                            <div class="col-12 col-sm-6">
+                                                <input type="text" name="competitor_name" value="{{ $comp->competitor_name }}" class="form-control form-control-sm nb-input" placeholder="Nama Pesaing">
+                                            </div>
+                                            <div class="col-12 col-sm-6">
+                                                <input type="text" name="competitor_domain" value="{{ $comp->competitor_domain }}" class="form-control form-control-sm nb-input" required>
+                                            </div>
+                                            <div class="col-12 col-sm-6">
+                                                <select name="relevance_status" class="form-select form-select-sm nb-input">
+                                                    @foreach ($relevanceLabels as $val => $label)
+                                                        <option value="{{ $val }}" @selected(($comp->relevance_status ?? 'medium') === $val)>{{ $label }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div class="col-12 col-sm-6">
+                                                <input type="url" name="competitor_url" value="{{ $comp->competitor_url }}" class="form-control form-control-sm nb-input" placeholder="https://...">
+                                            </div>
+                                            <div class="col-12">
+                                                <input type="text" name="notes" value="{{ $comp->notes }}" class="form-control form-control-sm nb-input" placeholder="Catatan observasi...">
+                                            </div>
+                                            <div class="col-12">
+                                                <x-nb.button type="submit" size="sm" variant="primary" icon="bi-save">Simpan</x-nb.button>
+                                            </div>
+                                        </form>
+                                    </details>
                                 @endif
                             </div>
                         @endforeach
@@ -136,8 +209,20 @@
                     <form method="POST" action="{{ route('keyword-inventory.competitors.store', $item) }}" class="row g-2">
                         @csrf
                         <div class="col-12 col-sm-6">
+                            <label for="competitor_name" class="nb-label mb-1">Nama Pesaing (Opsional)</label>
+                            <input id="competitor_name" type="text" name="competitor_name" class="form-control nb-input" placeholder="Misal: PT Kompetitor Utama">
+                        </div>
+                        <div class="col-12 col-sm-6">
                             <label for="competitor_domain" class="nb-label mb-1">Domain Kompetitor (Manual)</label>
                             <input id="competitor_domain" type="text" name="competitor_domain" class="form-control nb-input" placeholder="kompetitor.com" required>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label for="relevance_status" class="nb-label mb-1">Status Relevansi</label>
+                            <select id="relevance_status" name="relevance_status" class="form-select nb-input">
+                                @foreach ($relevanceLabels as $val => $label)
+                                    <option value="{{ $val }}" @selected($val === 'medium')>{{ $label }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <div class="col-12 col-sm-6">
                             <label for="competitor_url" class="nb-label mb-1">URL Halaman (Opsional)</label>
@@ -145,7 +230,7 @@
                         </div>
                         <div class="col-12">
                             <label for="notes" class="nb-label mb-1">Catatan (Opsional)</label>
-                            <input id="notes" type="text" name="notes" class="form-control nb-input" placeholder="Observasi konten kompetitor...">
+                            <input id="notes" type="text" name="notes" class="form-control nb-input" placeholder="Observasi struktur konten atau topik kompetitor...">
                         </div>
                         <div class="col-12">
                             <x-nb.button type="submit" size="sm" variant="secondary" icon="bi-plus-lg">Catat Kompetitor Manual</x-nb.button>

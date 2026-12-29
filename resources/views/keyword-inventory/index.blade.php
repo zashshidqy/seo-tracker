@@ -7,7 +7,7 @@
 @section('content')
     <x-nb.page-header
         title="Keyword Inventory per Website"
-        description="Pusat inventaris keyword terisolasi per website dari Google Search Console, input manual, dan analisis artikel internal — tanpa ketergantungan plugin Yoast dan tanpa angka dummy."
+        description="Pusat pengelolaan keyword otomatis dari Google Search Console, import CSV manual, dan analisis artikel internal — terisolasi per website tanpa ketergantungan plugin Yoast."
         :accent="true"
     >
         <x-slot:actions>
@@ -48,18 +48,76 @@
             @endif
         </x-nb.state>
     @else
-        <x-nb.card title="Pilih Website & Filter Keyword" class="mb-4">
+        {{-- Real Keyword Overview Metrics --}}
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-4 col-xl-2">
+                <x-nb.metric-card label="Total Keyword" :value="number_format($overview['total'])" icon="bi-key-fill" accent="primary" />
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <x-nb.metric-card label="Dengan Clicks" :value="number_format($overview['with_clicks'])" icon="bi-cursor-fill" accent="support" />
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <x-nb.metric-card label="Dengan Impressions" :value="number_format($overview['with_impressions'])" icon="bi-eye-fill" accent="secondary" />
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <x-nb.metric-card label="Meningkat" :value="number_format($overview['rising'])" icon="bi-graph-up-arrow" meta="vs sync sebelumnya" />
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <x-nb.metric-card label="Menurun" :value="number_format($overview['declining'])" icon="bi-graph-down-arrow" meta="vs sync sebelumnya" />
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <x-nb.metric-card label="Belum Ada Data" :value="number_format($overview['without_fresh_data'])" icon="bi-clock-history" meta="Belum tersinkron" />
+            </div>
+        </div>
+
+        @if ($periodError)
+            <x-nb.alert variant="warning" title="Rentang Periode Tidak Valid" class="mb-4">
+                {{ $periodError }}
+            </x-nb.alert>
+        @endif
+
+        <x-nb.card title="Filter Keyword & Periode" class="mb-4">
+            {{-- Quick Period Preset Pills --}}
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <span class="small fw-bold text-muted me-1">Periode:</span>
+                @foreach ($periodPresets as $preset)
+                    @php
+                        $isActivePreset = $filters['period'] === $preset->value;
+                    @endphp
+                    @if ($preset->value !== 'custom')
+                        <a
+                            href="{{ route('keyword-inventory.index', array_merge(request()->except(['page', 'start_date', 'end_date']), ['website_id' => $selectedWebsite?->id, 'period' => $preset->value])) }}"
+                            class="btn-nb btn-nb-sm {{ $isActivePreset ? 'btn-nb-primary' : '' }}"
+                        >
+                            {{ $preset->label() }}
+                        </a>
+                    @endif
+                @endforeach
+                @if ($filters['period'] !== '' || $filters['start_date'] !== '' || $filters['end_date'] !== '')
+                    <a
+                        href="{{ route('keyword-inventory.index', array_merge(request()->except(['page', 'period', 'start_date', 'end_date']), ['website_id' => $selectedWebsite?->id])) }}"
+                        class="btn-nb btn-nb-sm"
+                    >
+                        Semua Periode
+                    </a>
+                @endif
+            </div>
+
             <form method="GET" action="{{ route('keyword-inventory.index') }}" class="row g-3 align-items-end">
-                <div class="col-12 col-md-4 col-lg-3">
-                    <label for="website_id" class="nb-label mb-1">Website</label>
-                    <select id="website_id" name="website_id" class="form-select nb-input" data-auto-submit>
-                        @foreach ($websites as $site)
-                            <option value="{{ $site->id }}" @selected($selectedWebsite?->id === $site->id)>
-                                {{ $site->name }} ({{ $site->domain }})
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+                @if ($websites->count() > 1)
+                    <div class="col-12 col-md-4 col-lg-3">
+                        <label for="website_id" class="nb-label mb-1">Website</label>
+                        <select id="website_id" name="website_id" class="form-select nb-input" data-auto-submit>
+                            @foreach ($websites as $site)
+                                <option value="{{ $site->id }}" @selected($selectedWebsite?->id === $site->id)>
+                                    {{ $site->name }} ({{ $site->domain }})
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                @else
+                    <input type="hidden" name="website_id" value="{{ $selectedWebsite?->id }}">
+                @endif
 
                 <div class="col-12 col-md-5 col-lg-3">
                     <label for="q" class="nb-label mb-1">Cari Keyword / URL (Server-side)</label>
@@ -109,13 +167,27 @@
                     </select>
                 </div>
 
+                @if ($websiteArticles->isNotEmpty())
+                    <div class="col-12 col-md-4 col-lg-3">
+                        <label for="article_id" class="nb-label mb-1">Artikel</label>
+                        <select id="article_id" name="article_id" class="form-select nb-input">
+                            <option value="">Semua Artikel</option>
+                            @foreach ($websiteArticles as $art)
+                                <option value="{{ $art->id }}" @selected($filters['article_id'] === $art->id)>
+                                    {{ \Illuminate\Support\Str::limit($art->title ?: $art->normalized_url, 48) }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
                 <div class="col-12 col-sm-6 col-lg-2">
-                    <label for="start_date" class="nb-label mb-1">Periode Mulai</label>
+                    <label for="start_date" class="nb-label mb-1">Kustom Mulai</label>
                     <input id="start_date" type="date" name="start_date" value="{{ $filters['start_date'] }}" class="form-control nb-input">
                 </div>
 
                 <div class="col-12 col-sm-6 col-lg-2">
-                    <label for="end_date" class="nb-label mb-1">Periode Akhir</label>
+                    <label for="end_date" class="nb-label mb-1">Kustom Akhir</label>
                     <input id="end_date" type="date" name="end_date" value="{{ $filters['end_date'] }}" class="form-control nb-input">
                 </div>
 
@@ -129,7 +201,7 @@
                     </select>
                 </div>
 
-                <div class="col-12 col-lg-6 d-flex flex-wrap gap-2 justify-content-lg-end">
+                <div class="col-12 col-lg-3 d-flex flex-wrap gap-2 justify-content-lg-end">
                     <x-nb.button :href="route('keyword-inventory.index', ['website_id' => $selectedWebsite?->id])" size="sm">Reset</x-nb.button>
                     <x-nb.button type="submit" variant="primary" size="sm" icon="bi-funnel-fill">Terapkan Filter</x-nb.button>
                 </div>
@@ -170,20 +242,20 @@
                         variant="empty"
                         icon="bi-key"
                         title="Belum ada keyword untuk website ini"
-                        description="Jalankan Sync GSC & Internal atau tambahkan keyword secara manual (tidak wajib menghubungkan GSC atau Yoast)."
+                        description="Hubungkan Google Search Console (otomatis terisi saat sync) atau tambahkan keyword manual."
                     />
                 @endforelse
             </x-slot:mobileCards>
 
             <x-slot:head>
                 <tr>
-                    <th>Keyword &amp; Halaman</th>
+                    <th>Keyword &amp; Artikel</th>
                     <th>Kategori &amp; Sumber</th>
                     <th class="text-end">Clicks</th>
                     <th class="text-end">Impressions</th>
                     <th class="text-end">CTR</th>
                     <th class="text-end">Avg. Position</th>
-                    <th>Diperbarui</th>
+                    <th>Last Updated</th>
                     <th class="text-end">Aksi</th>
                 </tr>
             </x-slot:head>
@@ -194,7 +266,9 @@
                         <a href="{{ route('keyword-inventory.show', $item) }}" class="fw-bold text-decoration-underline text-dark">
                             {{ $item->keyword }}
                         </a>
-                        <div class="small text-muted text-break">{{ $item->page_url ?: 'Belum tertaut ke URL' }}</div>
+                        <div class="small text-muted text-break">
+                            {{ $item->article?->title ?: ($item->page_url ?: 'Belum tertaut ke artikel') }}
+                        </div>
                     </td>
                     <td>
                         <div class="d-flex flex-wrap gap-1">
@@ -222,7 +296,7 @@
                             variant="empty"
                             icon="bi-key"
                             title="Belum ada keyword untuk website ini"
-                            description="Jalankan Sync GSC & Internal atau tambahkan keyword secara manual (tidak wajib menghubungkan GSC atau Yoast)."
+                            description="Hubungkan Google Search Console (otomatis terisi saat sync), unggah CSV GSC, atau tambahkan keyword secara manual."
                         />
                     </td>
                 </tr>

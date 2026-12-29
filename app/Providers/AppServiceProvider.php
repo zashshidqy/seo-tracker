@@ -33,6 +33,7 @@ use App\Services\Subscriptions\NullPaymentGateway;
 use App\Services\Subscriptions\PaymentGatewayInterface;
 use App\Services\Websites\DnsTxtResolverInterface;
 use App\Services\Websites\NativeDnsTxtResolver;
+use App\Services\Websites\WebsiteAccessService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -97,6 +98,21 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('partials.topbar', function (\Illuminate\View\View $view): void {
             $view->with('gscTopbarStatus', app(DashboardSummaryService::class)->getTopbarGscStatus());
+
+            $user = auth()->user();
+            if ($user instanceof User) {
+                try {
+                    $websiteAccess = app(WebsiteAccessService::class);
+                    $view->with('topbarWebsites', $websiteAccess->accessibleWebsites($user));
+                    $view->with('topbarActiveWebsite', $websiteAccess->resolveSelectedWebsite(request()));
+                } catch (\Throwable) {
+                    $view->with('topbarWebsites', collect());
+                    $view->with('topbarActiveWebsite', null);
+                }
+            } else {
+                $view->with('topbarWebsites', collect());
+                $view->with('topbarActiveWebsite', null);
+            }
         });
 
         View::composer(['partials.topbar', 'layouts.app', 'auth.login'], function (\Illuminate\View\View $view): void {

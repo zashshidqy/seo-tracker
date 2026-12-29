@@ -48,6 +48,27 @@
         </div>
 
         <div class="nb-topbar-right">
+            @if (isset($topbarWebsites) && $topbarWebsites->count() > 1)
+                <form method="POST" action="{{ route('websites.switch') }}" class="d-flex align-items-center mb-0">
+                    @csrf
+                    <label for="nbGlobalWebsiteSelect" class="visually-hidden">Pilih Website Aktif</label>
+                    <select
+                        id="nbGlobalWebsiteSelect"
+                        name="website_id"
+                        class="form-select form-select-sm nb-input"
+                        style="max-width: 190px;"
+                        data-auto-submit
+                        aria-label="Pilih website aktif"
+                    >
+                        @foreach ($topbarWebsites as $site)
+                            <option value="{{ $site->id }}" @selected(isset($topbarActiveWebsite) && $topbarActiveWebsite?->id === $site->id)>
+                                {{ $site->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </form>
+            @endif
+
             @if (! empty($maintenanceStatus['enabled']))
                 <a href="{{ route('settings.edit') }}" class="text-decoration-none flex-shrink-0">
                     <x-nb.badge variant="warning" icon="bi-tools" title="Maintenance Mode aktif — hanya Admin yang dapat mengakses">

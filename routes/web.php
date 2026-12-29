@@ -158,6 +158,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/keyword-inventory/{keywordItem}/competitors', [KeywordInventoryController::class, 'storeCompetitor'])
         ->middleware('throttle:sensitive-mutations')
         ->name('keyword-inventory.competitors.store');
+    Route::patch('/keyword-inventory/{keywordItem}/competitors/{competitor}', [KeywordInventoryController::class, 'updateCompetitor'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.competitors.update');
     Route::delete('/keyword-inventory/{keywordItem}/competitors/{competitor}', [KeywordInventoryController::class, 'destroyCompetitor'])
         ->name('keyword-inventory.competitors.destroy');
 

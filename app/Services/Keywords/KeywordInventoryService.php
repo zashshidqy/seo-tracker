@@ -18,7 +18,7 @@ class KeywordInventoryService
 {
     /**
      * Synchronize keywords for a single website from verified, free official sources:
-     * 1. Google Search Console API performance rows belonging to this website/property.
+     * 1. Google Search Console API (or Manual CSV) performance rows belonging to this website/property.
      * 2. Existing article focus keywords belonging to this website (internal analysis).
      * Never fabricates GSC numbers and never mixes data across websites.
      *
@@ -50,6 +50,10 @@ class KeywordInventoryService
             });
 
             if ($latestQueryRun !== null) {
+                $sourceEnum = ($latestQueryRun->source ?? 'gsc_api') === 'csv_import'
+                    ? KeywordDataSource::CsvImport
+                    : KeywordDataSource::Gsc;
+
                 $rawRows = GscPerformanceRow::query()
                     ->where('sync_run_id', $latestQueryRun->id)
                     ->get();
@@ -116,18 +120,29 @@ class KeywordInventoryService
                         ->where('keyword_hash', $hash)
                         ->first();
 
+                    $newPeriodEnd = $latestQueryRun->end_date?->toDateString();
+                    $shouldSnapshotPrevious = $existing !== null
+                        && ($existing->clicks !== null || $existing->avg_position !== null)
+                        && ($existing->period_end?->toDateString() !== $newPeriodEnd || $existing->clicks !== $clicks || $existing->avg_position !== $avgPos);
+
                     $payload = [
                         'keyword' => $entry['keyword'],
                         'page_url' => $entry['page_url'] ?: $existing?->page_url,
-                        'data_source' => KeywordDataSource::Gsc,
+                        'data_source' => $sourceEnum,
                         'clicks' => $clicks,
                         'impressions' => $impressions,
                         'ctr' => $ctr,
                         'avg_position' => $avgPos,
                         'period_start' => $latestQueryRun->start_date?->toDateString(),
-                        'period_end' => $latestQueryRun->end_date?->toDateString(),
+                        'period_end' => $newPeriodEnd,
                         'last_synced_at' => now(),
                     ];
+
+                    if ($shouldSnapshotPrevious && $existing !== null) {
+                        $payload['previous_clicks'] = $existing->clicks;
+                        $payload['previous_impressions'] = $existing->impressions;
+                        $payload['previous_avg_position'] = $existing->avg_position;
+                    }
 
                     if ($existing !== null) {
                         $existing->update($payload);
@@ -200,6 +215,120 @@ class KeywordInventoryService
     }
 
     /**
+     * Compute real overview metrics for a single website strictly from actual stored data.
+     *
+     * @return array{
+     *     total: int,
+     *     with_clicks: int,
+     *     with_impressions: int,
+     *     rising: int,
+     *     declining: int,
+     *     without_fresh_data: int
+     * }
+     */
+    public function overviewStats(Website $website): array
+    {
+        $all = KeywordInventoryItem::query()
+            ->where('website_id', $website->id)
+            ->get(['clicks', 'previous_clicks', 'impressions', 'avg_position', 'previous_avg_position', 'last_synced_at']);
+
+        $total = $all->count();
+        $withClicks = 0;
+        $withImpressions = 0;
+        $rising = 0;
+        $declining = 0;
+        $withoutFreshData = 0;
+
+        foreach ($all as $item) {
+            if (($item->clicks ?? 0) > 0) {
+                $withClicks++;
+            }
+            if (($item->impressions ?? 0) > 0) {
+                $withImpressions++;
+            }
+            if ($item->last_synced_at === null || ($item->clicks === null && $item->impressions === null)) {
+                $withoutFreshData++;
+            }
+
+            $clickImproved = $item->previous_clicks !== null && $item->clicks !== null && $item->clicks > $item->previous_clicks;
+            $clickDropped = $item->previous_clicks !== null && $item->clicks !== null && $item->clicks < $item->previous_clicks;
+            $posImproved = $item->previous_avg_position !== null && $item->avg_position !== null && ($item->avg_position < $item->previous_avg_position - 0.5);
+            $posDropped = $item->previous_avg_position !== null && $item->avg_position !== null && ($item->avg_position > $item->previous_avg_position + 0.5);
+
+            if ($clickImproved || (! $clickDropped && $posImproved)) {
+                $rising++;
+            } elseif ($clickDropped || $posDropped) {
+                $declining++;
+            }
+        }
+
+        return [
+            'total' => $total,
+            'with_clicks' => $withClicks,
+            'with_impressions' => $withImpressions,
+            'rising' => $rising,
+            'declining' => $declining,
+            'without_fresh_data' => $withoutFreshData,
+        ];
+    }
+
+    /**
+     * Multi-property GSC comparison ONLY across websites the user genuinely has access to.
+     * Never exposes unauthorized websites and never labels unlinked properties as competitors.
+     *
+     * @return list<array{
+     *     website_name: string,
+     *     domain: string,
+     *     property_url: ?string,
+     *     data_source: string,
+     *     clicks: ?int,
+     *     impressions: ?int,
+     *     ctr: ?float,
+     *     avg_position: ?float,
+     *     period_label: string
+     * }>
+     */
+    public function multiPropertyComparison(User $user, KeywordInventoryItem $item): array
+    {
+        $accessibleWebsiteIds = Website::query()
+            ->accessibleBy($user)
+            ->where('id', '!=', $item->website_id)
+            ->pluck('id')
+            ->all();
+
+        if ($accessibleWebsiteIds === []) {
+            return [];
+        }
+
+        $peerItems = KeywordInventoryItem::query()
+            ->with('website:id,name,domain,gsc_property_url')
+            ->whereIn('website_id', $accessibleWebsiteIds)
+            ->where('keyword_hash', $item->keyword_hash)
+            ->where(function ($q): void {
+                $q->whereNotNull('clicks')->orWhereNotNull('impressions');
+            })
+            ->get();
+
+        return $peerItems->map(static function (KeywordInventoryItem $peer): array {
+            $period = ($peer->period_start && $peer->period_end)
+                ? $peer->period_start->format('d M Y').' – '.$peer->period_end->format('d M Y')
+                : 'Belum ada periode';
+
+            return [
+                'website_name' => (string) ($peer->website?->name ?? 'Website'),
+                'domain' => (string) ($peer->website?->domain ?? '—'),
+                'property_url' => $peer->website?->gsc_property_url,
+                'data_source' => $peer->data_source->label(),
+                'clicks' => $peer->clicks,
+                'impressions' => $peer->impressions,
+                'ctr' => $peer->ctr,
+                'avg_position' => $peer->avg_position,
+                'period_label' => $period,
+            ];
+        })->all();
+    }
+
+    /**
      * @param  array{keyword: string, category?: string, article_id?: ?int, page_url?: ?string, status?: string}  $data
      */
     public function addManualKeyword(Website $website, User $actor, array $data): KeywordInventoryItem
@@ -228,7 +357,7 @@ class KeywordInventoryService
     }
 
     /**
-     * @param  array{competitor_domain: string, competitor_url?: ?string, notes?: ?string}  $data
+     * @param  array{competitor_domain: string, competitor_name?: ?string, relevance_status?: ?string, competitor_url?: ?string, notes?: ?string}  $data
      */
     public function addManualCompetitor(
         Website $website,
@@ -236,19 +365,52 @@ class KeywordInventoryService
         User $actor,
         array $data,
     ): KeywordCompetitor {
-        $domain = strtolower(trim((string) $data['competitor_domain']));
-        $domain = preg_replace('#^https?://#', '', $domain) ?? $domain;
-        $domain = explode('/', $domain)[0];
+        $domain = $this->normalizeCompetitorDomain((string) $data['competitor_domain']);
+        $relevance = in_array((string) ($data['relevance_status'] ?? ''), ['high', 'medium', 'low', 'monitoring'], true)
+            ? (string) $data['relevance_status']
+            : 'medium';
 
         return KeywordCompetitor::query()->create([
             'website_id' => $website->id,
             'keyword_inventory_item_id' => $item->id,
             'provider' => 'manual',
             'competitor_domain' => $domain,
+            'competitor_name' => filled($data['competitor_name'] ?? null) ? trim((string) $data['competitor_name']) : null,
+            'relevance_status' => $relevance,
             'competitor_url' => filled($data['competitor_url'] ?? null) ? trim((string) $data['competitor_url']) : null,
             'notes' => filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
             'checked_at' => now(),
             'created_by' => $actor->id,
         ]);
+    }
+
+    /**
+     * @param  array{competitor_domain: string, competitor_name?: ?string, relevance_status?: ?string, competitor_url?: ?string, notes?: ?string}  $data
+     */
+    public function updateManualCompetitor(KeywordCompetitor $competitor, array $data): KeywordCompetitor
+    {
+        $domain = $this->normalizeCompetitorDomain((string) $data['competitor_domain']);
+        $relevance = in_array((string) ($data['relevance_status'] ?? ''), ['high', 'medium', 'low', 'monitoring'], true)
+            ? (string) $data['relevance_status']
+            : ($competitor->relevance_status ?? 'medium');
+
+        $competitor->update([
+            'competitor_domain' => $domain,
+            'competitor_name' => filled($data['competitor_name'] ?? null) ? trim((string) $data['competitor_name']) : null,
+            'relevance_status' => $relevance,
+            'competitor_url' => filled($data['competitor_url'] ?? null) ? trim((string) $data['competitor_url']) : null,
+            'notes' => filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
+            'checked_at' => now(),
+        ]);
+
+        return $competitor->fresh();
+    }
+
+    private function normalizeCompetitorDomain(string $raw): string
+    {
+        $domain = strtolower(trim($raw));
+        $domain = preg_replace('#^https?://#', '', $domain) ?? $domain;
+
+        return explode('/', $domain)[0];
     }
 }

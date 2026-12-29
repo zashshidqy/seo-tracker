@@ -4,7 +4,7 @@ namespace App\Services\Keywords;
 
 class UnconfiguredCompetitorProvider implements CompetitorProviderInterface
 {
-    public const UNAVAILABLE_MESSAGE = 'Data kompetitor belum tersedia. Diperlukan sumber data tambahan.';
+    public const UNAVAILABLE_MESSAGE = 'Google Search Console hanya menyediakan data untuk website yang terhubung. Data ranking website lain memerlukan sumber data tambahan.';
 
     public function name(): string
     {

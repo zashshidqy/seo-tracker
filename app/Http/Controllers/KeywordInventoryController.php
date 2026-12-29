@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\KeywordCategory;
 use App\Enums\KeywordDataSource;
+use App\Enums\PeriodPreset;
 use App\Models\Article;
 use App\Models\KeywordCompetitor;
 use App\Models\KeywordInventoryItem;
@@ -11,6 +12,7 @@ use App\Models\Website;
 use App\Services\ActivityLogger;
 use App\Services\Keywords\CompetitorProviderInterface;
 use App\Services\Keywords\KeywordInventoryService;
+use App\Services\Shared\PeriodRangeService;
 use App\Services\Websites\WebsiteAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,6 +26,7 @@ class KeywordInventoryController extends Controller
         private readonly WebsiteAccessService $websiteAccess,
         private readonly KeywordInventoryService $inventoryService,
         private readonly CompetitorProviderInterface $competitorProvider,
+        private readonly PeriodRangeService $periodRangeService,
         private readonly ActivityLogger $activityLogger,
     ) {}
 
@@ -38,8 +41,9 @@ class KeywordInventoryController extends Controller
         $status = trim((string) $request->query('status', ''));
         $source = trim((string) $request->query('source', ''));
         $articleId = (int) $request->query('article_id', 0);
-        $periodStart = trim((string) $request->query('start_date', ''));
-        $periodEnd = trim((string) $request->query('end_date', ''));
+        $rawPeriod = trim((string) $request->query('period', ''));
+        $rawStart = trim((string) $request->query('start_date', ''));
+        $rawEnd = trim((string) $request->query('end_date', ''));
         $sort = (string) $request->query('sort', 'impressions');
         $dir = strtolower((string) $request->query('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
 
@@ -48,10 +52,41 @@ class KeywordInventoryController extends Controller
             $sort = 'impressions';
         }
 
+        $activePeriodRange = null;
+        $periodStart = '';
+        $periodEnd = '';
+        $periodError = null;
+
+        if ($rawPeriod !== '' || $rawStart !== '' || $rawEnd !== '') {
+            $resolved = $this->periodRangeService->resolve(
+                rawPeriod: $rawPeriod !== '' ? $rawPeriod : 'custom',
+                rawStartDate: $rawStart !== '' ? $rawStart : null,
+                rawEndDate: $rawEnd !== '' ? $rawEnd : null,
+                timezone: (string) config('app.timezone', 'Asia/Jakarta'),
+            );
+            $activePeriodRange = $resolved;
+            if ($resolved->isValid) {
+                $periodStart = $resolved->startDate;
+                $periodEnd = $resolved->endDate;
+            } else {
+                $periodError = $resolved->error;
+            }
+        }
+
         $items = null;
         $websiteArticles = collect();
+        $overview = [
+            'total' => 0,
+            'with_clicks' => 0,
+            'with_impressions' => 0,
+            'rising' => 0,
+            'declining' => 0,
+            'without_fresh_data' => 0,
+        ];
 
         if ($selectedWebsite !== null) {
+            $overview = $this->inventoryService->overviewStats($selectedWebsite);
+
             $query = KeywordInventoryItem::query()
                 ->with(['website:id,name,domain', 'article:id,title,normalized_url'])
                 ->where('website_id', $selectedWebsite->id)
@@ -88,9 +123,13 @@ class KeywordInventoryController extends Controller
             'websites' => $websites,
             'selectedWebsite' => $selectedWebsite,
             'items' => $items,
+            'overview' => $overview,
             'websiteArticles' => $websiteArticles,
             'categories' => KeywordCategory::cases(),
             'sources' => KeywordDataSource::cases(),
+            'periodPresets' => PeriodPreset::cases(),
+            'activePeriodRange' => $activePeriodRange,
+            'periodError' => $periodError,
             'canMutate' => ! $user->isManagement(),
             'filters' => [
                 'q' => $q,
@@ -98,8 +137,9 @@ class KeywordInventoryController extends Controller
                 'status' => $status,
                 'source' => $source,
                 'article_id' => $articleId,
-                'start_date' => $periodStart,
-                'end_date' => $periodEnd,
+                'period' => $rawPeriod,
+                'start_date' => $rawStart !== '' ? $rawStart : $periodStart,
+                'end_date' => $rawEnd !== '' ? $rawEnd : $periodEnd,
                 'sort' => $sort,
                 'dir' => $dir,
             ],
@@ -201,11 +241,13 @@ class KeywordInventoryController extends Controller
 
         $keywordItem->load(['website', 'article', 'competitors']);
         $competitorLookup = $this->competitorProvider->fetchCompetitors($keywordItem->keyword);
+        $multiPropertyComparisons = $this->inventoryService->multiPropertyComparison($request->user(), $keywordItem);
 
         return view('keyword-inventory.show', [
             'item' => $keywordItem,
             'categories' => KeywordCategory::cases(),
             'competitorLookup' => $competitorLookup,
+            'multiPropertyComparisons' => $multiPropertyComparisons,
             'canMutate' => ! $request->user()->isManagement(),
         ]);
     }
@@ -243,6 +285,8 @@ class KeywordInventoryController extends Controller
 
         $validated = $request->validate([
             'competitor_domain' => ['required', 'string', 'max:255'],
+            'competitor_name' => ['nullable', 'string', 'max:160'],
+            'relevance_status' => ['nullable', Rule::in(['high', 'medium', 'low', 'monitoring'])],
             'competitor_url' => ['nullable', 'url', 'max:2048'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
@@ -252,6 +296,27 @@ class KeywordInventoryController extends Controller
         return redirect()
             ->route('keyword-inventory.show', $keywordItem)
             ->with('status', 'Domain kompetitor manual berhasil dicatat.');
+    }
+
+    public function updateCompetitor(Request $request, KeywordInventoryItem $keywordItem, KeywordCompetitor $competitor): RedirectResponse
+    {
+        abort_if($request->user()?->isManagement(), 403);
+        abort_unless((int) $competitor->keyword_inventory_item_id === (int) $keywordItem->id, 404);
+        abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
+
+        $validated = $request->validate([
+            'competitor_domain' => ['required', 'string', 'max:255'],
+            'competitor_name' => ['nullable', 'string', 'max:160'],
+            'relevance_status' => ['nullable', Rule::in(['high', 'medium', 'low', 'monitoring'])],
+            'competitor_url' => ['nullable', 'url', 'max:2048'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $this->inventoryService->updateManualCompetitor($competitor, $validated);
+
+        return redirect()
+            ->route('keyword-inventory.show', $keywordItem)
+            ->with('status', 'Catatan kompetitor manual berhasil diperbarui.');
     }
 
     public function destroyCompetitor(Request $request, KeywordInventoryItem $keywordItem, KeywordCompetitor $competitor): RedirectResponse

@@ -11,7 +11,9 @@ use App\Models\GscConnection;
 use App\Models\GscPerformanceRow;
 use App\Models\GscSyncRun;
 use App\Models\User;
+use App\Models\Website;
 use App\Services\ActivityLogger;
+use App\Services\Keywords\KeywordInventoryService;
 
 class GscSyncService
 {
@@ -181,6 +183,25 @@ class GscSyncService
             'rows_received' => count($rows),
             'completed_at' => now(),
         ]);
+
+        // Automatically refresh Website Keyword Inventory when GSC query data completes
+        if (in_array('query', $schema, true)) {
+            $website = Website::query()
+                ->where(function ($q) use ($syncRun, $connection): void {
+                    if ($syncRun->website_id !== null) {
+                        $q->where('id', $syncRun->website_id);
+                    } elseif ($connection->website_id !== null) {
+                        $q->where('id', $connection->website_id);
+                    } else {
+                        $q->where('gsc_property_url', $syncRun->property_url);
+                    }
+                })
+                ->first();
+
+            if ($website !== null) {
+                app(KeywordInventoryService::class)->syncForWebsite($website);
+            }
+        }
 
         return $syncRun->fresh();
     }
