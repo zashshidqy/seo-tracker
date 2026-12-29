@@ -97,7 +97,7 @@
                             rows="3"
                             autocomplete="off"
                             class="form-control nb-input font-monospace small"
-                            placeholder='{"type":"service_account","project_id":"...","client_email":"...@...iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----..."}'
+                            placeholder='{"type":"service_account","project_id":"...","client_email":"...@...iam.gserviceaccount.com"}'
                         ></textarea>
                         <div class="form-text small">
                             Private key tidak pernah ditampilkan kembali, tidak dikirim ke frontend, dan tidak dicatat di log aplikasi. Anda juga dapat menyetel <code>GOOGLE_GSC_SERVICE_ACCOUNT_JSON</code> di <code>.env</code> server.

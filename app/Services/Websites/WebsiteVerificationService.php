@@ -182,7 +182,7 @@ class WebsiteVerificationService
         $response = $this->httpFetcher->fetchHtml($website->base_url, respectRobots: false);
 
         if (! $response->successful || $response->body === null) {
-            $statusCode = $response->statusCode;
+            $statusCode = $response->httpStatus;
             $reason = in_array($statusCode, [401, 403], true)
                 ? 'Halaman utama memerlukan login atau menolak akses publik (HTTP '.$statusCode.').'
                 : ($response->errorMessage ?: 'HTTP error');
