@@ -11,6 +11,7 @@ use App\Services\ActivityLogger;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\UrlNormalizer;
 use App\Services\Google\OAuth\GoogleServiceAccountService;
+use App\Services\Google\SearchConsole\GscCsvImportService;
 use App\Services\Platforms\WebsiteConnectorFactory;
 use App\Services\Queue\JobProgressTracker;
 use App\Services\Websites\WebsiteAccessService;
@@ -18,6 +19,8 @@ use App\Services\Websites\WebsiteVerificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -28,6 +31,7 @@ class WebsiteConnectionController extends Controller
         private readonly WebsiteAccessService $accessService,
         private readonly WebsiteVerificationService $verificationService,
         private readonly GoogleServiceAccountService $serviceAccountService,
+        private readonly GscCsvImportService $csvImportService,
         private readonly WebsiteConnectorFactory $connectorFactory,
         private readonly JobProgressTracker $jobTracker,
         private readonly UrlNormalizer $urlNormalizer,
@@ -173,6 +177,7 @@ class WebsiteConnectionController extends Controller
                 'client_email' => $this->serviceAccountService->clientEmail(),
                 'auth_mode' => $this->serviceAccountService->authMode(),
             ],
+            'csvPreview' => $request->session()->get('gsc_csv_preview_'.$website->id),
             'canManage' => $request->user()->isAdmin(),
         ]);
     }
@@ -356,6 +361,94 @@ class WebsiteConnectionController extends Controller
         return redirect()
             ->route('websites.show', $website)
             ->with('status', "Analisis & sinkronisasi {$website->name} selesai ({$result['pages_discovered']} halaman terdeteksi, {$result['articles_synced']} entri baru).");
+    }
+
+    public function previewGscCsv(Request $request, Website $website): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403);
+
+        $validated = $request->validate([
+            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'start_date' => ['required', 'date'],
+            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+        ]);
+
+        $file = $request->file('csv_file');
+        $rawCsv = (string) file_get_contents($file->getRealPath());
+        $preview = $this->csvImportService->preview($rawCsv);
+
+        if (! $preview['ok']) {
+            return redirect()
+                ->route('websites.show', $website)
+                ->with('error', (string) ($preview['error'] ?? 'File CSV tidak valid.'));
+        }
+
+        $token = Str::uuid()->toString();
+        $stagingPath = "gsc-csv-staging/{$website->id}_{$token}.csv";
+        Storage::disk('local')->put($stagingPath, $rawCsv);
+
+        $request->session()->put('gsc_csv_preview_'.$website->id, [
+            'token' => $token,
+            'staging_path' => $stagingPath,
+            'filename' => $file->getClientOriginalName(),
+            'start_date' => (string) $validated['start_date'],
+            'end_date' => (string) $validated['end_date'],
+            'report_label' => $preview['report_label'],
+            'dimension_schema' => $preview['dimension_schema'],
+            'total_rows' => $preview['total_rows'],
+            'valid_rows' => $preview['valid_rows'],
+            'skipped_rows' => $preview['skipped_rows'],
+            'preview_rows' => $preview['preview_rows'],
+            'warnings' => $preview['warnings'],
+        ]);
+
+        return redirect()
+            ->route('websites.show', $website)
+            ->with('status', "Pratinjau CSV siap ({$preview['report_label']}, {$preview['valid_rows']} baris valid). Periksa tabel pratinjau lalu klik Konfirmasi Import.");
+    }
+
+    public function confirmGscCsvImport(Request $request, Website $website): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403);
+
+        $validated = $request->validate([
+            'preview_token' => ['required', 'string', 'max:100'],
+        ]);
+
+        $sessionKey = 'gsc_csv_preview_'.$website->id;
+        $staged = $request->session()->get($sessionKey);
+
+        if (! is_array($staged) || ($staged['token'] ?? '') !== $validated['preview_token']) {
+            return redirect()
+                ->route('websites.show', $website)
+                ->with('error', 'Sesi pratinjau CSV tidak ditemukan atau sudah kadaluarsa. Silakan unggah ulang file CSV.');
+        }
+
+        $stagingPath = (string) ($staged['staging_path'] ?? '');
+        if ($stagingPath === '' || ! Storage::disk('local')->exists($stagingPath)) {
+            $request->session()->forget($sessionKey);
+
+            return redirect()
+                ->route('websites.show', $website)
+                ->with('error', 'File pratinjau CSV sementara tidak ditemukan. Silakan unggah ulang file CSV.');
+        }
+
+        $rawCsv = (string) Storage::disk('local')->get($stagingPath);
+        $result = $this->csvImportService->import(
+            website: $website,
+            actor: $request->user(),
+            rawCsv: $rawCsv,
+            startDate: (string) $staged['start_date'],
+            endDate: (string) $staged['end_date'],
+            ipAddress: $request->ip(),
+        );
+
+        Storage::disk('local')->delete($stagingPath);
+        $request->session()->forget($sessionKey);
+
+        return redirect()
+            ->route('websites.show', $website)
+            ->with($result['ok'] ? 'status' : 'error', $result['message']);
     }
 
     public function connectServiceAccount(Request $request, Website $website): RedirectResponse

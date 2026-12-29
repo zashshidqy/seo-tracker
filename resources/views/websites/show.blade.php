@@ -422,13 +422,109 @@
                     </details>
 
                     @if ($website->gsc_property_url)
-                        <form method="POST" action="{{ route('websites.disconnect-gsc', $website) }}" data-confirm="Lepaskan koneksi properti GSC untuk website ini?">
+                        <form method="POST" action="{{ route('websites.disconnect-gsc', $website) }}" data-confirm="Lepaskan koneksi properti GSC untuk website ini?" class="mb-3">
                             @csrf
                             <x-nb.button type="submit" size="sm" variant="danger" icon="bi-plug">
                                 Disconnect GSC
                             </x-nb.button>
                         </form>
                     @endif
+
+                    {{-- Option 3: Manual CSV Import Fallback --}}
+                    <details class="border-top border-dark pt-3" @if (is_array($csvPreview)) open @endif>
+                        <summary class="small fw-bold" style="cursor: pointer;">
+                            Opsi Fallback Manual: Import CSV dari Google Search Console
+                        </summary>
+                        <div class="pt-3">
+                            <p class="small text-muted mb-3">
+                                Jika GSC API belum dapat dihubungkan, Anda dapat mengunggah file export CSV resmi dari Google Search Console (Queries, Pages, Country, Device, atau Search Appearance). Mode ini bersifat <strong>manual</strong> dan menyimpan rentang tanggal yang Anda tentukan.
+                            </p>
+
+                            <form method="POST" action="{{ route('websites.gsc-csv.preview', $website) }}" enctype="multipart/form-data" class="row g-2 align-items-end mb-3" data-submit-lock>
+                                @csrf
+                                <div class="col-12 col-md-5">
+                                    <label for="gsc_csv_file" class="nb-label mb-1">File CSV Export GSC</label>
+                                    <input id="gsc_csv_file" type="file" name="csv_file" accept=".csv,.txt,text/csv" class="form-control nb-input" required>
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <label for="csv_start_date" class="nb-label mb-1">Mulai</label>
+                                    <input id="csv_start_date" type="date" name="start_date" value="{{ old('start_date', now()->subDays(28)->toDateString()) }}" class="form-control nb-input" required>
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <label for="csv_end_date" class="nb-label mb-1">Akhir</label>
+                                    <input id="csv_end_date" type="date" name="end_date" value="{{ old('end_date', now()->subDays(2)->toDateString()) }}" class="form-control nb-input" required>
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <x-nb.button type="submit" variant="secondary" class="w-100" icon="bi-eye" loading-text="Memeriksa...">
+                                        Pratinjau CSV
+                                    </x-nb.button>
+                                </div>
+                            </form>
+
+                            @if (is_array($csvPreview))
+                                <div class="p-3 border border-2 border-dark rounded bg-light">
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                        <div>
+                                            <div class="fw-bold small">Pratinjau: {{ $csvPreview['filename'] }} ({{ $csvPreview['report_label'] }})</div>
+                                            <div class="small text-muted">
+                                                Periode: <strong>{{ $csvPreview['start_date'] }}</strong> s.d. <strong>{{ $csvPreview['end_date'] }}</strong> &middot;
+                                                Valid: <strong>{{ number_format((int) $csvPreview['valid_rows']) }}</strong> baris
+                                                @if (($csvPreview['skipped_rows'] ?? 0) > 0)
+                                                    &middot; Dilewati: {{ number_format((int) $csvPreview['skipped_rows']) }}
+                                                @endif
+                                            </div>
+                                        </div>
+                                        <x-nb.badge variant="warning">Manual CSV Import</x-nb.badge>
+                                    </div>
+
+                                    @if (! empty($csvPreview['warnings']))
+                                        <ul class="small text-warning-emphasis mb-2 ps-3">
+                                            @foreach ($csvPreview['warnings'] as $warning)
+                                                <li>{{ $warning }}</li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
+
+                                    <div class="table-responsive mb-3">
+                                        <table class="table table-sm table-bordered border-dark bg-white mb-0 small">
+                                            <thead>
+                                                <tr>
+                                                    @foreach ($csvPreview['dimension_schema'] as $dim)
+                                                        <th class="text-uppercase">{{ $dim }}</th>
+                                                    @endforeach
+                                                    <th class="text-end">Clicks</th>
+                                                    <th class="text-end">Impressions</th>
+                                                    <th class="text-end">CTR</th>
+                                                    <th class="text-end">Avg Pos</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach ($csvPreview['preview_rows'] as $row)
+                                                    <tr>
+                                                        @foreach ($csvPreview['dimension_schema'] as $dim)
+                                                            <td class="text-break">{{ $row['dimensions'][$dim] ?? '—' }}</td>
+                                                        @endforeach
+                                                        <td class="text-end tabular-nums">{{ number_format((int) $row['clicks']) }}</td>
+                                                        <td class="text-end tabular-nums">{{ number_format((int) $row['impressions']) }}</td>
+                                                        <td class="text-end tabular-nums">{{ number_format((float) $row['ctr'] * 100, 2) }}%</td>
+                                                        <td class="text-end tabular-nums">{{ $row['position'] !== null ? number_format((float) $row['position'], 2) : '—' }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    <form method="POST" action="{{ route('websites.gsc-csv.import', $website) }}" data-submit-lock>
+                                        @csrf
+                                        <input type="hidden" name="preview_token" value="{{ $csvPreview['token'] }}">
+                                        <x-nb.button type="submit" variant="primary" size="sm" icon="bi-upload" loading-text="Mengimpor...">
+                                            Konfirmasi &amp; Simpan Import CSV
+                                        </x-nb.button>
+                                    </form>
+                                </div>
+                            @endif
+                        </div>
+                    </details>
                 @endif
             </x-nb.card>
         </div>

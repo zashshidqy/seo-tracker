@@ -69,6 +69,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/websites/{website}/connect-service-account', [WebsiteConnectionController::class, 'connectServiceAccount'])
             ->middleware('throttle:sensitive-mutations')
             ->name('websites.connect-service-account');
+        Route::post('/websites/{website}/gsc-csv/preview', [WebsiteConnectionController::class, 'previewGscCsv'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.gsc-csv.preview');
+        Route::post('/websites/{website}/gsc-csv/import', [WebsiteConnectionController::class, 'confirmGscCsvImport'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('websites.gsc-csv.import');
         Route::post('/websites/{website}/gsc-property', [WebsiteConnectionController::class, 'mapGscProperty'])
             ->name('websites.gsc-property');
         Route::post('/websites/{website}/disconnect-gsc', [WebsiteConnectionController::class, 'disconnectGsc'])
