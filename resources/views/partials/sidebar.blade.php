@@ -69,7 +69,7 @@
         </a>
     </div>
 
-    <div class="nb-sidebar-scroll">
+    <div id="nbSidebarScroll" class="nb-sidebar-scroll" data-sidebar-scroll>
         @if ($isAdmin)
             {{-- ADMIN NAVIGATION (Full Administrative Access Preserved) --}}
             <nav class="nb-nav-section" aria-label="Dashboard">

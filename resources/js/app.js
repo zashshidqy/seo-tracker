@@ -12,6 +12,49 @@ document.addEventListener('DOMContentLoaded', () => {
     const shell = document.querySelector('.nb-shell');
     const collapseBtn = document.getElementById('nbSidebarCollapse');
 
+    // Desktop sidebar scroll position preservation across full-page navigation
+    const sidebarScroll = document.getElementById('nbSidebarScroll');
+    const sidebarScrollKey = 'nb-sidebar-scroll-top';
+    if (sidebarScroll) {
+        const persistSidebarScroll = () => {
+            try {
+                window.sessionStorage.setItem(sidebarScrollKey, String(Math.max(0, Math.round(sidebarScroll.scrollTop))));
+            } catch {
+                // Ignore storage restrictions
+            }
+        };
+
+        try {
+            const savedRaw = window.sessionStorage.getItem(sidebarScrollKey);
+            if (savedRaw !== null && /^\d+$/.test(savedRaw)) {
+                sidebarScroll.scrollTop = Number(savedRaw);
+            }
+        } catch {
+            // Ignore storage restrictions
+        }
+
+        // Only scroll active item into view if it is currently outside the sidebar scroll viewport
+        const activeNavLink = sidebarScroll.querySelector('.nb-nav-link.is-active');
+        if (activeNavLink) {
+            const containerRect = sidebarScroll.getBoundingClientRect();
+            const itemRect = activeNavLink.getBoundingClientRect();
+            const isAbove = itemRect.top < containerRect.top + 8;
+            const isBelow = itemRect.bottom > containerRect.bottom - 8;
+            if (isAbove || isBelow) {
+                activeNavLink.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                persistSidebarScroll();
+            }
+        }
+
+        sidebarScroll.addEventListener('scroll', persistSidebarScroll, { passive: true });
+        sidebarScroll.addEventListener('click', (event) => {
+            if (event.target instanceof Element && event.target.closest('a.nb-nav-link')) {
+                persistSidebarScroll();
+            }
+        });
+        window.addEventListener('pagehide', persistSidebarScroll);
+    }
+
     // Desktop collapsible sidebar persisted in localStorage
     const collapseStorageKey = 'nb-sidebar-collapsed';
     try {

@@ -203,6 +203,8 @@ class UiShellTest extends TestCase
         $admin = User::factory()->admin()->create();
         $dashboardResponse = $this->actingAs($admin)->get(route('dashboard'));
         $dashboardResponse->assertOk();
+        $dashboardResponse->assertSee('id="nbSidebarScroll"', false);
+        $dashboardResponse->assertSee('data-sidebar-scroll', false);
         $dashboardResponse->assertSee('images/branding/logo-mark.jpg');
         $dashboardResponse->assertSee('alt="Logo SEO TRACKER"', false);
         $dashboardResponse->assertSee('SEO TRACKER');
