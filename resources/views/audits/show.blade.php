@@ -87,7 +87,7 @@
     @if ($focusKeywordMissingInAudit)
         <x-nb.alert variant="warning" title="Focus Keyword Belum Ditentukan" class="mb-4">
             Penilaian kategori <strong>Keyword Optimization</strong> tidak dijalankan karena artikel belum memiliki Focus Keyword saat audit ini dibuat.
-            Isi <strong>Focus Keyphrase</strong> pada plugin <strong>Yoast SEO</strong> di WordPress (lalu sinkronkan) atau tentukan keyword secara manual.
+            Tentukan Focus Keyword secara manual pada halaman detail artikel, impor dari Google Search Console melalui Keyword Inventory, atau gunakan integrasi plugin SEO opsional (seperti <strong>Yoast SEO</strong>) apabila website menggunakannya.
             @if ($audit->article)
                 <div class="mt-2">
                     <a href="{{ route('articles.show', $audit->article) }}" class="btn-nb btn-nb-primary btn-nb-sm">

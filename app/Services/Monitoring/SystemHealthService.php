@@ -262,19 +262,16 @@ class SystemHealthService
 
         if ($allowedHosts === []) {
             $status = 'Disconnected';
-            $summary = 'Domain allowlist WordPress belum dikonfigurasi';
+            $summary = 'Domain website belum dikonfigurasi';
         } elseif ($lastYoastSyncAt !== null && $yoastSynced > 0) {
             $status = 'Connected';
-            $summary = "Terhubung — {$yoastSynced} artikel memiliki Focus Keyword Yoast";
-        } elseif ($lastYoastSyncAt !== null && $syncedWithoutYoast > 0 && $yoastSynced === 0) {
-            $status = 'Warning';
-            $summary = 'Sinkronisasi Yoast terakhir tidak menemukan Focus Keyword — periksa WordPress REST API';
+            $summary = "Terhubung — {$activeArticles} artikel aktif ({$yoastSynced} menggunakan plugin Yoast opsional)";
         } elseif ($activeArticles > 0) {
             $status = 'Connected';
-            $summary = "{$activeArticles} artikel terdaftar (belum ada sinkronisasi Yoast terakhir)";
+            $summary = "Terhubung — {$activeArticles} artikel aktif (plugin Yoast bersifat opsional)";
         } else {
             $status = 'Unknown';
-            $summary = 'Domain dikonfigurasi, belum ada pengecekan atau impor artikel WordPress';
+            $summary = 'Domain dikonfigurasi, belum ada sinkronisasi konten website';
         }
 
         $badge = $this->statusPresentation($status);
