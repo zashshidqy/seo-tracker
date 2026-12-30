@@ -8,6 +8,7 @@ use App\Enums\WebsiteVerificationMethod;
 use App\Enums\WebsiteVerificationStatus;
 use App\Models\GscConnection;
 use App\Models\Website;
+use App\Models\WizardDraft;
 use App\Services\ActivityLogger;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\UrlNormalizer;
@@ -67,6 +68,20 @@ class WebsiteConnectionController extends Controller
             'activeGscConnection' => $activeGscConnection,
             'platforms' => WebsitePlatform::cases(),
             'canManage' => $this->accessService->canManage($user),
+        ]);
+    }
+
+    public function create(Request $request): View
+    {
+        abort_unless($this->accessService->canManage($request->user()), 403);
+
+        $draftKey = 'website_create';
+        $draft = WizardDraft::forUser($request->user(), $draftKey);
+
+        return view('websites.create', [
+            'platforms' => WebsitePlatform::cases(),
+            'draftKey' => $draftKey,
+            'draft' => $draft,
         ]);
     }
 
@@ -145,6 +160,8 @@ class WebsiteConnectionController extends Controller
 
         $website->users()->syncWithoutDetaching([$request->user()->id => ['access_role' => 'owner']]);
 
+        WizardDraft::clearFor($request->user(), 'website_create');
+
         $this->activityLogger->log(
             action: 'website.created',
             actor: $request->user(),
@@ -186,10 +203,25 @@ class WebsiteConnectionController extends Controller
                 : WebsiteVerificationMethod::MetaTag;
         }
 
+        $requestedStep = $request->string('step')->toString();
+        $allowedSteps = ['verify', 'gsc', 'analyze', 'settings'];
+        if (in_array($requestedStep, $allowedSteps, true)) {
+            $activeStep = $requestedStep;
+        } elseif ($request->session()->has('gsc_csv_preview_'.$website->id)) {
+            $activeStep = 'gsc';
+        } elseif (! in_array($website->verification_status->value, ['tag_detected', 'verified'], true)) {
+            $activeStep = 'verify';
+        } elseif (! $website->isGscConnected() && $website->gsc_connection_status !== 'manual_csv') {
+            $activeStep = 'gsc';
+        } else {
+            $activeStep = 'analyze';
+        }
+
         return view('websites.show', [
             'website' => $website->loadCount(['articles as active_articles_count' => fn ($q) => $q->where('is_active', true)]),
             'wizardMethods' => WebsiteVerificationMethod::wizardCases(),
             'activeMethod' => $activeMethod,
+            'activeStep' => $activeStep,
             'platforms' => WebsitePlatform::cases(),
             'activeGscConnection' => $activeGscConnection,
             'serviceAccount' => [

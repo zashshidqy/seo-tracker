@@ -32,7 +32,7 @@
                                @if(request()->routeIs('master-admin.dashboard')) aria-current="page" @endif>
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-speedometer2" aria-hidden="true"></i>
-                                    <span>Platform Dashboard</span>
+                                    <span>Dashboard</span>
                                 </span>
                             </a>
                         </li>
@@ -49,8 +49,8 @@
                     </ul>
                 </nav>
 
-                <nav class="nb-nav-section" aria-label="Companies">
-                    <p class="nb-nav-heading">Companies</p>
+                <nav class="nb-nav-section" aria-label="Tenants & Billing">
+                    <p class="nb-nav-heading">Tenants &amp; Billing</p>
                     <ul class="nb-nav-list">
                         <li>
                             <a href="{{ route('master-admin.companies.index') }}"
@@ -58,40 +58,14 @@
                                @if(request()->routeIs('master-admin.companies.*')) aria-current="page" @endif>
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-buildings" aria-hidden="true"></i>
-                                    <span>All Companies</span>
+                                    <span>Companies</span>
                                 </span>
                             </a>
                         </li>
-                        <li>
-                            <a href="{{ route('master-admin.directory.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.directory.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.directory.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-people" aria-hidden="true"></i>
-                                    <span>Users &amp; Websites</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.disputes.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.disputes.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.disputes.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
-                                    <span>Verification &amp; Disputes</span>
-                                </span>
-                            </a>
-                        </li>
-                    </ul>
-                </nav>
-
-                <nav class="nb-nav-section" aria-label="Subscriptions">
-                    <p class="nb-nav-heading">Subscriptions</p>
-                    <ul class="nb-nav-list">
                         <li>
                             <a href="{{ route('master-admin.plans.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.plans.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.plans.*')) aria-current="page" @endif>
+                               class="nb-nav-link {{ request()->routeIs('master-admin.plans.*', 'master-admin.add-ons.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.plans.*', 'master-admin.add-ons.*')) aria-current="page" @endif>
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-layers" aria-hidden="true"></i>
                                     <span>Plans &amp; Add-ons</span>
@@ -108,11 +82,31 @@
                                 </span>
                             </a>
                         </li>
+                        <li>
+                            <a href="{{ route('master-admin.disputes.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.disputes.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.disputes.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                                    <span>Verification &amp; Disputes</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('master-admin.directory.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.directory.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.directory.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-people" aria-hidden="true"></i>
+                                    <span>Users &amp; Websites</span>
+                                </span>
+                            </a>
+                        </li>
                     </ul>
                 </nav>
 
-                <nav class="nb-nav-section" aria-label="Platform Management">
-                    <p class="nb-nav-heading">Platform Management</p>
+                <nav class="nb-nav-section" aria-label="Configuration">
+                    <p class="nb-nav-heading">Configuration</p>
                     <ul class="nb-nav-list">
                         <li>
                             <a href="{{ route('master-admin.email-provider.index') }}"
@@ -137,8 +131,8 @@
                     </ul>
                 </nav>
 
-                <nav class="nb-nav-section" aria-label="System">
-                    <p class="nb-nav-heading">System</p>
+                <nav class="nb-nav-section" aria-label="System & Security">
+                    <p class="nb-nav-heading">System &amp; Security</p>
                     <ul class="nb-nav-list">
                         <li>
                             <a href="{{ route('master-admin.system.index') }}"
@@ -146,7 +140,7 @@
                                @if(request()->routeIs('master-admin.system.*')) aria-current="page" @endif>
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-heart-pulse" aria-hidden="true"></i>
-                                    <span>Queue &amp; System Health</span>
+                                    <span>System Health</span>
                                 </span>
                             </a>
                         </li>
@@ -160,19 +154,13 @@
                                 </span>
                             </a>
                         </li>
-                    </ul>
-                </nav>
-
-                <nav class="nb-nav-section" aria-label="Master Account">
-                    <p class="nb-nav-heading">Master Account</p>
-                    <ul class="nb-nav-list">
                         <li>
                             <a href="{{ route('master-admin.account.index') }}"
                                class="nb-nav-link {{ request()->routeIs('master-admin.account.*') ? 'is-active' : '' }}"
                                @if(request()->routeIs('master-admin.account.*')) aria-current="page" @endif>
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-shield-lock" aria-hidden="true"></i>
-                                    <span>Account &amp; Security</span>
+                                    <span>Account</span>
                                 </span>
                             </a>
                         </li>

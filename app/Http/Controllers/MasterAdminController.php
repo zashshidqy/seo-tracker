@@ -14,6 +14,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\Website;
+use App\Models\WizardDraft;
 use App\Services\ActivityLogger;
 use App\Services\Email\EmailProviderConfigService;
 use App\Services\Email\TransactionalEmailService;
@@ -265,40 +266,284 @@ class MasterAdminController extends Controller
         return back()->with('status', 'Pembayaran manual IDR '.number_format($payment->amount).' berhasil dicatat dan diverifikasi.');
     }
 
-    public function plans(): View
+    public function createCompany(Request $request): View
     {
         app(SaasCatalogSeeder::class)->run();
 
-        $plans = SubscriptionPlan::query()
+        $draftKey = 'master_company_create';
+        $draft = WizardDraft::forUser($request->user(), $draftKey);
+
+        return view('master-admin.companies.wizard', [
+            'plans' => SubscriptionPlan::query()->orderBy('sort_order')->get(),
+            'statuses' => SubscriptionStatus::cases(),
+            'draftKey' => $draftKey,
+            'draft' => $draft,
+        ]);
+    }
+
+    public function storeCompany(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:140'],
+            'billing_email' => ['nullable', 'email:rfc', 'max:160'],
+            'workspace_type' => ['required', Rule::in(['commercial', 'internal'])],
+            'subscription_plan_id' => ['required', 'integer', 'exists:subscription_plans,id'],
+            'subscription_status' => ['required', Rule::in(SubscriptionStatus::values())],
+            'billing_cycle' => ['required', Rule::in(['monthly', 'annual'])],
+            'duration_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $baseSlug = Str::slug(trim((string) $validated['name'])) ?: 'company';
+        $slug = $baseSlug;
+        while (Company::query()->where('slug', $slug)->exists()) {
+            $slug = $baseSlug.'-'.strtolower(Str::random(4));
+        }
+
+        $isInternal = $validated['workspace_type'] === 'internal';
+        if ($isInternal && Company::query()->where('is_internal', true)->exists()) {
+            return back()->withInput()->withErrors([
+                'workspace_type' => 'Internal Workspace sudah tersedia. Gunakan menu Internal Workspace untuk mengelolanya.',
+            ]);
+        }
+
+        $company = DB::transaction(function () use ($validated, $slug, $isInternal, $request): Company {
+            $company = Company::query()->create([
+                'name' => trim((string) $validated['name']),
+                'slug' => $slug,
+                'billing_email' => $validated['billing_email'] ?? null,
+                'status' => 'active',
+                'is_internal' => $isInternal,
+                'verification_status' => 'unverified',
+            ]);
+
+            $plan = SubscriptionPlan::query()->findOrFail((int) $validated['subscription_plan_id']);
+            $this->entitlements->assignCompanySubscription(
+                company: $company,
+                plan: $plan,
+                status: SubscriptionStatus::from((string) $validated['subscription_status']),
+                actor: $request->user(),
+                billingCycle: (string) $validated['billing_cycle'],
+                isInternalExempt: $isInternal || $plan->is_internal_plan,
+                trialDays: $validated['subscription_status'] === SubscriptionStatus::Trial->value ? (int) ($validated['duration_days'] ?? 14) : null,
+                durationDays: (int) ($validated['duration_days'] ?? 30),
+                notes: $validated['notes'] ?? null,
+                ipAddress: $request->ip(),
+            );
+
+            return $company;
+        });
+
+        WizardDraft::clearFor($request->user(), 'master_company_create');
+
+        $this->activityLogger->log(
+            action: 'master_admin.company_created',
+            actor: $request->user(),
+            subject: $company,
+            metadata: ['company_id' => $company->id, 'slug' => $company->slug, 'is_internal' => $isInternal],
+            ipAddress: $request->ip(),
+            companyId: $company->id,
+            isPlatformEvent: true,
+        );
+
+        return redirect()
+            ->route('master-admin.companies.show', $company)
+            ->with('status', "Perusahaan '{$company->name}' berhasil dibuat dan paket awal telah diaktifkan.");
+    }
+
+    public function plans(Request $request): View
+    {
+        app(SaasCatalogSeeder::class)->run();
+
+        $activeTab = $request->string('tab')->toString() === 'add-ons' ? 'add-ons' : 'plans';
+        $search = trim($request->string('q')->toString());
+        $statusFilter = trim($request->string('status')->toString());
+
+        $allPlans = SubscriptionPlan::query()
             ->withCount(['subscriptions as active_subscriptions_count' => fn ($q) => $q->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::Trial->value, SubscriptionStatus::Internal->value])])
             ->withCount('subscriptions')
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
 
-        $addOns = AddOn::query()
+        $plans = $allPlans->filter(function (SubscriptionPlan $plan) use ($search, $statusFilter): bool {
+            if ($statusFilter !== '' && $plan->status !== $statusFilter) {
+                return false;
+            }
+            if ($search !== '') {
+                $needle = mb_strtolower($search);
+                $hay = mb_strtolower($plan->name.' '.$plan->code.' '.($plan->description ?? ''));
+                if (! str_contains($hay, $needle)) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
+
+        $allAddOns = AddOn::query()
             ->withCount(['companyAddOns as active_tenants_count' => fn ($q) => $q->where('status', 'active')])
             ->withCount('companyAddOns')
             ->orderBy('category')
             ->orderBy('name')
             ->get();
 
-        $mostPopularPlan = $plans->sortByDesc('active_subscriptions_count')->first();
+        $addOns = $allAddOns->filter(function (AddOn $addOn) use ($search, $statusFilter): bool {
+            if ($statusFilter !== '' && $addOn->status !== $statusFilter) {
+                return false;
+            }
+            if ($search !== '') {
+                $needle = mb_strtolower($search);
+                $hay = mb_strtolower($addOn->name.' '.$addOn->code.' '.$addOn->category.' '.($addOn->description ?? ''));
+                if (! str_contains($hay, $needle)) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
+
+        $mostPopularPlan = $allPlans->sortByDesc('active_subscriptions_count')->first();
 
         return view('master-admin.plans', [
             'plans' => $plans,
+            'allPlansCount' => $allPlans->count(),
             'addOns' => $addOns,
+            'allAddOnsCount' => $allAddOns->count(),
+            'activeTab' => $activeTab,
+            'filters' => [
+                'q' => $search,
+                'status' => $statusFilter,
+            ],
             'stats' => [
-                'active_plans' => $plans->where('status', 'active')->count(),
+                'active_plans' => $allPlans->where('status', 'active')->count(),
                 'subscribed_companies' => Subscription::query()->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::Internal->value])->distinct('company_id')->count('company_id'),
                 'trial_companies' => Subscription::query()->where('status', SubscriptionStatus::Trial->value)->where('trial_ends_at', '>', now())->distinct('company_id')->count('company_id'),
                 'most_popular_plan' => ($mostPopularPlan && $mostPopularPlan->active_subscriptions_count > 0) ? $mostPopularPlan->name : 'Belum ada',
             ],
             'featureCatalog' => self::planFeatureCatalog(),
+            'featureGroups' => self::planFeatureGroups(),
             'subscriptionMode' => $this->subscriptionSettings->mode(),
             'defaultTrialDays' => $this->subscriptionSettings->defaultTrialDays(),
             'paymentGateway' => $this->paymentGateway,
         ]);
+    }
+
+    public function createPlan(Request $request): View
+    {
+        app(SaasCatalogSeeder::class)->run();
+
+        $draftKey = 'master_plan_create';
+        $draft = WizardDraft::forUser($request->user(), $draftKey);
+
+        return view('master-admin.plans.wizard', [
+            'mode' => 'create',
+            'plan' => null,
+            'draftKey' => $draftKey,
+            'draft' => $draft,
+            'featureGroups' => self::planFeatureGroups(),
+            'featureCatalog' => self::planFeatureCatalog(),
+        ]);
+    }
+
+    public function editPlan(Request $request, SubscriptionPlan $plan): View
+    {
+        $draftKey = 'master_plan_edit_'.$plan->id;
+        $draft = WizardDraft::forUser($request->user(), $draftKey);
+
+        return view('master-admin.plans.wizard', [
+            'mode' => 'edit',
+            'plan' => $plan,
+            'draftKey' => $draftKey,
+            'draft' => $draft,
+            'featureGroups' => self::planFeatureGroups(),
+            'featureCatalog' => self::planFeatureCatalog(),
+        ]);
+    }
+
+    public function createAddOn(Request $request): View
+    {
+        $draftKey = 'master_addon_create';
+        $draft = WizardDraft::forUser($request->user(), $draftKey);
+
+        return view('master-admin.add-ons.wizard', [
+            'mode' => 'create',
+            'addOn' => null,
+            'draftKey' => $draftKey,
+            'draft' => $draft,
+            'entitlementOptions' => self::addOnEntitlementOptions(),
+        ]);
+    }
+
+    public function editAddOn(Request $request, AddOn $addOn): View
+    {
+        $draftKey = 'master_addon_edit_'.$addOn->id;
+        $draft = WizardDraft::forUser($request->user(), $draftKey);
+
+        return view('master-admin.add-ons.wizard', [
+            'mode' => 'edit',
+            'addOn' => $addOn,
+            'draftKey' => $draftKey,
+            'draft' => $draft,
+            'entitlementOptions' => self::addOnEntitlementOptions(),
+        ]);
+    }
+
+    /**
+     * @return array<string, array{label: string, description: string, items: array<string, string>}>
+     */
+    public static function planFeatureGroups(): array
+    {
+        return [
+            'core_seo' => [
+                'label' => 'Core SEO & Content',
+                'description' => 'Audit halaman, manajemen artikel, dan crawler website.',
+                'items' => [
+                    'seo_checker' => 'SEO Checker & On-Page Audit',
+                    'article_management' => 'Article Management',
+                    'website_crawler' => 'Website Crawler & Verification',
+                ],
+            ],
+            'search_keywords' => [
+                'label' => 'Search Performance & Keywords',
+                'description' => 'Integrasi Google Search Console, inventaris keyword, dan ranking.',
+                'items' => [
+                    'search_performance' => 'Google Search Console Performance',
+                    'keyword_inventory' => 'Keyword Inventory',
+                    'ranking_monitor' => 'Ranking Monitor (Beta)',
+                ],
+            ],
+            'ai_automation' => [
+                'label' => 'AI & Recommendations',
+                'description' => 'Asisten rekomendasi optimasi berbasis Gemini AI.',
+                'items' => [
+                    'ai_assistant' => 'AI SEO Assistant (Gemini)',
+                ],
+            ],
+            'reporting' => [
+                'label' => 'Reporting & Analytics',
+                'description' => 'Ekspor laporan PDF/Excel dan perbandingan tren lanjutan.',
+                'items' => [
+                    'reports' => 'Reports & PDF/Excel Export',
+                    'advanced_analytics' => 'Advanced Analytics & Comparison',
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function addOnEntitlementOptions(): array
+    {
+        return [
+            '' => 'Tanpa perubahan kuota (Fitur / Layanan khusus)',
+            'max_websites' => 'Tambahan Maksimal Website (max_websites)',
+            'max_users' => 'Tambahan Kursi Anggota Tim (max_users)',
+            'max_crawls_per_month' => 'Tambahan Kuota Crawl / Bulan (max_crawls_per_month)',
+            'ai_credits_monthly' => 'Tambahan AI Credits / Bulan (ai_credits_monthly)',
+            'history_retention_days' => 'Tambahan Retensi Data / Hari (history_retention_days)',
+        ];
     }
 
     /**
@@ -387,7 +632,11 @@ class MasterAdminController extends Controller
             isPlatformEvent: true,
         );
 
-        return back()->with('status', "Paket baru '{$plan->name}' ({$plan->code}) berhasil dibuat.");
+        WizardDraft::clearFor($request->user(), 'master_plan_create');
+
+        return redirect()
+            ->route('master-admin.plans.index', ['tab' => 'plans'])
+            ->with('status', "Paket baru '{$plan->name}' ({$plan->code}) berhasil dibuat.");
     }
 
     public function updatePlan(Request $request, SubscriptionPlan $plan): RedirectResponse
@@ -460,7 +709,11 @@ class MasterAdminController extends Controller
             ? " ({$activeSubsCount} langganan aktif yang sudah berjalan tetap terlindungi oleh snapshot konfigurasi.)"
             : '';
 
-        return back()->with('status', "Konfigurasi paket {$plan->name} berhasil disimpan.{$preservedNote}");
+        WizardDraft::clearFor($request->user(), 'master_plan_edit_'.$plan->id);
+
+        return redirect()
+            ->route('master-admin.plans.index', ['tab' => 'plans'])
+            ->with('status', "Konfigurasi paket {$plan->name} berhasil disimpan.{$preservedNote}");
     }
 
     public function duplicatePlan(Request $request, SubscriptionPlan $plan): RedirectResponse
@@ -614,24 +867,34 @@ class MasterAdminController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'category' => ['nullable', 'string', 'max:40'],
+            'billing_cycle' => ['nullable', Rule::in(['monthly', 'annual', 'one_time'])],
             'price_amount' => ['required', 'integer', 'min:0'],
+            'entitlement_key' => ['nullable', 'string', 'max:60'],
             'entitlement_increment' => ['nullable', 'integer', 'min:1'],
+            'description' => ['nullable', 'string', 'max:500'],
             'status' => ['required', Rule::in(['draft', 'active', 'archived'])],
         ]);
 
         if ($validated['status'] === 'active' && (int) $validated['price_amount'] <= 0) {
-            return back()->with('error', "Add-on '{$addOn->name}' tidak dapat diaktifkan dengan harga IDR 0.");
+            return back()->withInput()->with('error', "Add-on '{$addOn->name}' tidak dapat diaktifkan dengan harga IDR 0.");
         }
 
         $addOn->update([
             'name' => trim($validated['name']),
+            'category' => $validated['category'] ?? $addOn->category,
+            'billing_cycle' => $validated['billing_cycle'] ?? $addOn->billing_cycle ?? 'monthly',
             'price_amount' => (int) $validated['price_amount'],
-            'entitlement_increment' => $validated['entitlement_increment'] !== null && $validated['entitlement_increment'] !== ''
+            'entitlement_key' => array_key_exists('entitlement_key', $validated) ? ($validated['entitlement_key'] ?: null) : $addOn->entitlement_key,
+            'entitlement_increment' => array_key_exists('entitlement_increment', $validated) && $validated['entitlement_increment'] !== null && $validated['entitlement_increment'] !== ''
                 ? (int) $validated['entitlement_increment']
                 : $addOn->entitlement_increment,
+            'description' => array_key_exists('description', $validated) ? $validated['description'] : $addOn->description,
             'status' => $validated['status'],
             'is_active' => $validated['status'] === 'active',
         ]);
+
+        WizardDraft::clearFor($request->user(), 'master_addon_edit_'.$addOn->id);
 
         $this->activityLogger->log(
             action: 'master_admin.addon_updated',
@@ -642,23 +905,35 @@ class MasterAdminController extends Controller
             isPlatformEvent: true,
         );
 
-        return back()->with('status', "Add-on {$addOn->name} berhasil diperbarui.");
+        return redirect()
+            ->route('master-admin.plans.index', ['tab' => 'add-ons'])
+            ->with('status', "Add-on {$addOn->name} berhasil diperbarui.");
     }
 
     public function storeAddOn(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'code' => ['nullable', 'string', 'max:60', 'regex:/^[a-z0-9_\-]+$/i'],
             'category' => ['required', 'string', 'max:40'],
+            'billing_cycle' => ['nullable', Rule::in(['monthly', 'annual', 'one_time'])],
             'price_amount' => ['required', 'integer', 'min:0'],
             'entitlement_key' => ['nullable', 'string', 'max:60'],
             'entitlement_increment' => ['nullable', 'integer', 'min:1'],
             'description' => ['nullable', 'string', 'max:500'],
+            'status' => ['nullable', Rule::in(['draft', 'active'])],
         ]);
 
-        $code = Str::slug($validated['name'], '_');
-        if (AddOn::query()->where('code', $code)->exists()) {
-            $code .= '_'.strtolower(Str::random(4));
+        $status = (string) ($validated['status'] ?? 'draft');
+        if ($status === 'active' && (int) $validated['price_amount'] <= 0) {
+            return back()->withInput()->with('error', 'Add-on komersial tidak dapat langsung diaktifkan dengan harga IDR 0. Simpan sebagai Draft atau isi harga lebih dari 0.');
+        }
+
+        $code = filled($validated['code'] ?? null)
+            ? strtolower(trim((string) $validated['code']))
+            : Str::slug($validated['name'], '_');
+        if ($code === '' || AddOn::query()->where('code', $code)->exists()) {
+            $code = ($code ?: 'addon').'_'.strtolower(Str::random(4));
         }
 
         $addOn = AddOn::query()->create([
@@ -667,15 +942,19 @@ class MasterAdminController extends Controller
             'category' => $validated['category'],
             'price_amount' => (int) $validated['price_amount'],
             'currency' => 'IDR',
-            'billing_cycle' => 'monthly',
+            'billing_cycle' => (string) ($validated['billing_cycle'] ?? 'monthly'),
             'entitlement_key' => $validated['entitlement_key'] ?: null,
             'entitlement_increment' => $validated['entitlement_increment'] ?: null,
             'description' => $validated['description'] ?? null,
-            'status' => 'draft',
-            'is_active' => false,
+            'status' => $status,
+            'is_active' => $status === 'active',
         ]);
 
-        return back()->with('status', "Add-on baru '{$addOn->name}' dibuat dalam status Draft.");
+        WizardDraft::clearFor($request->user(), 'master_addon_create');
+
+        return redirect()
+            ->route('master-admin.plans.index', ['tab' => 'add-ons'])
+            ->with('status', "Add-on baru '{$addOn->name}' berhasil dibuat (".strtoupper($addOn->status).').');
     }
 
     public function emailProvider(): View

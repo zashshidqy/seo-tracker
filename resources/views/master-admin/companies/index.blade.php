@@ -9,6 +9,10 @@
             <h1 class="h4 fw-bold mb-1">Daftar Perusahaan (Tenants)</h1>
             <p class="small text-muted mb-0">Kelola seluruh workspace perusahaan, status aktif/suspend, paket langganan, dan add-on.</p>
         </div>
+        <a href="{{ route('master-admin.companies.create') }}" class="btn-nb btn-nb-primary">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Company</span>
+        </a>
     </div>
 
     <x-nb.card class="mb-4">

@@ -1,24 +1,20 @@
 @extends('layouts.app')
 
 @section('title', 'Langganan & Kuota Perusahaan')
+@section('page_title', 'My Subscription')
 
 @section('content')
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
-            <h1 class="h4 fw-bold mb-1">My Subscription &amp; Usage — {{ $company->name }}</h1>
+            <h1 class="h4 fw-bold mb-1">My Subscription — {{ $company->name }}</h1>
             <p class="small text-muted mb-0">Pantau paket aktif, sisa masa percobaan, kuota penggunaan, add-on aktif, dan riwayat invoice.</p>
         </div>
-        <a href="{{ route('company.settings.edit') }}" class="btn-nb btn-nb-sm">Company Settings</a>
+        <a href="{{ route('company.settings.edit') }}" class="btn-nb btn-nb-outline btn-nb-sm">Company Settings</a>
     </div>
 
     <div class="row g-3 mb-4">
         <div class="col-6 col-lg-3">
-            <x-nb.metric-card
-                label="Paket Aktif"
-                :value="$subscription?->plan?->name ?? 'Belum Dipilih'"
-                icon="bi-layers"
-                :source="$subscription?->status?->label() ?? 'Tidak ada'"
-            />
+            <x-nb.metric-card label="Paket Aktif" :value="$subscription?->plan?->name ?? 'Belum Dipilih'" icon="bi-layers" :source="$subscription?->status?->label() ?? 'Tidak ada'" />
         </div>
         <div class="col-6 col-lg-3">
             <x-nb.metric-card label="Website" :value="$usage['websites']['current'].' / '.($usage['websites']['limit'] ?? '∞')" icon="bi-globe2" source="Plan + Add-on" />
@@ -47,71 +43,92 @@
         </x-nb.card>
     @endif
 
-    <x-nb.card title="Pilihan Paket Komersial" class="mb-4">
-        @if (! $paymentGateway->isEnabled())
-            <p class="small text-muted mb-3">
-                Pembayaran otomatis belum diaktifkan. Permintaan upgrade atau downgrade Anda akan diteruskan kepada Master Admin untuk aktivasi &amp; verifikasi tagihan.
-            </p>
-        @endif
+    <div class="mb-4">
+        <div class="mb-3">
+            <h2 class="h5 fw-bold mb-1">Pilihan Paket Komersial</h2>
+            @if (! $paymentGateway->isEnabled())
+                <p class="small text-muted mb-0">
+                    Permintaan upgrade atau downgrade akan diteruskan kepada Master Admin untuk verifikasi &amp; aktivasi.
+                </p>
+            @endif
+        </div>
 
         @if ($availablePlans->isEmpty())
-            <x-nb.state variant="empty" title="Paket komersial sedang disiapkan" description="Master Admin belum mempublikasikan paket berbayar. Anda dapat tetap menggunakan paket saat ini." />
+            <x-nb.state variant="empty" title="Paket komersial sedang disiapkan" description="Master Admin belum mempublikasikan paket berbayar. Anda tetap dapat menggunakan paket saat ini." />
         @else
-            <div class="row g-3">
+            <div class="saas-grid-cards">
                 @foreach ($availablePlans as $plan)
                     @php
                         $isCurrent = $subscription && (int) $subscription->subscription_plan_id === (int) $plan->id;
                         $impacts = $downgradeImpacts[$plan->id] ?? [];
                     @endphp
-                    <div class="col-12 col-md-4">
-                        <div class="p-3 border border-dark rounded h-100 d-flex flex-column justify-content-between {{ $isCurrent ? 'bg-warning-subtle' : 'bg-white' }}">
-                            <div>
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <h2 class="h6 fw-bold mb-0">{{ $plan->name }}</h2>
-                                    @if ($isCurrent)
-                                        <x-nb.badge variant="pass">Aktif</x-nb.badge>
-                                    @endif
-                                </div>
-                                <div class="fs-5 fw-bold mb-2">Rp {{ number_format($plan->price_amount) }}<span class="small fw-normal text-muted">/bulan</span></div>
-                                <ul class="small ps-3 mb-2">
-                                    <li>Max {{ $plan->max_websites ?? '∞' }} website</li>
-                                    <li>Max {{ $plan->max_users ?? '∞' }} anggota tim</li>
-                                    <li>{{ $plan->max_crawls_per_month ?? '∞' }} audit / bulan</li>
-                                </ul>
-                                @if ($impacts !== [])
-                                    <div class="small text-danger mb-2">
-                                        <strong>Catatan Downgrade:</strong>
-                                        {{ implode(' ', $impacts) }}
-                                    </div>
-                                @endif
+                    <article class="saas-entity-card {{ $isCurrent ? 'border-primary' : '' }}">
+                        <div class="saas-entity-card-header">
+                            <div class="saas-entity-card-title-group">
+                                <h3 class="saas-entity-card-title">{{ $plan->name }}</h3>
+                                <div class="saas-entity-card-meta">{{ $plan->billing_cycle === 'annual' ? 'Tagihan Tahunan' : 'Tagihan Bulanan' }}</div>
                             </div>
-
-                            @if (! $isCurrent)
-                                <form method="POST" action="{{ route('company.subscription.change') }}">
-                                    @csrf
-                                    <input type="hidden" name="plan_id" value="{{ $plan->id }}">
-                                    <input type="hidden" name="action" value="{{ $impacts !== [] ? 'downgrade' : 'upgrade' }}">
-                                    <button type="submit" class="btn-nb btn-nb-sm {{ $impacts !== [] ? '' : 'btn-nb-primary' }} w-100">
-                                        {{ $impacts !== [] ? 'Ajukan Downgrade' : 'Ajukan Upgrade' }}
-                                    </button>
-                                </form>
+                            @if ($isCurrent)
+                                <div class="saas-entity-card-badge">
+                                    <x-nb.badge variant="pass">Paket Aktif</x-nb.badge>
+                                </div>
                             @endif
                         </div>
-                    </div>
+
+                        <div class="saas-entity-card-body">
+                            <div class="saas-entity-card-price">
+                                Rp {{ number_format((int) $plan->price_amount) }}
+                                <small>/{{ $plan->billing_cycle === 'annual' ? 'tahun' : 'bulan' }}</small>
+                            </div>
+
+                            <div class="saas-entity-card-specs">
+                                <div class="saas-limit-pill"><span class="text-muted">Websites</span><strong>{{ $plan->max_websites ?? 'Unlimited' }}</strong></div>
+                                <div class="saas-limit-pill"><span class="text-muted">Team Seats</span><strong>{{ $plan->max_users ?? 'Unlimited' }}</strong></div>
+                                <div class="saas-limit-pill"><span class="text-muted">Audit / Bln</span><strong>{{ $plan->max_crawls_per_month ?? 'Unlimited' }}</strong></div>
+                                <div class="saas-limit-pill"><span class="text-muted">AI Credits</span><strong>{{ $plan->ai_credits_monthly ?? 'Unlimited' }}</strong></div>
+                            </div>
+
+                            @if ($impacts !== [])
+                                <div class="small text-danger bg-danger-subtle rounded p-2">
+                                    <strong>Catatan Downgrade:</strong> {{ implode(' ', $impacts) }}
+                                </div>
+                            @endif
+                        </div>
+
+                        <div class="saas-entity-card-footer">
+                            <div class="saas-entity-card-footer-info">
+                                {{ $plan->trial_days > 0 ? "Trial {$plan->trial_days} hari" : 'Aktif instan' }}
+                            </div>
+                            <div class="saas-entity-card-actions">
+                                @if (! $isCurrent)
+                                    <form method="POST" action="{{ route('company.subscription.change') }}" data-submit-lock>
+                                        @csrf
+                                        <input type="hidden" name="plan_id" value="{{ $plan->id }}">
+                                        <input type="hidden" name="action" value="{{ $impacts !== [] ? 'downgrade' : 'upgrade' }}">
+                                        <button type="submit" class="btn-nb btn-nb-sm {{ $impacts !== [] ? 'btn-nb-outline' : 'btn-nb-primary' }}" data-loading-text="Memproses...">
+                                            {{ $impacts !== [] ? 'Ajukan Downgrade' : 'Ajukan Upgrade' }}
+                                        </button>
+                                    </form>
+                                @else
+                                    <span class="small fw-semibold text-primary">Sedang Digunakan</span>
+                                @endif
+                            </div>
+                        </div>
+                    </article>
                 @endforeach
             </div>
         @endif
 
         @if ($subscription && ! $subscription->is_internal_exempt)
-            <div class="mt-4 pt-3 border-top">
-                <form method="POST" action="{{ route('company.subscription.change') }}" onsubmit="return confirm('Batalkan perpanjangan langganan? Seluruh data historis perusahaan Anda tetap disimpan.');">
+            <div class="mt-3">
+                <form method="POST" action="{{ route('company.subscription.change') }}" data-confirm="Batalkan perpanjangan langganan? Seluruh data historis perusahaan Anda tetap disimpan." data-submit-lock>
                     @csrf
                     <input type="hidden" name="action" value="cancel">
-                    <button type="submit" class="btn-nb btn-nb-sm">Batalkan Perpanjangan Otomatis</button>
+                    <button type="submit" class="btn-nb btn-nb-ghost btn-nb-sm text-danger">Batalkan Perpanjangan Otomatis</button>
                 </form>
             </div>
         @endif
-    </x-nb.card>
+    </div>
 
     <x-nb.card title="Riwayat Invoice Perusahaan">
         @if ($invoices->isEmpty())

@@ -1,118 +1,168 @@
 @extends('layouts.master-admin')
 
-@section('title', 'Plans & Add-ons Management')
-@section('page_title', 'Plans & Add-ons Management')
+@section('title', 'Plans & Add-ons')
+@section('page_title', 'Plans & Add-ons')
 
 @section('content')
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
-        <div>
-            <h2 class="h4 fw-bold mb-1">Plans &amp; Add-ons Management</h2>
+    {{-- Page Header: Single Primary Action depending on active tab --}}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div class="min-w-0">
+            <h2 class="h4 fw-bold mb-1">Plans &amp; Add-ons</h2>
             <p class="small text-muted mb-0">
-                Kelola paket berlangganan komersial, kuota penggunaan, akses fitur, masa trial, dan add-on dinamis. Perubahan harga/limit tidak merusak langganan aktif yang dilindungi snapshot.
+                Kelola paket berlangganan dan kapasitas tambahan. Perubahan paket tidak mengganggu langganan aktif yang sudah berjalan.
             </p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn-nb btn-nb-sm" data-bs-toggle="modal" data-bs-target="#createAddOnModal">
-                <i class="bi bi-puzzle" aria-hidden="true"></i>
-                <span>Create Add-on</span>
-            </button>
-            <button type="button" class="btn-nb btn-nb-primary btn-nb-sm" data-bs-toggle="modal" data-bs-target="#createPlanModal">
-                <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                <span>Create Plan</span>
-            </button>
+
+        <div class="flex-shrink-0">
+            @if ($activeTab === 'add-ons')
+                <a href="{{ route('master-admin.add-ons.create') }}" class="btn-nb btn-nb-primary">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Create Add-on</span>
+                </a>
+            @else
+                <a href="{{ route('master-admin.plans.create') }}" class="btn-nb btn-nb-primary">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Create Plan</span>
+                </a>
+            @endif
         </div>
     </div>
 
-    {{-- Top Concise KPI Summary --}}
+    {{-- Concise KPI Row --}}
     <div class="row g-3 mb-4">
         <div class="col-6 col-lg-3">
-            <x-nb.metric-card label="Active Plans" :value="(string) $stats['active_plans']" icon="bi-layers-fill" :source="$plans->count().' total katalog'" />
+            <x-nb.metric-card label="Active Plans" :value="(string) $stats['active_plans']" icon="bi-layers-fill" :source="$allPlansCount.' total paket'" />
         </div>
         <div class="col-6 col-lg-3">
-            <x-nb.metric-card label="Subscribed Companies" :value="(string) $stats['subscribed_companies']" icon="bi-buildings" source="Active & Internal" />
+            <x-nb.metric-card label="Subscribed" :value="(string) $stats['subscribed_companies']" icon="bi-buildings" source="Active & Internal" />
         </div>
         <div class="col-6 col-lg-3">
-            <x-nb.metric-card label="Trial Companies" :value="(string) $stats['trial_companies']" icon="bi-hourglass-split" :source="'Default '.$defaultTrialDays.' hari'" />
+            <x-nb.metric-card label="Active Trials" :value="(string) $stats['trial_companies']" icon="bi-hourglass-split" :source="'Default '.$defaultTrialDays.' hari'" />
         </div>
         <div class="col-6 col-lg-3">
-            <x-nb.metric-card label="Most Popular Plan" :value="(string) $stats['most_popular_plan']" icon="bi-award-fill" :source="$paymentGateway->isEnabled() ? $paymentGateway->providerName() : 'Manual Billing'" />
+            <x-nb.metric-card label="Top Plan" :value="(string) $stats['most_popular_plan']" icon="bi-award-fill" :source="$paymentGateway->isEnabled() ? $paymentGateway->providerName() : 'Manual Billing'" />
         </div>
     </div>
 
-    {{-- PLANS GRID --}}
-    <div class="d-flex align-items-center justify-content-between mb-3">
-        <div>
-            <h3 class="h5 fw-bold mb-0">Subscription Plans</h3>
-            <p class="small text-muted mb-0">Paket komersial berstatus Draft memerlukan harga IDR &gt; 0 sebelum dapat diaktifkan untuk publik.</p>
+    {{-- Tab Switcher + Search & Filter Bar --}}
+    <div class="nb-card p-3 mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="btn-group" role="tablist" aria-label="Pilih katalog">
+                <a
+                    href="{{ route('master-admin.plans.index', ['tab' => 'plans']) }}"
+                    class="btn-nb btn-nb-sm {{ $activeTab === 'plans' ? 'btn-nb-primary' : 'btn-nb-outline' }}"
+                    role="tab"
+                    aria-selected="{{ $activeTab === 'plans' ? 'true' : 'false' }}"
+                >
+                    <span>Plans ({{ $allPlansCount }})</span>
+                </a>
+                <a
+                    href="{{ route('master-admin.plans.index', ['tab' => 'add-ons']) }}"
+                    class="btn-nb btn-nb-sm {{ $activeTab === 'add-ons' ? 'btn-nb-primary' : 'btn-nb-outline' }}"
+                    role="tab"
+                    aria-selected="{{ $activeTab === 'add-ons' ? 'true' : 'false' }}"
+                >
+                    <span>Add-ons ({{ $allAddOnsCount }})</span>
+                </a>
+            </div>
+
+            <form method="GET" action="{{ route('master-admin.plans.index') }}" class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 justify-content-md-end">
+                <input type="hidden" name="tab" value="{{ $activeTab }}">
+                <input
+                    type="search"
+                    name="q"
+                    value="{{ $filters['q'] }}"
+                    class="form-control nb-input"
+                    style="max-width: 240px;"
+                    placeholder="Cari nama atau kode..."
+                    aria-label="Cari katalog"
+                >
+                <select name="status" class="form-select nb-input" style="max-width: 155px;" aria-label="Filter status">
+                    <option value="">Semua Status</option>
+                    <option value="active" @selected($filters['status'] === 'active')>Active</option>
+                    <option value="draft" @selected($filters['status'] === 'draft')>Draft</option>
+                    <option value="archived" @selected($filters['status'] === 'archived')>Archived</option>
+                </select>
+                <button type="submit" class="btn-nb btn-nb-outline btn-nb-sm">Filter</button>
+                @if ($filters['q'] !== '' || $filters['status'] !== '')
+                    <a href="{{ route('master-admin.plans.index', ['tab' => $activeTab]) }}" class="btn-nb btn-nb-ghost btn-nb-sm">Reset</a>
+                @endif
+            </form>
         </div>
     </div>
 
-    <div class="row g-3 mb-5">
-        @foreach ($plans as $plan)
-            @php
-                $planFeatures = is_array($plan->features) ? $plan->features : [];
-                $enabledFeatures = array_keys(array_filter($planFeatures));
-                $statusVariant = match ($plan->status) {
-                    'active' => 'pass',
-                    'draft' => 'warning',
-                    default => 'neutral',
-                };
-            @endphp
-            <div class="col-12 col-md-6 col-xl-4">
-                <div class="nb-card saas-plan-card h-100 d-flex flex-column justify-content-between">
-                    <div class="p-4">
-                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                            <div class="min-w-0">
-                                <h4 class="h6 fw-bold mb-0 text-truncate">{{ $plan->name }}</h4>
-                                <div class="small text-muted font-monospace">{{ $plan->code }}</div>
+    {{-- TAB 1: SUBSCRIPTION PLANS --}}
+    @if ($activeTab === 'plans')
+        @if ($plans->isEmpty())
+            <x-nb.state
+                variant="empty"
+                icon="bi-layers"
+                title="Tidak ada paket ditemukan"
+                description="Buat paket baru dengan wizard langkah demi langkah atau ubah filter pencarian Anda."
+            >
+                <x-slot:actions>
+                    <a href="{{ route('master-admin.plans.create') }}" class="btn-nb btn-nb-primary btn-nb-sm">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                        <span>Create Plan</span>
+                    </a>
+                </x-slot:actions>
+            </x-nb.state>
+        @else
+            <div class="saas-grid-cards">
+                @foreach ($plans as $plan)
+                    @php
+                        $planFeatures = is_array($plan->features) ? $plan->features : [];
+                        $enabledFeatures = array_keys(array_filter($planFeatures));
+                        $statusVariant = match ($plan->status) {
+                            'active' => 'pass',
+                            'draft' => 'warning',
+                            default => 'neutral',
+                        };
+                    @endphp
+                    <article class="saas-entity-card">
+                        {{-- Card Header: Title + Status Badge --}}
+                        <div class="saas-entity-card-header">
+                            <div class="saas-entity-card-title-group">
+                                <h3 class="saas-entity-card-title">{{ $plan->name }}</h3>
+                                <div class="saas-entity-card-meta font-monospace">{{ $plan->code }}</div>
                             </div>
-                            <x-nb.badge :variant="$statusVariant">{{ strtoupper($plan->status) }}</x-nb.badge>
+                            <div class="saas-entity-card-badge">
+                                <x-nb.badge :variant="$statusVariant">{{ strtoupper($plan->status) }}</x-nb.badge>
+                            </div>
                         </div>
 
-                        <p class="small text-muted mb-3" style="min-height: 2.5rem;">
-                            {{ $plan->description ?: ($plan->is_internal_plan ? 'Paket khusus Internal Workspace tanpa tagihan komersial.' : 'Paket komersial SEO TRACKER dengan kuota & fitur terkontrol.') }}
-                        </p>
+                        {{-- Card Content: Price, concise description, 4 key limits --}}
+                        <div class="saas-entity-card-body">
+                            <div>
+                                @if ($plan->is_internal_plan)
+                                    <div class="saas-entity-card-price">Internal <small>· Exempt</small></div>
+                                @elseif ($plan->is_trial_plan)
+                                    <div class="saas-entity-card-price">Gratis <small>/ {{ $plan->trial_days ?: 14 }} hari</small></div>
+                                @else
+                                    <div class="saas-entity-card-price">
+                                        Rp {{ number_format((int) $plan->price_amount) }}
+                                        <small>/{{ $plan->billing_cycle === 'annual' ? 'tahun' : 'bulan' }}</small>
+                                    </div>
+                                @endif
+                            </div>
 
-                        <div class="pb-3 mb-3 border-bottom">
-                            @if ($plan->is_internal_plan)
-                                <div class="fs-4 fw-bold">Internal</div>
-                                <div class="small text-muted">Khusus Master Admin · Exempt</div>
-                            @elseif ($plan->is_trial_plan)
-                                <div class="fs-4 fw-bold">Gratis <span class="fs-6 fw-normal text-muted">/ {{ $plan->trial_days ?: 14 }} hari</span></div>
-                                <div class="small text-muted">Masa percobaan perusahaan baru</div>
-                            @else
-                                <div class="fs-4 fw-bold">
-                                    Rp {{ number_format((int) $plan->price_amount) }}
-                                    <span class="fs-6 fw-normal text-muted">/{{ $plan->billing_cycle === 'annual' ? 'tahun' : 'bulan' }}</span>
-                                </div>
-                                <div class="small text-muted">
-                                    {{ $plan->trial_days > 0 ? "Trial {$plan->trial_days} hari" : 'Tanpa trial' }} ·
-                                    <strong>{{ $plan->active_subscriptions_count }}</strong> perusahaan aktif
-                                </div>
-                            @endif
-                        </div>
+                            <p class="saas-entity-card-desc">
+                                {{ $plan->description ?: ($plan->is_internal_plan ? 'Paket khusus Internal Workspace tanpa tagihan.' : 'Paket komersial dengan batas kuota dan fitur terkelola.') }}
+                            </p>
 
-                        {{-- Clean 2x2 Limits Summary --}}
-                        <div class="row g-2 small mb-3">
-                            <div class="col-6">
+                            <div class="saas-entity-card-specs">
                                 <div class="saas-limit-pill">
                                     <span class="text-muted">Websites</span>
                                     <strong>{{ $plan->max_websites ?? 'Unlimited' }}</strong>
                                 </div>
-                            </div>
-                            <div class="col-6">
                                 <div class="saas-limit-pill">
-                                    <span class="text-muted">Team Seats</span>
+                                    <span class="text-muted">Users</span>
                                     <strong>{{ $plan->max_users ?? 'Unlimited' }}</strong>
                                 </div>
-                            </div>
-                            <div class="col-6">
                                 <div class="saas-limit-pill">
                                     <span class="text-muted">Crawl / Bln</span>
                                     <strong>{{ $plan->max_crawls_per_month ?? 'Unlimited' }}</strong>
                                 </div>
-                            </div>
-                            <div class="col-6">
                                 <div class="saas-limit-pill">
                                     <span class="text-muted">AI Credits</span>
                                     <strong>{{ $plan->ai_credits_monthly ?? 'Unlimited' }}</strong>
@@ -120,368 +170,186 @@
                             </div>
                         </div>
 
-                        @if ($enabledFeatures !== [])
-                            <div class="d-flex flex-wrap gap-1">
-                                @foreach (array_slice($enabledFeatures, 0, 4) as $fKey)
-                                    <span class="nb-badge nb-badge-neutral">{{ $featureCatalog[$fKey] ?? ucfirst(str_replace('_', ' ', $fKey)) }}</span>
-                                @endforeach
-                                @if (count($enabledFeatures) > 4)
-                                    <span class="nb-badge nb-badge-info">+{{ count($enabledFeatures) - 4 }} fitur</span>
-                                @endif
+                        {{-- Card Footer: Subscriber count + Primary Edit + Overflow Menu --}}
+                        <div class="saas-entity-card-footer">
+                            <div class="saas-entity-card-footer-info text-truncate">
+                                <strong>{{ $plan->active_subscriptions_count }}</strong> pelanggan · {{ count($enabledFeatures) }} fitur
                             </div>
-                        @endif
-                    </div>
 
-                    <div class="px-4 py-3 bg-light border-top d-flex flex-wrap align-items-center justify-content-between gap-2 rounded-bottom">
-                        <button type="button" class="btn-nb btn-nb-primary btn-nb-sm" data-bs-toggle="modal" data-bs-target="#editPlanModal{{ $plan->id }}">
-                            <i class="bi bi-pencil-square" aria-hidden="true"></i>
-                            <span>Edit Plan</span>
-                        </button>
+                            <div class="saas-entity-card-actions">
+                                <a href="{{ route('master-admin.plans.edit', $plan) }}" class="btn-nb btn-nb-outline btn-nb-sm">
+                                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                                    <span>Edit</span>
+                                </a>
 
-                        <div class="d-flex flex-wrap gap-1">
-                            <form method="POST" action="{{ route('master-admin.plans.duplicate', $plan) }}" class="d-inline">
-                                @csrf
-                                <button type="submit" class="btn-nb btn-nb-sm" title="Duplicate Plan">
-                                    <i class="bi bi-copy" aria-hidden="true"></i>
-                                </button>
-                            </form>
-
-                            @if (! $plan->is_internal_plan)
-                                <form method="POST" action="{{ route('master-admin.plans.toggle', $plan) }}" class="d-inline">
-                                    @csrf
-                                    @method('PATCH')
-                                    <button type="submit" class="btn-nb btn-nb-sm">
-                                        {{ $plan->status === 'active' ? 'Nonaktifkan' : 'Aktifkan' }}
+                                <x-nb.action-menu label="Aksi lainnya untuk {{ $plan->name }}">
+                                    <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#planDetailModal{{ $plan->id }}">
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
+                                        <span>Lihat Detail Fitur</span>
                                     </button>
-                                </form>
 
-                                @if ($plan->status !== 'archived')
-                                    <form method="POST" action="{{ route('master-admin.plans.archive', $plan) }}" class="d-inline" data-confirm="Arsipkan paket {{ $plan->name }}? Langganan perusahaan yang sedang berjalan tetap aman.">
+                                    <form method="POST" action="{{ route('master-admin.plans.duplicate', $plan) }}">
                                         @csrf
-                                        <button type="submit" class="btn-nb btn-nb-sm" title="Archive Plan">
-                                            <i class="bi bi-archive" aria-hidden="true"></i>
+                                        <button type="submit" class="dropdown-item">
+                                            <i class="bi bi-copy" aria-hidden="true"></i>
+                                            <span>Duplikat Paket</span>
                                         </button>
                                     </form>
-                                @endif
-                            @endif
-                        </div>
-                    </div>
-                </div>
-            </div>
-        @endforeach
-    </div>
 
-    {{-- ADD-ONS CATALOG --}}
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div>
-            <h3 class="h5 fw-bold mb-0">Add-ons Catalog ({{ $addOns->count() }})</h3>
-            <p class="small text-muted mb-0">Setiap add-on terhubung langsung dengan <code>CompanyEntitlementService</code> untuk menambah kuota website, user, crawl, retensi, atau AI credits.</p>
-        </div>
-        <button type="button" class="btn-nb btn-nb-sm" data-bs-toggle="modal" data-bs-target="#createAddOnModal">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            <span>Tambah Add-on</span>
-        </button>
-    </div>
+                                    @if (! $plan->is_internal_plan)
+                                        <form method="POST" action="{{ route('master-admin.plans.toggle', $plan) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="dropdown-item">
+                                                <i class="bi {{ $plan->status === 'active' ? 'bi-pause-circle' : 'bi-check-circle' }}" aria-hidden="true"></i>
+                                                <span>{{ $plan->status === 'active' ? 'Nonaktifkan' : 'Aktifkan Paket' }}</span>
+                                            </button>
+                                        </form>
 
-    <div class="row g-3">
-        @foreach ($addOns as $addOn)
-            <div class="col-12 col-md-6 col-xl-4">
-                <div class="nb-card saas-addon-card h-100 d-flex flex-column justify-content-between">
-                    <div class="p-3">
-                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                            <div class="min-w-0">
-                                <div class="fw-bold small text-truncate">{{ $addOn->name }}</div>
-                                <div class="small text-muted">{{ ucfirst($addOn->category) }} · <code>{{ $addOn->entitlement_key ?: 'feature' }}</code></div>
-                            </div>
-                            <x-nb.badge :variant="$addOn->status === 'active' ? 'pass' : ($addOn->status === 'draft' ? 'warning' : 'neutral')">
-                                {{ strtoupper($addOn->status) }}
-                            </x-nb.badge>
-                        </div>
-
-                        <p class="small text-muted mb-3">{{ $addOn->description ?: 'Penambahan kapasitas dinamis untuk workspace perusahaan.' }}</p>
-
-                        <div class="d-flex justify-content-between align-items-baseline small">
-                            <span class="fw-bold fs-6">Rp {{ number_format((int) $addOn->price_amount) }}<span class="fw-normal text-muted">/bln</span></span>
-                            <span class="text-muted">+{{ $addOn->entitlement_increment ?? 1 }} unit · <strong>{{ $addOn->active_tenants_count }}</strong> tenant</span>
-                        </div>
-                    </div>
-
-                    <div class="px-3 py-2 bg-light border-top d-flex flex-wrap justify-content-between gap-1 rounded-bottom">
-                        <button type="button" class="btn-nb btn-nb-sm" data-bs-toggle="modal" data-bs-target="#editAddOnModal{{ $addOn->id }}">
-                            <i class="bi bi-pencil" aria-hidden="true"></i>
-                            <span>Edit</span>
-                        </button>
-                        <div class="d-flex gap-1">
-                            <form method="POST" action="{{ route('master-admin.add-ons.duplicate', $addOn) }}" class="d-inline">
-                                @csrf
-                                <button type="submit" class="btn-nb btn-nb-sm" title="Duplicate Add-on"><i class="bi bi-copy" aria-hidden="true"></i></button>
-                            </form>
-                            <form method="POST" action="{{ route('master-admin.add-ons.toggle', $addOn) }}" class="d-inline">
-                                @csrf
-                                @method('PATCH')
-                                <button type="submit" class="btn-nb btn-nb-sm">{{ $addOn->status === 'active' ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                            </form>
-                            @if ($addOn->status !== 'archived')
-                                <form method="POST" action="{{ route('master-admin.add-ons.archive', $addOn) }}" class="d-inline">
-                                    @csrf
-                                    <button type="submit" class="btn-nb btn-nb-sm" title="Archive Add-on"><i class="bi bi-archive" aria-hidden="true"></i></button>
-                                </form>
-                            @endif
-                        </div>
-                    </div>
-                </div>
-            </div>
-        @endforeach
-    </div>
-
-    {{-- MODAL: CREATE PLAN (4-Section Structured Form) --}}
-    <x-nb.modal id="createPlanModal" title="Create Subscription Plan" size="lg">
-        <form method="POST" action="{{ route('master-admin.plans.store') }}" data-submit-lock>
-            @csrf
-            <div class="mb-3 pb-3 border-bottom">
-                <div class="small fw-bold text-uppercase text-muted mb-2">1. Basic Information</div>
-                <div class="row g-2">
-                    <div class="col-12 col-sm-6">
-                        <label class="nb-label">Plan Name</label>
-                        <input type="text" name="name" class="form-control nb-input" required placeholder="Agency Pro">
-                    </div>
-                    <div class="col-12 col-sm-6">
-                        <label class="nb-label">Internal Plan Code (Opsional)</label>
-                        <input type="text" name="code" class="form-control nb-input" placeholder="agency_pro">
-                    </div>
-                    <div class="col-12">
-                        <label class="nb-label">Description</label>
-                        <input type="text" name="description" class="form-control nb-input" placeholder="Cocok untuk agensi SEO yang mengelola banyak website klien.">
-                    </div>
-                    <div class="col-6 col-sm-4">
-                        <label class="nb-label">Billing Cycle</label>
-                        <select name="billing_cycle" class="form-select nb-input">
-                            <option value="monthly">Monthly</option>
-                            <option value="annual">Annual</option>
-                        </select>
-                    </div>
-                    <div class="col-6 col-sm-4">
-                        <label class="nb-label">Harga (IDR)</label>
-                        <input type="number" name="price_amount" min="0" value="0" class="form-control nb-input" required>
-                    </div>
-                    <div class="col-12 col-sm-4">
-                        <label class="nb-label">Status</label>
-                        <select name="status" class="form-select nb-input">
-                            <option value="draft">Draft (Aman)</option>
-                            <option value="active">Active (Wajib IDR &gt; 0)</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-
-            <div class="mb-3 pb-3 border-bottom">
-                <div class="small fw-bold text-uppercase text-muted mb-2">2. Usage Limits &amp; Trial</div>
-                <div class="row g-2">
-                    <div class="col-6 col-sm-4">
-                        <label class="nb-label">Max Websites</label>
-                        <input type="number" name="max_websites" min="1" value="5" class="form-control nb-input" placeholder="Kosong = ∞">
-                    </div>
-                    <div class="col-6 col-sm-4">
-                        <label class="nb-label">Max Users</label>
-                        <input type="number" name="max_users" min="1" value="10" class="form-control nb-input" placeholder="Kosong = ∞">
-                    </div>
-                    <div class="col-6 col-sm-4">
-                        <label class="nb-label">Crawl URL / Bln</label>
-                        <input type="number" name="max_crawls_per_month" min="1" value="300" class="form-control nb-input">
-                    </div>
-                    <div class="col-6 col-sm-4">
-                        <label class="nb-label">AI Credits / Bln</label>
-                        <input type="number" name="ai_credits_monthly" min="0" value="200" class="form-control nb-input">
-                    </div>
-                    <div class="col-6 col-sm-4">
-                        <label class="nb-label">Retensi Data (Hari)</label>
-                        <input type="number" name="history_retention_days" min="7" value="180" class="form-control nb-input">
-                    </div>
-                    <div class="col-6 col-sm-4">
-                        <label class="nb-label">Trial Duration (Hari)</label>
-                        <input type="number" name="trial_days" min="0" max="365" value="14" class="form-control nb-input" required>
-                    </div>
-                </div>
-            </div>
-
-            <div class="mb-3">
-                <div class="small fw-bold text-uppercase text-muted mb-2">3. Feature Access</div>
-                <div class="row g-2">
-                    @foreach ($featureCatalog as $fKey => $fLabel)
-                        <div class="col-12 col-sm-6">
-                            <div class="form-check">
-                                <input id="create_feat_{{ $fKey }}" type="checkbox" name="features[]" value="{{ $fKey }}" class="form-check-input nb-checkbox" checked>
-                                <label for="create_feat_{{ $fKey }}" class="form-check-label small">{{ $fLabel }}</label>
+                                        @if ($plan->status !== 'archived')
+                                            <div class="dropdown-divider my-1"></div>
+                                            <form method="POST" action="{{ route('master-admin.plans.archive', $plan) }}" data-confirm="Arsipkan paket {{ $plan->name }}? Langganan perusahaan yang sedang berjalan tetap aman.">
+                                                @csrf
+                                                <button type="submit" class="dropdown-item text-danger">
+                                                    <i class="bi bi-archive" aria-hidden="true"></i>
+                                                    <span>Arsipkan</span>
+                                                </button>
+                                            </form>
+                                        @endif
+                                    @endif
+                                </x-nb.action-menu>
                             </div>
                         </div>
-                    @endforeach
-                </div>
-            </div>
+                    </article>
 
-            <div class="d-flex justify-content-end gap-2">
-                <button type="button" class="btn-nb btn-nb-sm" data-bs-dismiss="modal">Batal</button>
-                <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm" data-loading-text="Menyimpan...">Simpan Plan Baru</button>
-            </div>
-        </form>
-    </x-nb.modal>
+                    {{-- Read-only Plan Detail Modal --}}
+                    <x-nb.modal :id="'planDetailModal'.$plan->id" :title="'Detail Paket — '.$plan->name">
+                        <dl class="saas-review-grid mb-3">
+                            <div class="saas-review-item"><dt>Kode</dt><dd class="font-monospace">{{ $plan->code }}</dd></div>
+                            <div class="saas-review-item"><dt>Status</dt><dd>{{ strtoupper($plan->status) }}</dd></div>
+                            <div class="saas-review-item"><dt>Harga</dt><dd>{{ $plan->is_internal_plan ? 'Internal Exempt' : 'Rp '.number_format((int) $plan->price_amount).' / '.$plan->billing_cycle }}</dd></div>
+                            <div class="saas-review-item"><dt>Trial</dt><dd>{{ (int) $plan->trial_days }} hari</dd></div>
+                            <div class="saas-review-item"><dt>Retensi Data</dt><dd>{{ $plan->history_retention_days ? $plan->history_retention_days.' hari' : 'Default' }}</dd></div>
+                            <div class="saas-review-item"><dt>Pelanggan Aktif</dt><dd>{{ $plan->active_subscriptions_count }} perusahaan</dd></div>
+                        </dl>
 
-    {{-- MODALS: EDIT EXISTING PLANS --}}
-    @foreach ($plans as $plan)
-        @php $planFeatures = is_array($plan->features) ? $plan->features : []; @endphp
-        <x-nb.modal :id="'editPlanModal'.$plan->id" :title="'Edit Plan — '.$plan->name" size="lg">
-            <form method="POST" action="{{ route('master-admin.plans.update', $plan) }}" data-submit-lock>
-                @csrf
-                @method('PUT')
-                <input type="hidden" name="features_submitted" value="1">
-                <div class="row g-2 mb-3">
-                    <div class="col-12 col-sm-6">
-                        <label class="nb-label">Nama Paket</label>
-                        <input type="text" name="name" value="{{ $plan->name }}" class="form-control nb-input" required>
-                    </div>
-                    <div class="col-6 col-sm-3">
-                        <label class="nb-label">Harga (IDR)</label>
-                        <input type="number" name="price_amount" min="0" value="{{ $plan->price_amount }}" class="form-control nb-input" required>
-                    </div>
-                    <div class="col-6 col-sm-3">
-                        <label class="nb-label">Trial (Hari)</label>
-                        <input type="number" name="trial_days" min="0" max="365" value="{{ $plan->trial_days }}" class="form-control nb-input" required>
-                    </div>
-                    <div class="col-12">
-                        <label class="nb-label">Deskripsi</label>
-                        <input type="text" name="description" value="{{ $plan->description }}" class="form-control nb-input">
-                    </div>
-                    <div class="col-6 col-sm-3">
-                        <label class="nb-label">Max Website</label>
-                        <input type="number" name="max_websites" min="1" value="{{ $plan->max_websites }}" class="form-control nb-input" placeholder="∞">
-                    </div>
-                    <div class="col-6 col-sm-3">
-                        <label class="nb-label">Max User</label>
-                        <input type="number" name="max_users" min="1" value="{{ $plan->max_users }}" class="form-control nb-input" placeholder="∞">
-                    </div>
-                    <div class="col-6 col-sm-3">
-                        <label class="nb-label">Crawl/Bln</label>
-                        <input type="number" name="max_crawls_per_month" min="1" value="{{ $plan->max_crawls_per_month }}" class="form-control nb-input" placeholder="∞">
-                    </div>
-                    <div class="col-6 col-sm-3">
-                        <label class="nb-label">AI Credits/Bln</label>
-                        <input type="number" name="ai_credits_monthly" min="0" value="{{ $plan->ai_credits_monthly }}" class="form-control nb-input" placeholder="∞">
-                    </div>
-                    <div class="col-6">
-                        <label class="nb-label">Retensi Data (Hari)</label>
-                        <input type="number" name="history_retention_days" min="7" value="{{ $plan->history_retention_days }}" class="form-control nb-input">
-                    </div>
-                    <div class="col-6">
-                        <label class="nb-label">Status Katalog</label>
-                        <select name="status" class="form-select nb-input">
-                            <option value="draft" @selected($plan->status === 'draft')>Draft</option>
-                            <option value="active" @selected($plan->status === 'active')>Active</option>
-                            <option value="archived" @selected($plan->status === 'archived')>Archived</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="mb-3 pt-2 border-top">
-                    <div class="small fw-bold text-uppercase text-muted mb-2">Feature Access</div>
-                    <div class="row g-2">
-                        @foreach ($featureCatalog as $fKey => $fLabel)
-                            <div class="col-12 col-sm-6">
-                                <div class="form-check">
-                                    <input id="edit_feat_{{ $plan->id }}_{{ $fKey }}" type="checkbox" name="features[]" value="{{ $fKey }}" class="form-check-input nb-checkbox" @checked(! empty($planFeatures[$fKey]))>
-                                    <label for="edit_feat_{{ $plan->id }}_{{ $fKey }}" class="form-check-label small">{{ $fLabel }}</label>
+                        <div class="border-top pt-3">
+                            <div class="small fw-bold text-uppercase text-muted mb-2">Fitur yang Termasuk ({{ count($enabledFeatures) }})</div>
+                            @if ($enabledFeatures === [])
+                                <p class="small text-muted mb-0">Belum ada fitur khusus yang diaktifkan.</p>
+                            @else
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach ($enabledFeatures as $fKey)
+                                        <span class="nb-badge nb-badge-neutral">{{ $featureCatalog[$fKey] ?? ucfirst(str_replace('_', ' ', $fKey)) }}</span>
+                                    @endforeach
                                 </div>
+                            @endif
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                            <button type="button" class="btn-nb btn-nb-outline btn-nb-sm" data-bs-dismiss="modal">Tutup</button>
+                            <a href="{{ route('master-admin.plans.edit', $plan) }}" class="btn-nb btn-nb-primary btn-nb-sm">Edit dengan Wizard</a>
+                        </div>
+                    </x-nb.modal>
+                @endforeach
+            </div>
+        @endif
+    @else
+        {{-- TAB 2: ADD-ONS CATALOG --}}
+        @if ($addOns->isEmpty())
+            <x-nb.state
+                variant="empty"
+                icon="bi-puzzle"
+                title="Tidak ada add-on ditemukan"
+                description="Buat add-on baru secara bertahap untuk menambah kapasitas website, user, crawl, atau AI credits."
+            >
+                <x-slot:actions>
+                    <a href="{{ route('master-admin.add-ons.create') }}" class="btn-nb btn-nb-primary btn-nb-sm">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                        <span>Create Add-on</span>
+                    </a>
+                </x-slot:actions>
+            </x-nb.state>
+        @else
+            <div class="saas-grid-cards">
+                @foreach ($addOns as $addOn)
+                    @php
+                        $addOnVariant = match ($addOn->status) {
+                            'active' => 'pass',
+                            'draft' => 'warning',
+                            default => 'neutral',
+                        };
+                    @endphp
+                    <article class="saas-entity-card">
+                        <div class="saas-entity-card-header">
+                            <div class="saas-entity-card-title-group">
+                                <h3 class="saas-entity-card-title">{{ $addOn->name }}</h3>
+                                <div class="saas-entity-card-meta">{{ ucfirst($addOn->category) }} · <span class="font-monospace">{{ $addOn->entitlement_key ?: 'layanan' }}</span></div>
                             </div>
-                        @endforeach
-                    </div>
-                </div>
+                            <div class="saas-entity-card-badge">
+                                <x-nb.badge :variant="$addOnVariant">{{ strtoupper($addOn->status) }}</x-nb.badge>
+                            </div>
+                        </div>
 
-                <div class="d-flex justify-content-end gap-2">
-                    <button type="button" class="btn-nb btn-nb-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm" data-loading-text="Menyimpan...">Simpan Perubahan</button>
-                </div>
-            </form>
-        </x-nb.modal>
-    @endforeach
+                        <div class="saas-entity-card-body">
+                            <div class="saas-entity-card-price">
+                                Rp {{ number_format((int) $addOn->price_amount) }}
+                                <small>/{{ $addOn->billing_cycle === 'annual' ? 'tahun' : ($addOn->billing_cycle === 'one_time' ? 'sekali' : 'bulan') }}</small>
+                            </div>
 
-    {{-- MODAL: CREATE ADD-ON --}}
-    <x-nb.modal id="createAddOnModal" title="Create Add-on">
-        <form method="POST" action="{{ route('master-admin.add-ons.store') }}" data-submit-lock>
-            @csrf
-            <div class="row g-2 mb-3">
-                <div class="col-12">
-                    <label class="nb-label">Nama Add-on</label>
-                    <input type="text" name="name" class="form-control nb-input" required placeholder="Extra 5 Websites">
-                </div>
-                <div class="col-6">
-                    <label class="nb-label">Kategori</label>
-                    <select name="category" class="form-select nb-input">
-                        <option value="capacity">Capacity</option>
-                        <option value="ai">AI Credits</option>
-                        <option value="reporting">Reporting</option>
-                    </select>
-                </div>
-                <div class="col-6">
-                    <label class="nb-label">Entitlement Key</label>
-                    <select name="entitlement_key" class="form-select nb-input">
-                        <option value="max_websites">max_websites</option>
-                        <option value="max_users">max_users</option>
-                        <option value="max_crawls_per_month">max_crawls_per_month</option>
-                        <option value="ai_credits_monthly">ai_credits_monthly</option>
-                        <option value="history_retention_days">history_retention_days</option>
-                    </select>
-                </div>
-                <div class="col-6">
-                    <label class="nb-label">Tambahan Kuota / Unit</label>
-                    <input type="number" name="entitlement_increment" min="1" value="1" class="form-control nb-input">
-                </div>
-                <div class="col-6">
-                    <label class="nb-label">Harga Bulanan (IDR)</label>
-                    <input type="number" name="price_amount" min="0" value="0" class="form-control nb-input">
-                </div>
-                <div class="col-12">
-                    <label class="nb-label">Deskripsi</label>
-                    <input type="text" name="description" class="form-control nb-input" placeholder="Menambah batas website aktif pada workspace perusahaan.">
-                </div>
+                            <p class="saas-entity-card-desc">
+                                {{ $addOn->description ?: 'Penambahan kapasitas dinamis untuk workspace perusahaan.' }}
+                            </p>
+
+                            <div class="saas-limit-pill">
+                                <span class="text-muted">Nilai Tambahan per Unit</span>
+                                <strong>+{{ $addOn->entitlement_increment ?? 1 }} {{ $addOn->entitlement_key ?: 'unit' }}</strong>
+                            </div>
+                        </div>
+
+                        <div class="saas-entity-card-footer">
+                            <div class="saas-entity-card-footer-info text-truncate">
+                                <strong>{{ $addOn->active_tenants_count }}</strong> tenant menggunakan
+                            </div>
+
+                            <div class="saas-entity-card-actions">
+                                <a href="{{ route('master-admin.add-ons.edit', $addOn) }}" class="btn-nb btn-nb-outline btn-nb-sm">
+                                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                                    <span>Edit</span>
+                                </a>
+
+                                <x-nb.action-menu label="Aksi lainnya untuk {{ $addOn->name }}">
+                                    <form method="POST" action="{{ route('master-admin.add-ons.duplicate', $addOn) }}">
+                                        @csrf
+                                        <button type="submit" class="dropdown-item">
+                                            <i class="bi bi-copy" aria-hidden="true"></i>
+                                            <span>Duplikat Add-on</span>
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{{ route('master-admin.add-ons.toggle', $addOn) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit" class="dropdown-item">
+                                            <i class="bi {{ $addOn->status === 'active' ? 'bi-pause-circle' : 'bi-check-circle' }}" aria-hidden="true"></i>
+                                            <span>{{ $addOn->status === 'active' ? 'Nonaktifkan' : 'Aktifkan Add-on' }}</span>
+                                        </button>
+                                    </form>
+                                    @if ($addOn->status !== 'archived')
+                                        <div class="dropdown-divider my-1"></div>
+                                        <form method="POST" action="{{ route('master-admin.add-ons.archive', $addOn) }}" data-confirm="Arsipkan add-on {{ $addOn->name }}?">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item text-danger">
+                                                <i class="bi bi-archive" aria-hidden="true"></i>
+                                                <span>Arsipkan</span>
+                                            </button>
+                                        </form>
+                                    @endif
+                                </x-nb.action-menu>
+                            </div>
+                        </div>
+                    </article>
+                @endforeach
             </div>
-            <div class="d-flex justify-content-end gap-2">
-                <button type="button" class="btn-nb btn-nb-sm" data-bs-dismiss="modal">Batal</button>
-                <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm" data-loading-text="Menyimpan...">Buat Add-on (Draft)</button>
-            </div>
-        </form>
-    </x-nb.modal>
-
-    {{-- MODALS: EDIT ADD-ONS --}}
-    @foreach ($addOns as $addOn)
-        <x-nb.modal :id="'editAddOnModal'.$addOn->id" :title="'Edit Add-on — '.$addOn->name">
-            <form method="POST" action="{{ route('master-admin.add-ons.update', $addOn) }}" data-submit-lock>
-                @csrf
-                @method('PUT')
-                <div class="row g-2 mb-3">
-                    <div class="col-12">
-                        <label class="nb-label">Nama Add-on</label>
-                        <input type="text" name="name" value="{{ $addOn->name }}" class="form-control nb-input" required>
-                    </div>
-                    <div class="col-6">
-                        <label class="nb-label">Harga (IDR)</label>
-                        <input type="number" name="price_amount" min="0" value="{{ $addOn->price_amount }}" class="form-control nb-input" required>
-                    </div>
-                    <div class="col-6">
-                        <label class="nb-label">Increment ({{ $addOn->entitlement_key ?: 'unit' }})</label>
-                        <input type="number" name="entitlement_increment" min="1" value="{{ $addOn->entitlement_increment }}" class="form-control nb-input">
-                    </div>
-                    <div class="col-12">
-                        <label class="nb-label">Status</label>
-                        <select name="status" class="form-select nb-input">
-                            <option value="draft" @selected($addOn->status === 'draft')>Draft</option>
-                            <option value="active" @selected($addOn->status === 'active')>Active</option>
-                            <option value="archived" @selected($addOn->status === 'archived')>Archived</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="d-flex justify-content-end gap-2">
-                    <button type="button" class="btn-nb btn-nb-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm" data-loading-text="Menyimpan...">Update Add-on</button>
-                </div>
-            </form>
-        </x-nb.modal>
-    @endforeach
+        @endif
+    @endif
 @endsection
