@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
+    'company_id',
     'name',
     'domain',
     'base_url',
@@ -113,14 +114,37 @@ class Website extends Model
      */
     public function scopeAccessibleBy(Builder $query, User $user): Builder
     {
-        if ($user->isAdmin()) {
+        if ($user->isMasterAdmin() || ($user->isAdmin() && $user->active_company_id === null)) {
             return $query;
+        }
+
+        if ($user->active_company_id !== null) {
+            return $query->where('company_id', $user->active_company_id);
         }
 
         return $query->where(function (Builder $sub) use ($user): void {
             $sub->where('created_by', $user->id)
                 ->orWhereHas('users', fn (Builder $u) => $u->where('users.id', $user->id));
         });
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeForCompany(Builder $query, Company|int $company): Builder
+    {
+        $companyId = $company instanceof Company ? $company->id : $company;
+
+        return $query->where('company_id', $companyId);
+    }
+
+    /**
+     * @return BelongsTo<Company, $this>
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
     }
 
     /**

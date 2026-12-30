@@ -8,6 +8,7 @@ use App\Http\Requests\Seo\UpdateSeoIssueStatusRequest;
 use App\Models\SeoIssue;
 use App\Services\Seo\SeoIssueExplanationCatalog;
 use App\Services\Seo\SeoIssueService;
+use App\Services\Tenancy\TenantContextService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -15,18 +16,23 @@ use Illuminate\View\View;
 
 class SeoIssueController extends Controller
 {
-    public function __construct(private readonly SeoIssueService $issueService) {}
+    public function __construct(
+        private readonly SeoIssueService $issueService,
+        private readonly TenantContextService $tenantContext,
+    ) {}
 
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', SeoIssue::class);
 
+        $activeCompany = $this->tenantContext->resolveActiveCompany($request->user(), $request);
         $search = trim((string) $request->query('q', ''));
         $status = trim((string) $request->query('status', ''));
         $severity = trim((string) $request->query('severity', ''));
 
         $issues = SeoIssue::query()
             ->with(['audit.article:id,title,normalized_url'])
+            ->when($activeCompany !== null, fn ($query) => $query->where('company_id', $activeCompany->id))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($sub) use ($search): void {
                     $sub->where('title', 'like', "%{$search}%")
@@ -55,9 +61,10 @@ class SeoIssueController extends Controller
         ]);
     }
 
-    public function show(SeoIssue $issue): View
+    public function show(Request $request, SeoIssue $issue): View
     {
         Gate::authorize('view', $issue);
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $issue->company_id ?? $issue->audit?->company_id, $request);
 
         $issue->load(['audit.article', 'histories' => fn ($query) => $query->with('user:id,name')->latest('id')]);
 
@@ -74,6 +81,8 @@ class SeoIssueController extends Controller
 
     public function update(UpdateSeoIssueStatusRequest $request, SeoIssue $issue): RedirectResponse
     {
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $issue->company_id ?? $issue->audit?->company_id, $request);
+
         $newStatus = IssueStatus::from((string) $request->validated('status'));
 
         $this->issueService->updateStatus(

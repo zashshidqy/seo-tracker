@@ -14,6 +14,8 @@ use App\Services\Google\OAuth\GoogleServiceAccountService;
 use App\Services\Google\SearchConsole\GscCsvImportService;
 use App\Services\Platforms\WebsiteConnectorFactory;
 use App\Services\Queue\JobProgressTracker;
+use App\Services\Subscriptions\CompanyEntitlementService;
+use App\Services\Tenancy\TenantContextService;
 use App\Services\Websites\WebsiteAccessService;
 use App\Services\Websites\WebsiteVerificationService;
 use Illuminate\Http\RedirectResponse;
@@ -37,6 +39,8 @@ class WebsiteConnectionController extends Controller
         private readonly UrlNormalizer $urlNormalizer,
         private readonly DomainAllowlistService $allowlistService,
         private readonly ActivityLogger $activityLogger,
+        private readonly TenantContextService $tenantContext,
+        private readonly CompanyEntitlementService $companyEntitlements,
     ) {}
 
     public function index(Request $request): View
@@ -59,13 +63,21 @@ class WebsiteConnectionController extends Controller
             'activeWebsite' => $activeWebsite,
             'activeGscConnection' => $activeGscConnection,
             'platforms' => WebsitePlatform::cases(),
-            'canManage' => $user->isAdmin(),
+            'canManage' => $this->accessService->canManage($user),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user()), 403);
+
+        $activeCompany = $this->tenantContext->resolveActiveCompany($request->user(), $request);
+        if ($activeCompany !== null) {
+            $limitCheck = $this->companyEntitlements->checkLimit($activeCompany, 'max_websites', $activeCompany->websites()->count());
+            if (! $limitCheck['allowed']) {
+                return back()->withInput()->with('error', $limitCheck['reason'] ?? 'Batas website paket perusahaan Anda telah tercapai.');
+            }
+        }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:160'],
@@ -108,6 +120,7 @@ class WebsiteConnectionController extends Controller
             : WebsiteVerificationMethod::MetaTag;
 
         $website = Website::query()->create([
+            'company_id' => $activeCompany?->id,
             'name' => trim((string) $validated['name']),
             'domain' => $domain,
             'base_url' => $baseUrl,
@@ -178,13 +191,13 @@ class WebsiteConnectionController extends Controller
                 'auth_mode' => $this->serviceAccountService->authMode(),
             ],
             'csvPreview' => $request->session()->get('gsc_csv_preview_'.$website->id),
-            'canManage' => $request->user()->isAdmin(),
+            'canManage' => $this->accessService->canManage($request->user(), $website),
         ]);
     }
 
     public function update(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:160'],
@@ -221,7 +234,7 @@ class WebsiteConnectionController extends Controller
 
     public function saveVerificationCode(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $validated = $request->validate([
             'method' => ['required', Rule::in(WebsiteVerificationMethod::values())],
@@ -269,7 +282,7 @@ class WebsiteConnectionController extends Controller
 
     public function verify(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $validated = $request->validate([
             'method' => ['required', Rule::in(WebsiteVerificationMethod::values())],
@@ -319,7 +332,7 @@ class WebsiteConnectionController extends Controller
 
     public function sync(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $run = $this->jobTracker->startPending(
             module: 'Website Connections',
@@ -365,7 +378,7 @@ class WebsiteConnectionController extends Controller
 
     public function previewGscCsv(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $validated = $request->validate([
             'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
@@ -409,7 +422,7 @@ class WebsiteConnectionController extends Controller
 
     public function confirmGscCsvImport(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $validated = $request->validate([
             'preview_token' => ['required', 'string', 'max:100'],
@@ -453,7 +466,7 @@ class WebsiteConnectionController extends Controller
 
     public function connectServiceAccount(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $validated = $request->validate([
             'gsc_property_url' => ['nullable', 'string', 'max:255'],
@@ -473,7 +486,7 @@ class WebsiteConnectionController extends Controller
 
     public function mapGscProperty(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $validated = $request->validate([
             'gsc_property_url' => ['required', 'string', 'max:255'],
@@ -516,7 +529,7 @@ class WebsiteConnectionController extends Controller
 
     public function disconnectGsc(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $website->update([
             'gsc_property_url' => null,
@@ -553,7 +566,7 @@ class WebsiteConnectionController extends Controller
 
     public function destroy(Request $request, Website $website): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin(), 403);
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
 
         $name = $website->name;
         $website->delete();

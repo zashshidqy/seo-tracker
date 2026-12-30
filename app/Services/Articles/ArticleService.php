@@ -49,6 +49,8 @@ class ArticleService
         $resolvedKeyword = $this->focusKeywordSyncService->resolveEffective($yoastKeyword, $manualKeyword);
 
         $article = Article::query()->create([
+            'company_id' => $data['company_id'] ?? $actor->active_company_id,
+            'website_id' => $data['website_id'] ?? null,
             'created_by' => $actor->id,
             'title' => $title,
             'url' => $rawUrl,

@@ -13,6 +13,7 @@ use App\Models\SeoIssue;
 use App\Models\User;
 use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Google\SearchConsole\GscPerformanceQueryService;
+use App\Services\Tenancy\TenantContextService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -58,9 +59,11 @@ class ReportDataService
             ?? GscReportType::Web;
 
         $timezone = $period->timezone;
+        $activeCompany = $actor !== null ? app(TenantContextService::class)->resolveActiveCompany($actor) : null;
 
-        // 1. Internal SEO Audits strictly bounded by active period
+        // 1. Internal SEO Audits strictly bounded by active period & active company
         $auditsBaseQuery = Audit::query()
+            ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
             ->where('created_at', '>=', $period->startBoundaryUtc)
             ->where('created_at', '<=', $period->endBoundaryUtc);
 
@@ -78,6 +81,7 @@ class ReportDataService
 
         // 2. Internal SEO Issues strictly bounded by active period + optional status/severity filter
         $issuesBaseQuery = SeoIssue::query()
+            ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
             ->where('created_at', '>=', $period->startBoundaryUtc)
             ->where('created_at', '<=', $period->endBoundaryUtc)
             ->when($issueStatus !== null, fn ($q) => $q->where('status', $issueStatus->value))
@@ -109,12 +113,14 @@ class ReportDataService
 
         // 3. Honest Previous-Period Comparison (never fabricated when prior data is missing)
         $previousAuditsForStats = Audit::query()
+            ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
             ->where('created_at', '>=', $period->previousStartBoundaryUtc)
             ->where('created_at', '<=', $period->previousEndBoundaryUtc)
             ->select(['id', 'article_id', 'status', 'seo_score', 'coverage_pct'])
             ->get();
 
         $previousIssuesCount = SeoIssue::query()
+            ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
             ->where('created_at', '>=', $period->previousStartBoundaryUtc)
             ->where('created_at', '<=', $period->previousEndBoundaryUtc)
             ->when($issueStatus !== null, fn ($q) => $q->where('status', $issueStatus->value))

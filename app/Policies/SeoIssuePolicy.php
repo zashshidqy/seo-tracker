@@ -20,6 +20,6 @@ class SeoIssuePolicy
 
     public function update(User $user, SeoIssue $issue): bool
     {
-        return $user->isActive() && $user->hasRole(UserRole::Admin, UserRole::SeoStaff);
+        return $user->isActive() && ($user->hasRole(UserRole::Admin, UserRole::SeoStaff) || $user->isCompanyAdmin());
     }
 }

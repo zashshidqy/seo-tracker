@@ -11,6 +11,7 @@ use App\Services\Seo\AuditComparisonService;
 use App\Services\Seo\Scoring\SeoScoringService;
 use App\Services\Seo\SeoAuditService;
 use App\Services\Seo\SeoIssueExplanationCatalog;
+use App\Services\Tenancy\TenantContextService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,18 +25,21 @@ class AuditController extends Controller
         private readonly DomainAllowlistService $allowlistService,
         private readonly SeoScoringService $scoringService,
         private readonly AuditComparisonService $comparisonService,
+        private readonly TenantContextService $tenantContext,
     ) {}
 
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Audit::class);
 
+        $activeCompany = $this->tenantContext->resolveActiveCompany($request->user(), $request);
         $search = trim((string) $request->query('q', ''));
         $status = trim((string) $request->query('status', ''));
 
         $audits = Audit::query()
             ->with(['article:id,title,normalized_url', 'user:id,name'])
             ->withCount('issues')
+            ->when($activeCompany !== null, fn ($query) => $query->where('company_id', $activeCompany->id))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->whereHas('article', function ($articleQuery) use ($search): void {
                     $articleQuery->where('title', 'like', "%{$search}%")
@@ -60,6 +64,7 @@ class AuditController extends Controller
     public function store(Request $request, Article $article): RedirectResponse
     {
         Gate::authorize('audit', $article);
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
 
         if (! $this->allowlistService->isUrlAllowed($article->normalized_url)) {
             return redirect()
@@ -81,9 +86,10 @@ class AuditController extends Controller
             ->with('status', 'Audit SEO berhasil masuk antrean (queued). Jalankan queue worker untuk memproses.');
     }
 
-    public function show(Audit $audit): View
+    public function show(Request $request, Audit $audit): View
     {
         Gate::authorize('view', $audit);
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $audit->company_id ?? $audit->article?->company_id, $request);
 
         $audit->load(['article', 'user:id,name', 'checks', 'issues']);
 
@@ -116,9 +122,10 @@ class AuditController extends Controller
         ]);
     }
 
-    public function status(Audit $audit): JsonResponse
+    public function status(Request $request, Audit $audit): JsonResponse
     {
         Gate::authorize('view', $audit);
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $audit->company_id ?? $audit->article?->company_id, $request);
 
         $isTerminal = ! in_array($audit->status, [AuditStatus::Queued, AuditStatus::Running], true);
 
@@ -137,16 +144,19 @@ class AuditController extends Controller
     {
         Gate::authorize('compare', Audit::class);
 
+        $activeCompany = $this->tenantContext->resolveActiveCompany($request->user(), $request);
         $requestedArticleId = (int) $request->query('article_id', 0);
 
         $selectedArticle = $requestedArticleId > 0
             ? Article::query()
                 ->publishedPosts()
+                ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
                 ->whereHas('audits')
                 ->select(['id', 'title', 'url', 'normalized_url', 'focus_keyword', 'focus_keyword_source'])
                 ->find($requestedArticleId)
             : Article::query()
                 ->publishedPosts()
+                ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
                 ->whereHas('audits')
                 ->orderByDesc('updated_at')
                 ->select(['id', 'title', 'url', 'normalized_url', 'focus_keyword', 'focus_keyword_source'])

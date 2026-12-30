@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Article;
+use App\Services\Tenancy\TenantContextService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,8 +25,11 @@ class ArticleSearchController extends Controller
         $perPage = (int) ($validated['per_page'] ?? 10);
         $hasAuditsOnly = $request->boolean('has_audits', false);
 
+        $activeCompany = app(TenantContextService::class)->resolveActiveCompany($request->user(), $request);
+
         $query = Article::query()
             ->publishedPosts()
+            ->when($activeCompany !== null, static fn ($q) => $q->where('company_id', $activeCompany->id))
             ->when($hasAuditsOnly, static fn ($q) => $q->whereHas('audits'))
             ->when($search !== '', static function ($q) use ($search): void {
                 $like = '%'.$search.'%';

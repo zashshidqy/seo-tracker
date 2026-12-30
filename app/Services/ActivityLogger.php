@@ -33,10 +33,14 @@ class ActivityLogger
         ?User $actor = null,
         ?Model $subject = null,
         array $metadata = [],
-        ?string $ipAddress = null
+        ?string $ipAddress = null,
+        ?int $companyId = null,
+        bool $isPlatformEvent = false,
     ): ActivityLog {
         return ActivityLog::query()->create([
             'user_id' => $actor?->getKey(),
+            'company_id' => $companyId ?? $actor?->active_company_id,
+            'is_platform_event' => $isPlatformEvent,
             'action' => $action,
             'subject_type' => $subject?->getMorphClass(),
             'subject_id' => $subject?->getKey(),

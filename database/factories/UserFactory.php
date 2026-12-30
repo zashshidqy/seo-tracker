@@ -43,6 +43,14 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function masterAdmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Admin,
+            'is_master_admin' => true,
+        ]);
+    }
+
     public function seoStaff(): static
     {
         return $this->state(fn (array $attributes) => [

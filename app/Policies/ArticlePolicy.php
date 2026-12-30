@@ -20,24 +20,24 @@ class ArticlePolicy
 
     public function create(User $user): bool
     {
-        return $user->isActive() && $user->hasRole(UserRole::Admin, UserRole::SeoStaff);
+        return $user->isActive() && ($user->hasRole(UserRole::Admin, UserRole::SeoStaff) || $user->isCompanyAdmin());
     }
 
     public function update(User $user, Article $article): bool
     {
-        return $user->isActive() && $user->hasRole(UserRole::Admin, UserRole::SeoStaff);
+        return $user->isActive() && ($user->hasRole(UserRole::Admin, UserRole::SeoStaff) || $user->isCompanyAdmin());
     }
 
     public function import(User $user): bool
     {
-        return $user->isActive() && $user->hasRole(UserRole::Admin, UserRole::SeoStaff);
+        return $user->isActive() && ($user->hasRole(UserRole::Admin, UserRole::SeoStaff) || $user->isCompanyAdmin());
     }
 
     public function audit(User $user, Article $article): bool
     {
         return $user->isActive()
             && $article->is_active
-            && $user->hasRole(UserRole::Admin, UserRole::SeoStaff);
+            && ($user->hasRole(UserRole::Admin, UserRole::SeoStaff) || $user->isCompanyAdmin());
     }
 
     /**
@@ -45,6 +45,6 @@ class ArticlePolicy
      */
     public function delete(User $user, Article $article): bool
     {
-        return $user->isActive() && $user->isAdmin();
+        return $user->isActive() && ($user->isAdmin() || $user->isCompanyAdmin());
     }
 }

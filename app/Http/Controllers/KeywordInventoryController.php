@@ -8,6 +8,7 @@ use App\Enums\PeriodPreset;
 use App\Models\Article;
 use App\Models\KeywordCompetitor;
 use App\Models\KeywordInventoryItem;
+use App\Models\User;
 use App\Models\Website;
 use App\Services\ActivityLogger;
 use App\Services\Keywords\CompetitorProviderInterface;
@@ -130,7 +131,7 @@ class KeywordInventoryController extends Controller
             'periodPresets' => PeriodPreset::cases(),
             'activePeriodRange' => $activePeriodRange,
             'periodError' => $periodError,
-            'canMutate' => ! $user->isManagement(),
+            'canMutate' => $this->canMutate($user),
             'filters' => [
                 'q' => $q,
                 'category' => $category,
@@ -179,7 +180,7 @@ class KeywordInventoryController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        abort_if($request->user()?->isManagement(), 403);
+        abort_unless($this->canMutate($request->user()), 403);
 
         $validated = $request->validate([
             'website_id' => ['required', 'integer', 'exists:websites,id'],
@@ -210,7 +211,7 @@ class KeywordInventoryController extends Controller
 
     public function sync(Request $request): RedirectResponse
     {
-        abort_if($request->user()?->isManagement(), 403);
+        abort_unless($this->canMutate($request->user()), 403);
 
         $validated = $request->validate([
             'website_id' => ['required', 'integer', 'exists:websites,id'],
@@ -248,13 +249,13 @@ class KeywordInventoryController extends Controller
             'categories' => KeywordCategory::cases(),
             'competitorLookup' => $competitorLookup,
             'multiPropertyComparisons' => $multiPropertyComparisons,
-            'canMutate' => ! $request->user()->isManagement(),
+            'canMutate' => $this->canMutate($request->user()),
         ]);
     }
 
     public function update(Request $request, KeywordInventoryItem $keywordItem): RedirectResponse
     {
-        abort_if($request->user()?->isManagement(), 403);
+        abort_unless($this->canMutate($request->user()), 403);
 
         $website = $keywordItem->website;
         abort_unless($website !== null && $this->websiteAccess->canAccess($request->user(), $website), 403);
@@ -278,7 +279,7 @@ class KeywordInventoryController extends Controller
 
     public function storeCompetitor(Request $request, KeywordInventoryItem $keywordItem): RedirectResponse
     {
-        abort_if($request->user()?->isManagement(), 403);
+        abort_unless($this->canMutate($request->user()), 403);
 
         $website = $keywordItem->website;
         abort_unless($website !== null && $this->websiteAccess->canAccess($request->user(), $website), 403);
@@ -300,7 +301,7 @@ class KeywordInventoryController extends Controller
 
     public function updateCompetitor(Request $request, KeywordInventoryItem $keywordItem, KeywordCompetitor $competitor): RedirectResponse
     {
-        abort_if($request->user()?->isManagement(), 403);
+        abort_unless($this->canMutate($request->user()), 403);
         abort_unless((int) $competitor->keyword_inventory_item_id === (int) $keywordItem->id, 404);
         abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
 
@@ -321,7 +322,7 @@ class KeywordInventoryController extends Controller
 
     public function destroyCompetitor(Request $request, KeywordInventoryItem $keywordItem, KeywordCompetitor $competitor): RedirectResponse
     {
-        abort_if($request->user()?->isManagement(), 403);
+        abort_unless($this->canMutate($request->user()), 403);
         abort_unless((int) $competitor->keyword_inventory_item_id === (int) $keywordItem->id, 404);
         abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
 
@@ -330,5 +331,18 @@ class KeywordInventoryController extends Controller
         return redirect()
             ->route('keyword-inventory.show', $keywordItem)
             ->with('status', 'Catatan kompetitor berhasil dihapus.');
+    }
+
+    private function canMutate(?User $user): bool
+    {
+        if ($user === null || ! $user->isActive()) {
+            return false;
+        }
+
+        if ($user->isMasterAdmin() || $user->isCompanyAdmin()) {
+            return true;
+        }
+
+        return ! $user->isManagement() && ! $user->isViewer();
     }
 }

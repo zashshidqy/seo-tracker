@@ -4,6 +4,7 @@ namespace App\Services\Websites;
 
 use App\Models\User;
 use App\Models\Website;
+use App\Services\Tenancy\TenantContextService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
@@ -24,6 +25,15 @@ class WebsiteAccessService
 
     public function canAccess(User $user, Website $website): bool
     {
+        if ($user->isMasterAdmin()) {
+            return true;
+        }
+
+        $activeCompany = app(TenantContextService::class)->resolveActiveCompany($user);
+        if ($activeCompany !== null) {
+            return (int) $website->company_id === (int) $activeCompany->id;
+        }
+
         if ($user->isAdmin()) {
             return true;
         }
@@ -33,6 +43,28 @@ class WebsiteAccessService
         }
 
         return $website->users()->where('users.id', $user->id)->exists();
+    }
+
+    public function canManage(User $user, ?Website $website = null): bool
+    {
+        if ($user->isMasterAdmin()) {
+            return true;
+        }
+
+        $activeCompany = app(TenantContextService::class)->resolveActiveCompany($user);
+        if ($activeCompany !== null) {
+            if (! $user->isCompanyAdmin($activeCompany)) {
+                return false;
+            }
+
+            if ($website !== null && (int) $website->company_id !== (int) $activeCompany->id) {
+                return false;
+            }
+
+            return true;
+        }
+
+        return $user->isAdmin();
     }
 
     public function resolveSelectedWebsite(Request $request, ?int $explicitWebsiteId = null): ?Website

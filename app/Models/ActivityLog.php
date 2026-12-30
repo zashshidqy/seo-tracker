@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 #[Fillable([
     'user_id',
+    'company_id',
+    'is_platform_event',
     'action',
     'subject_type',
     'subject_id',
@@ -26,9 +28,18 @@ class ActivityLog extends Model
     protected function casts(): array
     {
         return [
+            'is_platform_event' => 'boolean',
             'metadata' => 'array',
             'created_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Company, $this>
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
     }
 
     /**

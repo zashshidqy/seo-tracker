@@ -18,6 +18,7 @@ use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\FocusKeywordSyncService;
 use App\Services\Settings\ApplicationSettingsService;
 use App\Services\Sitemap\SitemapImporter;
+use App\Services\Tenancy\TenantContextService;
 use App\Services\WordPress\WordPressPostSyncService;
 use App\Services\WordPress\YoastFocusKeyphraseResolver;
 use Illuminate\Http\RedirectResponse;
@@ -31,17 +32,22 @@ class ArticleController extends Controller
         private readonly ArticleService $articleService,
         private readonly DomainAllowlistService $allowlistService,
         private readonly ApplicationSettingsService $settingsService,
+        private readonly TenantContextService $tenantContext,
     ) {}
 
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Article::class);
 
+        $activeCompany = $this->tenantContext->resolveActiveCompany($request->user(), $request);
         $search = trim((string) $request->query('q', ''));
         $source = trim((string) $request->query('source', ''));
         $status = trim((string) $request->query('status', ''));
 
-        $articles = Article::query()
+        $baseScope = Article::query()
+            ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id));
+
+        $articles = (clone $baseScope)
             ->with(['latestAudit', 'creator:id,name'])
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($subQuery) use ($search): void {
@@ -63,19 +69,19 @@ class ArticleController extends Controller
             ->withQueryString();
 
         $settings = $this->settingsService->all();
-        $publishedPostsCount = Article::query()->publishedPosts()->count();
-        $nonPostHistoricalCount = Article::query()
+        $publishedPostsCount = (clone $baseScope)->publishedPosts()->count();
+        $nonPostHistoricalCount = (clone $baseScope)
             ->where(function ($q): void {
                 $q->where('wp_post_type', '!=', 'post')->orWhere('wp_post_status', '!=', 'publish');
             })
             ->count();
-        $untitledCount = Article::query()
+        $untitledCount = (clone $baseScope)
             ->publishedPosts()
             ->where(function ($query): void {
                 $query->whereNull('title')->orWhereRaw('TRIM(title) = ?', ['']);
             })
             ->count();
-        $missingKeywordCount = Article::query()
+        $missingKeywordCount = (clone $baseScope)
             ->publishedPosts()
             ->where(function ($query): void {
                 $query->whereNull('focus_keyword')->orWhereRaw('TRIM(focus_keyword) = ?', ['']);
@@ -99,9 +105,10 @@ class ArticleController extends Controller
         ]);
     }
 
-    public function show(Article $article): View
+    public function show(Request $request, Article $article): View
     {
         Gate::authorize('view', $article);
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
 
         $article->load(['creator:id,name', 'latestAudit']);
         $recentAudits = $article->audits()
@@ -140,9 +147,10 @@ class ArticleController extends Controller
             ->with('status', 'Artikel berhasil ditambahkan.');
     }
 
-    public function edit(Article $article): View
+    public function edit(Request $request, Article $article): View
     {
         Gate::authorize('update', $article);
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
 
         return view('articles.edit', [
             'article' => $article,
@@ -152,6 +160,8 @@ class ArticleController extends Controller
 
     public function update(UpdateArticleRequest $request, Article $article): RedirectResponse
     {
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
+
         $updated = $this->articleService->update(
             $article,
             [
@@ -176,6 +186,8 @@ class ArticleController extends Controller
         Article $article,
         FocusKeywordSyncService $syncService,
     ): RedirectResponse {
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
+
         $result = $syncService->updateManualKeyword(
             article: $article,
             rawManualKeyword: $request->validated('focus_keyword'),
@@ -200,6 +212,7 @@ class ArticleController extends Controller
         FocusKeywordSyncService $syncService,
     ): RedirectResponse {
         Gate::authorize('update', $article);
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
 
         $outcome = $syncService->syncArticle(
             article: $article,
@@ -259,6 +272,7 @@ class ArticleController extends Controller
     public function destroy(Request $request, Article $article): RedirectResponse
     {
         Gate::authorize('delete', $article);
+        $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
 
         $this->articleService->archive($article, $request->user(), $request->ip());
 

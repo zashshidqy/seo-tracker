@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
+    'company_id',
     'website_id',
     'created_by',
     'title',
@@ -143,6 +144,25 @@ class Article extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return BelongsTo<Company, $this>
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeForCompany(Builder $query, Company|int $company): Builder
+    {
+        $companyId = $company instanceof Company ? $company->id : $company;
+
+        return $query->where('company_id', $companyId);
     }
 
     /**

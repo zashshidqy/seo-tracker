@@ -46,6 +46,7 @@ class SeoAuditService
         }
 
         $audit = Audit::query()->create([
+            'company_id' => $article->company_id ?? $actor?->active_company_id,
             'article_id' => $article->id,
             'user_id' => $actor?->id,
             'status' => AuditStatus::Queued,
@@ -173,6 +174,7 @@ class SeoAuditService
 
                 if ($evaluation->shouldCreateIssue()) {
                     SeoIssue::query()->create([
+                        'company_id' => $audit->company_id ?? $article->company_id,
                         'audit_id' => $audit->id,
                         'issue_key' => $evaluation->checkKey,
                         'severity' => $evaluation->issueSeverity ?? IssueSeverity::Medium,

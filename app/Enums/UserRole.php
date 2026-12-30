@@ -7,6 +7,7 @@ enum UserRole: string
     case Admin = 'admin';
     case SeoStaff = 'seo_staff';
     case Management = 'management';
+    case Viewer = 'viewer';
 
     public function label(): string
     {
@@ -14,6 +15,7 @@ enum UserRole: string
             self::Admin => 'Administrator',
             self::SeoStaff => 'SEO Staff',
             self::Management => 'Management',
+            self::Viewer => 'Viewer',
         };
     }
 

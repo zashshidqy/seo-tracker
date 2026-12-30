@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
+    'company_id',
     'article_id',
     'user_id',
     'status',
@@ -51,6 +52,14 @@ class Audit extends Model
     public function isProvisional(): bool
     {
         return (float) $this->coverage_pct < (float) config('seo.scoring.provisional_coverage_threshold', 80.0);
+    }
+
+    /**
+     * @return BelongsTo<Company, $this>
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
     }
 
     /**

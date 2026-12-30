@@ -25,6 +25,6 @@ class AuditPolicy
 
     public function create(User $user): bool
     {
-        return $user->isActive() && $user->hasRole(UserRole::Admin, UserRole::SeoStaff);
+        return $user->isActive() && ($user->hasRole(UserRole::Admin, UserRole::SeoStaff) || $user->isCompanyAdmin());
     }
 }
