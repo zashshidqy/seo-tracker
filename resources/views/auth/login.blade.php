@@ -65,7 +65,10 @@
                     </div>
 
                     <div class="mb-3">
-                        <label for="password" class="nb-label">Password</label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label for="password" class="nb-label mb-0">Password</label>
+                            <a href="{{ route('password.request') }}" class="small fw-semibold text-decoration-underline">Lupa password?</a>
+                        </div>
                         <input
                             id="password"
                             type="password"
@@ -104,9 +107,18 @@
                     </button>
                 </form>
 
-                <div class="mt-4 pt-3 border-top border-dark small text-muted">
+                <div class="mt-3 text-center small">
+                    Belum punya akun perusahaan?
+                    <a href="{{ route('register') }}" class="fw-bold text-decoration-underline">Daftar &amp; Mulai Free Trial</a>
+                </div>
+
+                <div class="mt-3 pt-3 border-top border-dark small text-muted">
                     <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
                     Aplikasi tidak pernah meminta password akun Google Anda. Koneksi Google Search Console hanya menggunakan OAuth 2.0 resmi.
+                    <div class="mt-1">
+                        <a href="{{ route('legal.terms') }}" class="text-muted text-decoration-underline me-2">Ketentuan Layanan</a>
+                        <a href="{{ route('legal.privacy') }}" class="text-muted text-decoration-underline">Kebijakan Privasi</a>
+                    </div>
                 </div>
             </div>
         </div>
