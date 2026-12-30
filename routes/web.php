@@ -35,6 +35,7 @@ use App\Http\Controllers\SeoToolsController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WebsiteConnectionController;
+use App\Http\Controllers\WizardDraftController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -110,6 +111,13 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Active Company Workspace Switcher (membership verified strictly in backend)
     Route::post('/company/switch', [CompanyWorkspaceController::class, 'switchCompany'])->name('company.switch');
 
+    // Step-by-Step Wizard Draft Persistence (strictly scoped to authenticated user)
+    Route::get('/wizard-drafts/{wizardKey}', [WizardDraftController::class, 'show'])->name('wizard-drafts.show');
+    Route::put('/wizard-drafts/{wizardKey}', [WizardDraftController::class, 'upsert'])
+        ->middleware('throttle:60,1')
+        ->name('wizard-drafts.upsert');
+    Route::delete('/wizard-drafts/{wizardKey}', [WizardDraftController::class, 'destroy'])->name('wizard-drafts.destroy');
+
     // Company Admin Panel (strictly scoped to active company; zero Master Admin access)
     Route::middleware('company-admin')->prefix('company')->name('company.')->group(function () {
         Route::get('/team', [CompanyWorkspaceController::class, 'team'])->name('team.index');
@@ -140,6 +148,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('master-admin')->prefix('master-admin')->name('master-admin.')->group(function () {
         Route::get('/', [MasterAdminController::class, 'dashboard'])->name('dashboard');
         Route::get('/companies', [MasterAdminController::class, 'companies'])->name('companies.index');
+        Route::get('/companies/create', [MasterAdminController::class, 'createCompany'])->name('companies.create');
+        Route::post('/companies', [MasterAdminController::class, 'storeCompany'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('companies.store');
         Route::get('/companies/{company}', [MasterAdminController::class, 'showCompany'])->name('companies.show');
         Route::post('/companies/{company}/status', [MasterAdminController::class, 'toggleCompanyStatus'])
             ->middleware('throttle:sensitive-mutations')
@@ -175,14 +187,18 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->name('disputes.transfer-ownership');
 
         Route::get('/plans', [MasterAdminController::class, 'plans'])->name('plans.index');
+        Route::get('/plans/create', [MasterAdminController::class, 'createPlan'])->name('plans.create');
         Route::post('/plans', [MasterAdminController::class, 'storePlan'])
             ->middleware('throttle:sensitive-mutations')
             ->name('plans.store');
+        Route::get('/plans/{plan}/edit', [MasterAdminController::class, 'editPlan'])->name('plans.edit');
         Route::put('/plans/{plan}', [MasterAdminController::class, 'updatePlan'])->name('plans.update');
         Route::post('/plans/{plan}/duplicate', [MasterAdminController::class, 'duplicatePlan'])->name('plans.duplicate');
         Route::patch('/plans/{plan}/toggle', [MasterAdminController::class, 'togglePlanStatus'])->name('plans.toggle');
         Route::post('/plans/{plan}/archive', [MasterAdminController::class, 'archivePlan'])->name('plans.archive');
+        Route::get('/add-ons/create', [MasterAdminController::class, 'createAddOn'])->name('add-ons.create');
         Route::post('/add-ons', [MasterAdminController::class, 'storeAddOn'])->name('add-ons.store');
+        Route::get('/add-ons/{addOn}/edit', [MasterAdminController::class, 'editAddOn'])->name('add-ons.edit');
         Route::put('/add-ons/{addOn}', [MasterAdminController::class, 'updateAddOn'])->name('add-ons.update');
         Route::post('/add-ons/{addOn}/duplicate', [MasterAdminController::class, 'duplicateAddOn'])->name('add-ons.duplicate');
         Route::patch('/add-ons/{addOn}/toggle', [MasterAdminController::class, 'toggleAddOnStatus'])->name('add-ons.toggle');
@@ -242,6 +258,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // Website Connections (multi-website + multi-company authorization enforced in controller/service)
     Route::get('/websites', [WebsiteConnectionController::class, 'index'])->name('websites.index');
+    Route::get('/websites/create', [WebsiteConnectionController::class, 'create'])->name('websites.create');
     Route::post('/websites/switch', [WebsiteConnectionController::class, 'switch'])->name('websites.switch');
     Route::get('/websites/{website}', [WebsiteConnectionController::class, 'show'])->name('websites.show');
     Route::get('/websites/{website}/verification-file', [WebsiteConnectionController::class, 'downloadVerificationFile'])

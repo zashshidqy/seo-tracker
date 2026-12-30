@@ -693,10 +693,497 @@
 }
 
 /* ==========================================================================
+   Structured Uniform Cards (Header / Content / Footer) & Action Menu
+   ========================================================================== */
+
+.saas-grid-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    align-items: stretch;
+}
+
+.saas-grid-cards-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.saas-entity-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    overflow: hidden;
+}
+
+.saas-entity-card:hover {
+    border-color: #CBD5E1;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+}
+
+.saas-entity-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.15rem 0.75rem;
+}
+
+.saas-entity-card-title-group {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.saas-entity-card-title {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: #0F172A;
+    margin: 0;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.saas-entity-card-meta {
+    font-size: 0.78rem;
+    color: #64748B;
+    margin-top: 0.15rem;
+}
+
+.saas-entity-card-badge {
+    flex-shrink: 0;
+}
+
+.saas-entity-card-body {
+    flex: 1 1 auto;
+    padding: 0 1.15rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.saas-entity-card-price {
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #0F172A;
+    line-height: 1.2;
+}
+
+.saas-entity-card-price small {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: #64748B;
+}
+
+.saas-entity-card-desc {
+    font-size: 0.83rem;
+    color: #475569;
+    line-height: 1.45;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.saas-entity-card-specs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.saas-entity-card-footer {
+    margin-top: auto;
+    padding: 0.75rem 1.15rem;
+    background: #F8FAFC;
+    border-top: 1px solid #E2E8F0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.saas-entity-card-footer-info {
+    font-size: 0.78rem;
+    color: #475569;
+    min-width: 0;
+}
+
+.saas-entity-card-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+}
+
+/* Overflow Action Menu */
+.saas-action-menu-trigger {
+    width: 32px;
+    padding: 0 !important;
+    border-radius: 8px;
+}
+
+.saas-action-menu-list {
+    min-width: 11.5rem;
+    padding: 0.35rem;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+}
+
+.saas-action-menu-list .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.83rem;
+    font-weight: 500;
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    color: #0F172A;
+}
+
+.saas-action-menu-list .dropdown-item:hover {
+    background-color: #F1F5F9;
+}
+
+.saas-action-menu-list .dropdown-item.text-danger:hover {
+    background-color: #FEF2F2;
+}
+
+/* Button Interactive States (Focus / Active) */
+.btn-nb:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+}
+
+.btn-nb:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+/* ==========================================================================
+   Step-by-Step Progressive Disclosure Wizard System
+   ========================================================================== */
+
+.saas-wizard-shell {
+    max-width: 780px;
+    margin: 0 auto;
+}
+
+.saas-wizard-header {
+    margin-bottom: 1.25rem;
+}
+
+.saas-wizard-progress-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.45rem;
+}
+
+.saas-wizard-step-counter {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #0F172A;
+}
+
+.saas-wizard-progress-track {
+    width: 100%;
+    height: 6px;
+    background: #E2E8F0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 0.85rem;
+}
+
+.saas-wizard-progress-fill {
+    height: 100%;
+    background: #2563EB;
+    border-radius: 999px;
+    transition: width 0.22s ease;
+}
+
+.saas-wizard-stepper {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.saas-wizard-stepper-item {
+    flex: 1 1 0;
+    min-width: 112px;
+}
+
+.saas-wizard-stepper-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid #E2E8F0;
+    background: #FFFFFF;
+    color: #64748B;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-align: left;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.saas-wizard-stepper-btn:disabled {
+    opacity: 0.65;
+    cursor: default;
+}
+
+.saas-wizard-stepper-item.is-active .saas-wizard-stepper-btn {
+    border-color: #2563EB;
+    background: #EFF6FF;
+    color: #1D4ED8;
+}
+
+.saas-wizard-stepper-item.is-done .saas-wizard-stepper-btn {
+    border-color: #BBF7D0;
+    background: #F0FDF4;
+    color: #15803D;
+    cursor: pointer;
+}
+
+.saas-wizard-stepper-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: #F1F5F9;
+    color: #475569;
+    flex-shrink: 0;
+}
+
+.saas-wizard-stepper-item.is-active .saas-wizard-stepper-num {
+    background: #2563EB;
+    color: #FFFFFF;
+}
+
+.saas-wizard-stepper-item.is-done .saas-wizard-stepper-num {
+    background: #16A34A;
+    color: #FFFFFF;
+}
+
+.saas-wizard-stepper-num .step-check {
+    display: none;
+}
+
+.saas-wizard-stepper-item.is-done .saas-wizard-stepper-num .step-index {
+    display: none;
+}
+
+.saas-wizard-stepper-item.is-done .saas-wizard-stepper-num .step-check {
+    display: inline;
+}
+
+.saas-wizard-stepper-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.saas-wizard-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+}
+
+.saas-wizard-body {
+    padding: 1.5rem;
+}
+
+.saas-wizard-step-intro {
+    padding-bottom: 1rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid #F1F5F9;
+}
+
+.saas-wizard-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.5rem;
+    background: #F8FAFC;
+    border-top: 1px solid #E2E8F0;
+}
+
+.saas-wizard-footer-left,
+.saas-wizard-footer-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+/* Draft Status Pill */
+.saas-draft-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    background: #F1F5F9;
+    color: #475569;
+}
+
+.saas-draft-pill.is-saving {
+    background: #EFF6FF;
+    color: #1D4ED8;
+}
+
+.saas-draft-pill.is-saved {
+    background: #F0FDF4;
+    color: #15803D;
+}
+
+.saas-draft-pill.is-failed {
+    background: #FEF2F2;
+    color: #B91C1C;
+}
+
+.saas-wizard-draft-banner {
+    padding: 0.65rem 0.9rem;
+    border-radius: 10px;
+    background: #EFF6FF;
+    border: 1px solid #BFDBFE;
+}
+
+/* Review Summary Blocks */
+.saas-review-section {
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 0.95rem 1.1rem;
+    margin-bottom: 0.85rem;
+    background: #FAFCFF;
+}
+
+.saas-review-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+}
+
+.saas-review-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem 1rem;
+    font-size: 0.84rem;
+}
+
+.saas-review-item dt {
+    font-size: 0.74rem;
+    color: #64748B;
+    font-weight: 600;
+    margin-bottom: 0.1rem;
+}
+
+.saas-review-item dd {
+    margin: 0;
+    font-weight: 600;
+    color: #0F172A;
+    word-break: break-word;
+}
+
+/* Feature Group Card inside Step 4 */
+.saas-feature-group {
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    background: #FFFFFF;
+}
+
+.saas-feature-group-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #475569;
+    margin-bottom: 0.65rem;
+}
+
+@keyframes saasSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.saas-spin {
+    display: inline-block;
+    animation: saasSpin 0.9s linear infinite;
+}
+
+/* ==========================================================================
    Responsive Safeguards (Tablet & Mobile)
    ========================================================================== */
 
+@media (max-width: 1199.98px) {
+    .saas-grid-cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 767.98px) {
+    .saas-grid-cards,
+    .saas-grid-cards-2 {
+        grid-template-columns: 1fr;
+    }
+
+    .saas-wizard-body {
+        padding: 1.1rem;
+    }
+
+    .saas-wizard-stepper {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 0.25rem;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .saas-wizard-stepper-item {
+        flex: 0 0 auto;
+        min-width: auto;
+    }
+
+    .saas-wizard-footer {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        padding: 0.95rem 1.1rem calc(0.95rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .saas-wizard-footer-left,
+    .saas-wizard-footer-right {
+        width: 100%;
+        justify-content: stretch;
+    }
+
+    .saas-wizard-footer-left > .btn-nb,
+    .saas-wizard-footer-right > .btn-nb {
+        flex: 1 1 auto;
+    }
+
+    .saas-review-grid {
+        grid-template-columns: 1fr;
+    }
+
     .saas-action-item {
         flex-direction: column;
         align-items: stretch;

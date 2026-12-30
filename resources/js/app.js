@@ -2,12 +2,14 @@ import './bootstrap';
 import * as bootstrap from 'bootstrap';
 import { Chart, registerables } from 'chart.js';
 import { initArticleAjaxSearch } from './article-search';
+import { initSaasWizards } from './wizard';
 
 window.bootstrap = bootstrap;
 Chart.register(...registerables);
 
 document.addEventListener('DOMContentLoaded', () => {
     initArticleAjaxSearch(document);
+    initSaasWizards(document);
 
     const shell = document.querySelector('.nb-shell');
     const collapseBtn = document.getElementById('nbSidebarCollapse');
