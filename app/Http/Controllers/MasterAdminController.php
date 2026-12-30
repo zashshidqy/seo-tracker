@@ -8,6 +8,7 @@ use App\Models\AddOn;
 use App\Models\AiSeoAnalysis;
 use App\Models\Company;
 use App\Models\EmailDeliveryLog;
+use App\Models\GscConnection;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Subscription;
@@ -18,6 +19,7 @@ use App\Models\WizardDraft;
 use App\Services\ActivityLogger;
 use App\Services\Email\EmailProviderConfigService;
 use App\Services\Email\TransactionalEmailService;
+use App\Services\Google\OAuth\GoogleIntegrationConfigService;
 use App\Services\Monitoring\SystemHealthService;
 use App\Services\Subscriptions\CompanyEntitlementService;
 use App\Services\Subscriptions\PaymentGatewayInterface;
@@ -38,6 +40,7 @@ class MasterAdminController extends Controller
         private readonly SubscriptionSettingsService $subscriptionSettings,
         private readonly EmailProviderConfigService $emailConfig,
         private readonly TransactionalEmailService $mailer,
+        private readonly GoogleIntegrationConfigService $googleIntegrationConfig,
         private readonly SystemHealthService $healthService,
         private readonly PaymentGatewayInterface $paymentGateway,
         private readonly ActivityLogger $activityLogger,
@@ -955,6 +958,43 @@ class MasterAdminController extends Controller
         return redirect()
             ->route('master-admin.plans.index', ['tab' => 'add-ons'])
             ->with('status', "Add-on baru '{$addOn->name}' berhasil dibuat (".strtoupper($addOn->status).').');
+    }
+
+    public function googleIntegration(): View
+    {
+        return view('master-admin.google-integration', [
+            'summary' => $this->googleIntegrationConfig->statusSummary(),
+            'stats' => [
+                'active_accounts' => GscConnection::query()->whereNull('disconnected_at')->where('auth_mode', 'oauth')->count(),
+                'connected_websites' => Website::query()->where('gsc_connection_status', 'connected')->count(),
+                'error_connections' => Website::query()->whereIn('gsc_connection_status', ['token_expired', 'access_revoked', 'permission_insufficient', 'sync_error', 'google_api_unavailable', 'error'])->count(),
+            ],
+        ]);
+    }
+
+    public function updateGoogleIntegration(Request $request): RedirectResponse
+    {
+        $existingClientId = $this->googleIntegrationConfig->clientId();
+
+        $validated = $request->validate([
+            'client_id' => [$existingClientId === '' ? 'required' : 'nullable', 'string', 'max:255'],
+            'client_secret' => ['nullable', 'string', 'max:255'],
+            'redirect_uri' => ['required', 'url', 'max:500'],
+        ]);
+
+        $clientId = filled($validated['client_id'] ?? null) ? trim((string) $validated['client_id']) : $existingClientId;
+
+        $this->googleIntegrationConfig->savePlatformConfig(
+            clientId: $clientId,
+            clientSecret: $validated['client_secret'] ?? null,
+            redirectUri: trim((string) $validated['redirect_uri']),
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        return redirect()
+            ->route('master-admin.google-integration.index')
+            ->with('status', 'Konfigurasi Google OAuth platform berhasil diperbarui.');
     }
 
     public function emailProvider(): View

@@ -109,6 +109,16 @@
                     <p class="nb-nav-heading">Configuration</p>
                     <ul class="nb-nav-list">
                         <li>
+                            <a href="{{ route('master-admin.google-integration.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.google-integration.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.google-integration.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-google" aria-hidden="true"></i>
+                                    <span>Google Integration</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
                             <a href="{{ route('master-admin.email-provider.index') }}"
                                class="nb-nav-link {{ request()->routeIs('master-admin.email-provider.*') ? 'is-active' : '' }}"
                                @if(request()->routeIs('master-admin.email-provider.*')) aria-current="page" @endif>

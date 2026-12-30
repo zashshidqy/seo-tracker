@@ -35,6 +35,7 @@ use App\Http\Controllers\SeoToolsController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WebsiteConnectionController;
+use App\Http\Controllers\WebsiteGoogleWizardController;
 use App\Http\Controllers\WizardDraftController;
 use Illuminate\Support\Facades\Route;
 
@@ -236,6 +237,11 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->middleware('throttle:sensitive-mutations')
             ->name('email-provider.test-send');
 
+        Route::get('/google-integration', [MasterAdminController::class, 'googleIntegration'])->name('google-integration.index');
+        Route::put('/google-integration', [MasterAdminController::class, 'updateGoogleIntegration'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('google-integration.update');
+
         Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
         Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
         Route::get('/directory', [MasterAdminController::class, 'directory'])->name('directory.index');
@@ -290,6 +296,26 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/websites/{website}/disconnect-gsc', [WebsiteConnectionController::class, 'disconnectGsc'])
         ->name('websites.disconnect-gsc');
     Route::delete('/websites/{website}', [WebsiteConnectionController::class, 'destroy'])->name('websites.destroy');
+
+    // One-Click Google OAuth & Website Search Console Wizard (authorized via GscConnectionPolicy + WebsiteAccessService)
+    Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('google.connect');
+    Route::get('/google/callback', [GoogleConnectionController::class, 'callback'])->name('google.callback');
+    Route::get('/websites/{website}/google/wizard', [WebsiteGoogleWizardController::class, 'show'])
+        ->name('websites.google.wizard');
+    Route::post('/websites/{website}/google/connect-property', [WebsiteGoogleWizardController::class, 'connectProperty'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.google.connect-property');
+    Route::post('/websites/{website}/google/test', [WebsiteGoogleWizardController::class, 'test'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.google.test');
+    Route::post('/websites/{website}/google/sync', [WebsiteGoogleWizardController::class, 'sync'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.google.sync');
+    Route::post('/websites/{website}/google/disconnect', [WebsiteGoogleWizardController::class, 'disconnect'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.google.disconnect');
 
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
@@ -456,10 +482,6 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::delete('/google/service-account', [GoogleConnectionController::class, 'clearServiceAccount'])
             ->middleware('throttle:sensitive-mutations')
             ->name('google.service-account.clear');
-        Route::get('/google/connect', [GoogleConnectionController::class, 'connect'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('google.connect');
-        Route::get('/google/callback', [GoogleConnectionController::class, 'callback'])->name('google.callback');
         Route::post('/google/properties', [GoogleConnectionController::class, 'selectProperty'])->name('google.properties.select');
         Route::post('/google/test', [GoogleConnectionController::class, 'test'])
             ->middleware('throttle:sensitive-mutations')

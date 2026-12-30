@@ -255,79 +255,159 @@
                     </div>
 
                 @elseif ($activeStep === 'gsc')
-                    {{-- STEP 2: CONNECT GOOGLE SEARCH CONSOLE --}}
+                    {{-- STEP 2: SIMPLE ONE-CLICK GOOGLE SEARCH CONSOLE --}}
+                    @php
+                        $gscStatus = $website->gscStatusEnum();
+                        $connectedAccount = $website->gscConnection?->displayAccount();
+                    @endphp
                     <div class="saas-wizard-step-intro">
-                        <h3 class="h5 fw-bold mb-1">Hubungkan Google Search Console</h3>
+                        <h3 class="h5 fw-bold mb-1">Google Search Console</h3>
                         <p class="small text-muted mb-0">
-                            Hubungkan data Clicks, Impressions, CTR, dan Average Position melalui Service Account, OAuth, atau Import CSV manual.
+                            Hubungkan Google Search Console untuk melihat performa pencarian website (Clicks, Impressions, CTR, Average Position, dan Queries).
                         </p>
                     </div>
 
-                    @if ($website->gsc_last_error)
-                        <x-nb.alert variant="warning" title="Catatan Koneksi Terakhir" class="mb-3">
-                            {{ $website->gsc_last_error }}
-                        </x-nb.alert>
-                    @endif
-
-                    {{-- Primary Method: Service Account --}}
-                    <div class="p-3 mb-3 border rounded bg-light">
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <div class="fw-bold small">Opsi Utama: Service Account</div>
-                            <x-nb.badge :variant="$serviceAccount['configured'] ? 'pass' : 'warning'">
-                                {{ $serviceAccount['configured'] ? 'Siap' : 'Perlu Setup Admin' }}
-                            </x-nb.badge>
-                        </div>
-
-                        @if ($serviceAccount['configured'] && filled($serviceAccount['client_email']))
-                            <p class="small text-muted mb-2">
-                                Tambahkan email berikut pada Google Search Console &rarr; Settings &rarr; Users and permissions (izin Restricted):
-                            </p>
-                            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                                <code class="p-2 bg-white border rounded small text-break">{{ $serviceAccount['client_email'] }}</code>
-                                <button type="button" class="btn-nb btn-nb-outline btn-nb-sm" data-copy-text="{{ $serviceAccount['client_email'] }}">Salin</button>
+                    @if (! $website->isGscConnected())
+                        {{-- Clean Not-Connected Card --}}
+                        <div class="p-4 border rounded bg-light d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                            <div class="d-flex align-items-start gap-3 min-w-0">
+                                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-white border flex-shrink-0" style="width: 44px; height: 44px;">
+                                    <i class="bi bi-google fs-5 text-primary" aria-hidden="true"></i>
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <span class="fw-bold">Google Search Console</span>
+                                        <x-nb.badge :variant="$gscStatus->badgeVariant()">{{ $gscStatus->label() }}</x-nb.badge>
+                                    </div>
+                                    <p class="small text-muted mb-0">
+                                        @if ($website->gsc_last_error)
+                                            {{ $website->gsc_last_error }}
+                                        @else
+                                            Belum terhubung. Klik Connect Google, pilih akun Google Anda, lalu pilih properti website.
+                                        @endif
+                                    </p>
+                                </div>
                             </div>
 
                             @if ($canManage)
-                                <form method="POST" action="{{ route('websites.connect-service-account', $website) }}" class="row g-2 align-items-end" data-submit-lock>
-                                    @csrf
-                                    <div class="col-12 col-sm-8">
-                                        <label for="sa_property_url" class="nb-label">URL Properti GSC</label>
-                                        <input id="sa_property_url" type="text" name="gsc_property_url" value="{{ old('gsc_property_url', $website->suggestedGscPropertyUrl()) }}" class="form-control nb-input">
-                                    </div>
-                                    <div class="col-12 col-sm-4">
-                                        <x-nb.button type="submit" variant="primary" class="w-100" loading-text="Memeriksa...">Periksa Koneksi</x-nb.button>
-                                    </div>
-                                </form>
+                                <a href="{{ route('websites.google.wizard', $website) }}" class="btn-nb btn-nb-primary flex-shrink-0">
+                                    <i class="bi bi-google" aria-hidden="true"></i>
+                                    <span>{{ $gscStatus->needsReconnect() ? 'Hubungkan Ulang Google' : 'Connect Google' }}</span>
+                                </a>
                             @endif
-                        @else
-                            <p class="small text-muted mb-2">Service Account sistem belum dikonfigurasi oleh Administrator.</p>
-                            @if ($canManage && auth()->user()?->isAdmin())
-                                <a href="{{ route('google.connection.show') }}" class="btn-nb btn-nb-outline btn-nb-sm">Konfigurasi Service Account</a>
-                            @endif
-                        @endif
-                    </div>
+                        </div>
 
-                    @if ($canManage)
-                        {{-- Alternative: OAuth --}}
-                        <details class="mb-3 p-3 border rounded">
-                            <summary class="small fw-bold" style="cursor: pointer;">Opsi Alternatif: Pemetaan Properti OAuth 2.0</summary>
-                            <div class="pt-3">
-                                <form method="POST" action="{{ route('websites.gsc-property', $website) }}" class="row g-2 align-items-end mb-2">
-                                    @csrf
-                                    <div class="col-12 col-sm-8">
-                                        <label for="gsc_property_url" class="nb-label">URL Properti GSC</label>
-                                        <input id="gsc_property_url" type="text" name="gsc_property_url" value="{{ old('gsc_property_url', $website->suggestedGscPropertyUrl()) }}" class="form-control nb-input" required>
+                        <p class="small text-muted mb-0">
+                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                            Website Crawling dan Technical SEO Audit tetap dapat berjalan normal meskipun Google Search Console belum dihubungkan.
+                        </p>
+                    @else
+                        {{-- Clean Connected Card --}}
+                        <div class="p-4 border rounded bg-white mb-3">
+                            <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+                                <div class="d-flex align-items-start gap-3 min-w-0">
+                                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-success-subtle text-success flex-shrink-0" style="width: 44px; height: 44px;">
+                                        <i class="bi bi-google fs-5" aria-hidden="true"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                            <span class="fw-bold">Google Search Console</span>
+                                            <x-nb.badge :variant="$gscStatus->badgeVariant()">{{ $gscStatus->label() }}</x-nb.badge>
+                                        </div>
+                                        <div class="small text-muted">
+                                            @if ($connectedAccount)
+                                                <div>Akun: <strong class="text-dark">{{ $connectedAccount }}</strong></div>
+                                            @endif
+                                            <div>Property: <strong class="text-dark font-monospace">{{ $website->gsc_property_url }}</strong></div>
+                                            <div>
+                                                Last sync:
+                                                <strong class="text-dark">
+                                                    {{ $website->gsc_last_synced_at ? $website->gsc_last_synced_at->timezone(config('app.timezone'))->format('d M Y H:i') : ($latestGscSyncRun?->completed_at?->timezone(config('app.timezone'))->format('d M Y H:i') ?? 'Menunggu sinkronisasi pertama') }}
+                                                </strong>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="col-12 col-sm-4">
-                                        <button type="submit" class="btn-nb btn-nb-outline w-100">Petakan Properti</button>
-                                    </div>
-                                </form>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                                    @if ($canManage)
+                                        <button type="button" class="btn-nb btn-nb-outline btn-nb-sm" data-bs-toggle="collapse" data-bs-target="#manageGscConnectionPanel">
+                                            <i class="bi bi-sliders" aria-hidden="true"></i>
+                                            <span>Manage Connection</span>
+                                        </button>
+                                    @endif
+                                    <form method="POST" action="{{ route('websites.google.sync', $website) }}" data-submit-lock>
+                                        @csrf
+                                        <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm" data-loading-text="Menjadwalkan...">
+                                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                                            <span>Sync Now</span>
+                                        </button>
+                                    </form>
+                                </div>
                             </div>
-                        </details>
 
-                        {{-- Fallback: Manual CSV --}}
-                        <details class="p-3 border rounded mb-3" @if (is_array($csvPreview)) open @endif>
-                            <summary class="small fw-bold" style="cursor: pointer;">Opsi Fallback Manual: Import CSV dari GSC</summary>
+                            @if ($website->gsc_last_error)
+                                <x-nb.alert variant="warning" title="Catatan Sinkronisasi Terakhir" class="mb-3">
+                                    {{ $website->gsc_last_error }}
+                                </x-nb.alert>
+                            @endif
+
+                            @if ($latestGscSyncRun)
+                                <div class="small text-muted pt-2 border-top d-flex flex-wrap justify-content-between gap-2">
+                                    <span>Status sinkronisasi terakhir: <strong>{{ strtoupper($latestGscSyncRun->status->value) }}</strong></span>
+                                    <span>Data Search Console Google biasanya memiliki jeda 1–2 hari.</span>
+                                </div>
+                            @endif
+                        </div>
+
+                        {{-- Progressive Disclosure: Manage Connection Panel --}}
+                        @if ($canManage)
+                            <div class="collapse mb-3" id="manageGscConnectionPanel">
+                                <div class="p-3 border rounded bg-light">
+                                    <div class="small fw-bold text-uppercase text-muted mb-2">Pengelolaan Koneksi</div>
+                                    <dl class="saas-review-grid mb-3">
+                                        <div class="saas-review-item"><dt>Izin Akses</dt><dd>{{ $website->gscPermissionLabel() ?? 'Read-only' }}</dd></div>
+                                        <div class="saas-review-item"><dt>Metode</dt><dd>Google OAuth (Read-Only)</dd></div>
+                                    </dl>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <form method="POST" action="{{ route('websites.google.test', $website) }}" data-submit-lock>
+                                            @csrf
+                                            <button type="submit" class="btn-nb btn-nb-outline btn-nb-sm" data-loading-text="Menguji...">
+                                                <i class="bi bi-plug" aria-hidden="true"></i>
+                                                <span>Test Connection</span>
+                                            </button>
+                                        </form>
+                                        <a href="{{ route('websites.google.wizard', ['website' => $website, 'step' => 2]) }}" class="btn-nb btn-nb-outline btn-nb-sm">
+                                            Ganti Property
+                                        </a>
+                                        <a href="{{ route('websites.google.wizard', ['website' => $website, 'step' => 1]) }}" class="btn-nb btn-nb-outline btn-nb-sm">
+                                            Ganti Akun Google
+                                        </a>
+                                        <form
+                                            method="POST"
+                                            action="{{ route('websites.google.disconnect', $website) }}"
+                                            data-confirm="Putuskan koneksi Google Search Console untuk {{ $website->name }}? Sinkronisasi berikutnya akan dihentikan, tetapi data historis GSC tetap disimpan."
+                                            data-submit-lock
+                                        >
+                                            @csrf
+                                            <input type="hidden" name="disconnect_account" value="1">
+                                            <button type="submit" class="btn-nb btn-nb-danger btn-nb-sm">
+                                                <i class="bi bi-x-circle" aria-hidden="true"></i>
+                                                <span>Disconnect Google</span>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+                    @endif
+
+                    {{-- Quiet Optional Fallback: Manual CSV Import (collapsed by default) --}}
+                    @if ($canManage)
+                        <details class="mt-3 p-3 border rounded" @if (is_array($csvPreview)) open @endif>
+                            <summary class="small text-muted fw-semibold" style="cursor: pointer;">
+                                Opsi Alternatif: Import CSV Manual dari Google Search Console
+                            </summary>
                             <div class="pt-3">
                                 <form method="POST" action="{{ route('websites.gsc-csv.preview', $website) }}" enctype="multipart/form-data" class="row g-2 align-items-end mb-3" data-submit-lock>
                                     @csrf
@@ -360,13 +440,6 @@
                                 @endif
                             </div>
                         </details>
-
-                        @if ($website->gsc_property_url)
-                            <form method="POST" action="{{ route('websites.disconnect-gsc', $website) }}" data-confirm="Lepaskan koneksi GSC untuk website ini?">
-                                @csrf
-                                <button type="submit" class="btn-nb btn-nb-danger btn-nb-sm">Putuskan Koneksi GSC</button>
-                            </form>
-                        @endif
                     @endif
 
                 @elseif ($activeStep === 'analyze')

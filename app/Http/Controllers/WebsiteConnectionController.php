@@ -7,12 +7,15 @@ use App\Enums\WebsitePlatform;
 use App\Enums\WebsiteVerificationMethod;
 use App\Enums\WebsiteVerificationStatus;
 use App\Models\GscConnection;
+use App\Models\GscSyncRun;
 use App\Models\Website;
 use App\Models\WizardDraft;
 use App\Services\ActivityLogger;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\UrlNormalizer;
+use App\Services\Google\OAuth\GoogleIntegrationConfigService;
 use App\Services\Google\OAuth\GoogleServiceAccountService;
+use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Google\SearchConsole\GscCsvImportService;
 use App\Services\Identity\CompanyIdentityProtectionService;
 use App\Services\Platforms\WebsiteConnectorFactory;
@@ -36,6 +39,8 @@ class WebsiteConnectionController extends Controller
         private readonly WebsiteAccessService $accessService,
         private readonly WebsiteVerificationService $verificationService,
         private readonly GoogleServiceAccountService $serviceAccountService,
+        private readonly GoogleIntegrationConfigService $googleIntegrationConfig,
+        private readonly GscConnectionService $gscConnectionService,
         private readonly GscCsvImportService $csvImportService,
         private readonly WebsiteConnectorFactory $connectorFactory,
         private readonly JobProgressTracker $jobTracker,
@@ -217,6 +222,18 @@ class WebsiteConnectionController extends Controller
             $activeStep = 'analyze';
         }
 
+        $website->loadMissing('company', 'gscConnection');
+        $workspaceGoogleAccounts = $this->gscConnectionService->workspaceOAuthConnections($website->company);
+        $latestGscSyncRun = GscSyncRun::query()
+            ->where(function ($q) use ($website): void {
+                $q->where('website_id', $website->id);
+                if (filled($website->gsc_property_url)) {
+                    $q->orWhere('property_url', $website->gsc_property_url);
+                }
+            })
+            ->latest('id')
+            ->first();
+
         return view('websites.show', [
             'website' => $website->loadCount(['articles as active_articles_count' => fn ($q) => $q->where('is_active', true)]),
             'wizardMethods' => WebsiteVerificationMethod::wizardCases(),
@@ -224,6 +241,9 @@ class WebsiteConnectionController extends Controller
             'activeStep' => $activeStep,
             'platforms' => WebsitePlatform::cases(),
             'activeGscConnection' => $activeGscConnection,
+            'workspaceGoogleAccounts' => $workspaceGoogleAccounts,
+            'oauthReady' => $this->googleIntegrationConfig->isReady(),
+            'latestGscSyncRun' => $latestGscSyncRun,
             'serviceAccount' => [
                 'configured' => $this->serviceAccountService->isConfigured(),
                 'client_email' => $this->serviceAccountService->clientEmail(),

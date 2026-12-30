@@ -12,6 +12,8 @@ use App\Services\Google\OAuth\GscConnectionService;
 use App\Services\Google\SearchConsole\GscPerformanceQueryService;
 use App\Services\Google\SearchConsole\GscSyncService;
 use App\Services\Shared\PeriodRangeService;
+use App\Services\Tenancy\TenantContextService;
+use App\Services\Websites\WebsiteAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +27,8 @@ class GscPerformanceController extends Controller
         private readonly GscPerformanceQueryService $queryService,
         private readonly GscSyncService $syncService,
         private readonly PeriodRangeService $periodRangeService,
+        private readonly TenantContextService $tenantContext,
+        private readonly WebsiteAccessService $websiteAccessService,
     ) {}
 
     public function index(Request $request): View
@@ -56,7 +60,9 @@ class GscPerformanceController extends Controller
         $rawDevice = strtoupper(trim((string) $request->query('device', '')));
         $device = in_array($rawDevice, GscPerformanceQueryService::VALID_DEVICES, true) ? $rawDevice : '';
 
-        $connection = $this->connectionService->activeConnection();
+        $activeCompany = $this->tenantContext->resolveActiveCompany($request->user(), $request);
+        $activeWebsite = $this->websiteAccessService->resolveSelectedWebsite($request);
+        $connection = $this->connectionService->activeConnection($activeCompany, $activeWebsite);
 
         // Never execute live API requests when custom date validation failed!
         $useExactPeriod = $hasExplicitPeriodParam && $periodRange->isValid;
@@ -99,7 +105,9 @@ class GscPerformanceController extends Controller
 
     public function sync(TriggerGscSyncRequest $request): RedirectResponse
     {
-        $connection = $this->connectionService->activeConnection();
+        $activeCompany = $this->tenantContext->resolveActiveCompany($request->user(), $request);
+        $activeWebsite = $this->websiteAccessService->resolveSelectedWebsite($request);
+        $connection = $this->connectionService->activeConnection($activeCompany, $activeWebsite);
 
         if ($connection === null || blank($connection->property_url)) {
             return redirect()
