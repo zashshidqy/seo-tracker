@@ -2,151 +2,100 @@
 
 namespace App\Services\Serp;
 
+use App\Models\SerpProviderConfig;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Authorized REST API integration for Serper.dev Google Search JSON API.
- * Strictly API-based (zero HTML scraping of Google Search) and separates organic results from ads.
+ * Adapter: Serper.dev (POST https://google.serper.dev/search, header X-API-KEY, "organic" array).
+ * Serper has no device parameter, so non-desktop contexts are refused instead of mislabelled.
  */
-class SerperSerpProvider implements SerpProviderInterface
+class SerperSerpProvider implements SerpAdapterInterface
 {
     public const ENDPOINT = 'https://google.serper.dev/search';
 
-    public function __construct(
-        private readonly SerpProviderConfigService $config,
-    ) {}
+    public function __construct(private readonly SerpResultNormalizer $normalizer) {}
 
     public function key(): string
     {
         return 'serper';
     }
 
-    public function name(): string
+    public function label(): string
     {
         return 'Serper.dev (Google Search API)';
     }
 
-    public function isConfigured(): bool
+    public function credentialFields(): array
     {
-        return $this->config->provider() === 'serper'
-            && $this->config->isEnabled()
-            && $this->config->apiKey() !== '';
+        return [['name' => 'api_key', 'label' => 'API Key', 'secret' => true]];
+    }
+
+    public function supportsDevice(): bool
+    {
+        return false;
     }
 
     public function search(
+        SerpProviderConfig $config,
         string $keyword,
-        string $country = 'ID',
-        string $language = 'id',
-        string $device = 'desktop',
-        int $limit = 20,
-        ?string $location = null,
+        string $country,
+        string $language,
+        string $device,
+        int $limit,
+        ?string $location,
     ): array {
-        if (! $this->isConfigured()) {
-            return [
-                'ok' => false,
-                'provider' => 'serper',
-                'status' => 'unconfigured',
-                'message' => 'SERP provider Serper.dev belum diaktifkan atau API Key belum diisi oleh Master Admin.',
-                'results' => [],
-            ];
-        }
-
+        $limit = max(10, min(30, $limit));
         $payload = [
             'q' => trim($keyword),
             'gl' => strtolower($country),
             'hl' => strtolower($language),
-            'num' => max(10, min(30, $limit)),
+            'num' => $limit,
         ];
-
         if ($location !== null && trim($location) !== '') {
             $payload['location'] = trim($location);
         }
 
         try {
-            $response = Http::withHeaders([
-                'X-API-KEY' => $this->config->apiKey(),
-                'Content-Type' => 'application/json',
-            ])
+            $response = Http::withHeaders(['X-API-KEY' => $config->credential('api_key')])
                 ->acceptJson()
                 ->timeout(15)
                 ->post(self::ENDPOINT, $payload);
         } catch (ConnectionException) {
-            return [
-                'ok' => false,
-                'provider' => 'serper',
-                'status' => 'failed',
-                'message' => 'Gagal menghubungi SERP API (timeout/jaringan). Silakan coba lagi.',
-                'results' => [],
-            ];
-        }
-
-        if ($response->status() === 401 || $response->status() === 403) {
-            return [
-                'ok' => false,
-                'provider' => 'serper',
-                'status' => 'failed',
-                'message' => 'API Key SERP provider ditolak. Hubungi Master Admin untuk memeriksa konfigurasi.',
-                'results' => [],
-            ];
-        }
-
-        if ($response->status() === 429) {
-            return [
-                'ok' => false,
-                'provider' => 'serper',
-                'status' => 'failed',
-                'message' => 'Batas rate limit / kredit SERP provider tercapai.',
-                'results' => [],
-            ];
+            return $this->fail('provider_unavailable', 'Gagal menghubungi Serper.dev (timeout/jaringan).');
         }
 
         if (! $response->successful()) {
-            return [
-                'ok' => false,
-                'provider' => 'serper',
-                'status' => 'failed',
-                'message' => 'SERP API mengembalikan gangguan sementara (HTTP '.$response->status().').',
-                'results' => [],
-            ];
+            $code = $this->normalizer->errorCodeForHttpStatus($response->status());
+
+            return $this->fail($code, 'Serper.dev menolak permintaan (HTTP '.$response->status().').');
         }
 
-        // Only read explicit 'organic' array — ads, sponsored & non-organic blocks are excluded
         $organic = $response->json('organic');
         if (! is_array($organic)) {
-            return [
-                'ok' => true,
-                'provider' => 'serper',
-                'status' => 'completed',
-                'message' => 'Snapshot selesai tetapi tidak ada hasil organik yang dikembalikan.',
-                'results' => [],
-            ];
+            return $this->fail('configuration_error', 'Respons Serper.dev tidak berisi array "organic" yang valid.');
         }
 
-        $results = [];
-        $fallbackPos = 1;
+        $rows = [];
         foreach ($organic as $entry) {
-            if (! is_array($entry) || blank($entry['link'] ?? null)) {
-                continue;
+            if (is_array($entry)) {
+                $rows[] = [
+                    'position' => $entry['position'] ?? null,
+                    'url' => $entry['link'] ?? '',
+                    'title' => $entry['title'] ?? '',
+                    'snippet' => $entry['snippet'] ?? null,
+                ];
             }
-            $pos = isset($entry['position']) && is_numeric($entry['position']) ? (int) $entry['position'] : $fallbackPos;
-            $fallbackPos = $pos + 1;
-
-            $results[] = [
-                'position' => max(1, $pos),
-                'url' => trim((string) $entry['link']),
-                'title' => trim((string) ($entry['title'] ?? '')),
-                'snippet' => isset($entry['snippet']) ? trim((string) $entry['snippet']) : null,
-                'result_type' => 'organic',
-            ];
         }
 
-        return [
-            'ok' => true,
-            'provider' => 'serper',
-            'status' => 'completed',
-            'message' => 'Snapshot organik berhasil diambil.',
-            'results' => array_slice($results, 0, max(10, min(30, $limit))),
-        ];
+        return ['ok' => true, 'error_code' => null, 'message' => 'Snapshot organik berhasil diambil.', 'results' => $this->normalizer->normalize($rows, $limit)];
+    }
+
+    /**
+     * @return array{ok: bool, error_code: ?string, message: string, results: list<mixed>}
+     */
+    private function fail(string $code, string $message): array
+    {
+        return ['ok' => false, 'error_code' => $code, 'message' => $message, 'results' => []];
     }
 }

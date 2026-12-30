@@ -25,6 +25,7 @@ use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MasterAdminController;
 use App\Http\Controllers\MasterAdminDisputeController;
 use App\Http\Controllers\MasterAdminInternalWorkspaceController;
+use App\Http\Controllers\MasterAdminSerpProviderController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OperationsMonitorController;
@@ -252,6 +253,15 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/serp-provider/test', [MasterAdminController::class, 'testSerpProvider'])
             ->middleware('throttle:sensitive-mutations')
             ->name('serp-provider.test');
+        Route::middleware('throttle:sensitive-mutations')->prefix('serp-providers')->name('serp-providers.')->group(function () {
+            Route::post('/', [MasterAdminSerpProviderController::class, 'store'])->name('store');
+            Route::put('/{serpProvider}', [MasterAdminSerpProviderController::class, 'update'])->name('update');
+            Route::post('/{serpProvider}/test', [MasterAdminSerpProviderController::class, 'test'])->name('test');
+            Route::post('/{serpProvider}/default', [MasterAdminSerpProviderController::class, 'setDefault'])->name('default');
+            Route::patch('/{serpProvider}/toggle', [MasterAdminSerpProviderController::class, 'toggle'])->name('toggle');
+            Route::delete('/{serpProvider}/credentials', [MasterAdminSerpProviderController::class, 'clearCredentials'])->name('credentials.clear');
+            Route::delete('/{serpProvider}', [MasterAdminSerpProviderController::class, 'destroy'])->name('destroy');
+        });
 
         Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
         Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');

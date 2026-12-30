@@ -4,6 +4,9 @@ namespace App\Services\Serp;
 
 interface SerpProviderInterface
 {
+    /** Identifier of the configured provider instance (stored on every snapshot). */
+    public function identifier(): string;
+
     public function key(): string;
 
     public function name(): string;
@@ -11,20 +14,15 @@ interface SerpProviderInterface
     public function isConfigured(): bool;
 
     /**
-     * Fetch organic SERP results ONLY via an authorized external SERP API (never HTML scraping).
+     * Fetch NORMALIZED organic SERP results via an authorized SERP API (never HTML scraping).
      *
      * @return array{
      *     ok: bool,
      *     provider: string,
      *     status: string,
+     *     error_code?: ?string,
      *     message: string,
-     *     results: list<array{
-     *         position: int,
-     *         url: string,
-     *         title: string,
-     *         snippet: ?string,
-     *         result_type: string
-     *     }>
+     *     results: list<array{position: int, url: string, title: string, snippet: ?string, result_type: string, domain?: string}>
      * }
      */
     public function search(

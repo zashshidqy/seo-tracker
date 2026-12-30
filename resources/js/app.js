@@ -150,6 +150,21 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Provider adapter select: show only the credential fields of the chosen adapter
+    document.querySelectorAll('[data-adapter-select]').forEach((select) => {
+        const sync = () => {
+            document.querySelectorAll('[data-adapter-fieldset]').forEach((set) => {
+                const active = set.getAttribute('data-adapter-fieldset') === select.value;
+                set.classList.toggle('d-none', !active);
+                set.querySelectorAll('input').forEach((input) => {
+                    input.disabled = !active;
+                });
+            });
+        };
+        select.addEventListener('change', sync);
+        sync();
+    });
+
     // CSP-safe confirmation prompts on destructive forms (replaces inline onsubmit)
     document.querySelectorAll('form[data-confirm]').forEach((form) => {
         form.addEventListener('submit', (event) => {

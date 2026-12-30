@@ -4,6 +4,11 @@ namespace App\Services\Serp;
 
 class UnconfiguredSerpProvider implements SerpProviderInterface
 {
+    public function identifier(): string
+    {
+        return 'none';
+    }
+
     public function key(): string
     {
         return 'none';

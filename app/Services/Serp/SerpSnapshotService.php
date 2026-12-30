@@ -15,6 +15,8 @@ class SerpSnapshotService
         private readonly SerpProviderManager $providerManager,
         private readonly SerpProviderConfigService $config,
         private readonly SerpDomainClassifier $classifier,
+        private readonly SerpRequestService $requests,
+        private readonly SerpConnectionTester $tester,
     ) {}
 
     /**
@@ -31,8 +33,8 @@ class SerpSnapshotService
         ?int $limit = null,
         ?string $location = null,
     ): array {
-        $provider = $this->providerManager->activeProvider();
-        if (! $provider->isConfigured()) {
+        $primary = $this->providerManager->activeProvider();
+        if (! $primary instanceof ConfiguredSerpProvider) {
             return [
                 'ok' => false,
                 'snapshot' => null,
@@ -40,30 +42,49 @@ class SerpSnapshotService
             ];
         }
 
-        if (! $this->config->hasRemainingQuota()) {
+        // Fallback is used only when explicitly configured; the provider actually used is stored on the snapshot.
+        $candidates = [$primary];
+        $fallback = $this->providerManager->fallbackProvider();
+        if ($fallback !== null) {
+            $candidates[] = $fallback;
+        }
+
+        $response = null;
+        $used = $primary;
+        $resultsLimit = $limit ?? (int) $primary->configRow()->results_limit;
+
+        foreach ($candidates as $candidate) {
+            $used = $candidate;
+            $response = $this->requests->search(
+                $candidate->configRow(),
+                $item->keyword,
+                $country,
+                $language,
+                $device,
+                $resultsLimit,
+                $location,
+            );
+
+            $retryable = in_array($response['error_code'] ?? null, ['provider_unavailable', 'rate_limited', 'insufficient_quota', 'quota_blocked'], true);
+            if ($response['ok'] || ! $retryable) {
+                break;
+            }
+        }
+
+        if ($response === null || ($response['error_code'] ?? null) === 'quota_blocked') {
             return [
                 'ok' => false,
                 'snapshot' => null,
-                'message' => 'Batas penggunaan bulanan SERP API telah tercapai. Hubungi Master Admin untuk menaikkan kuota.',
+                'message' => $response['message'] ?? 'Batas penggunaan SERP API telah tercapai. Hubungi Master Admin untuk menaikkan kuota.',
             ];
         }
-
-        $resultsLimit = $limit ?? $this->config->defaultResultsLimit();
-        $response = $provider->search(
-            keyword: $item->keyword,
-            country: $country,
-            language: $language,
-            device: $device,
-            limit: $resultsLimit,
-            location: $location,
-        );
 
         if (! $response['ok']) {
             $failedSnapshot = KeywordSerpSnapshot::query()->create([
                 'company_id' => $item->company_id ?? $item->website?->company_id,
                 'website_id' => $item->website_id,
                 'keyword_inventory_item_id' => $item->id,
-                'provider' => $response['provider'],
+                'provider' => $used->identifier(),
                 'search_engine' => 'google',
                 'country' => strtoupper($country),
                 'language' => strtolower($language),
@@ -82,12 +103,9 @@ class SerpSnapshotService
             ];
         }
 
-        // Only record quota usage on valid successful transaction
-        $this->config->recordUsage(1);
-
         $snapshot = $this->persistSnapshotResults(
             item: $item,
-            providerKey: $response['provider'],
+            providerKey: $used->identifier(),
             results: $response['results'],
             country: $country,
             language: $language,
@@ -96,10 +114,12 @@ class SerpSnapshotService
             location: $location,
         );
 
+        $via = $used->identifier() !== $primary->identifier() ? " via provider cadangan {$used->name()}" : '';
+
         return [
             'ok' => true,
             'snapshot' => $snapshot,
-            'message' => "SERP snapshot berhasil diperbarui ({$snapshot->own_pages_count} halaman sendiri, {$snapshot->competitors_count} kompetitor).",
+            'message' => "SERP snapshot berhasil diperbarui{$via} ({$snapshot->own_pages_count} halaman sendiri, {$snapshot->competitors_count} kompetitor).",
         ];
     }
 
@@ -316,6 +336,10 @@ class SerpSnapshotService
             ->get();
 
         $current = $snapshots->first();
+        // Never compare snapshots measured by different providers as if identical.
+        if ($current !== null) {
+            $snapshots = $snapshots->where('provider', $current->provider)->values();
+        }
         if ($current === null) {
             return [
                 'status' => 'no_snapshot',
@@ -435,55 +459,19 @@ class SerpSnapshotService
     }
 
     /**
-     * Lightweight verified provider connectivity test for Master Admin.
+     * Real connectivity test of the DEFAULT provider (delegates to SerpConnectionTester).
      *
      * @return array{ok: bool, provider: string, results_count: int, message: string}
      */
     public function testActiveProviderConnection(): array
     {
-        $provider = $this->providerManager->activeProvider();
-        if (! $provider->isConfigured()) {
-            return [
-                'ok' => false,
-                'provider' => $provider->providerKey(),
-                'results_count' => 0,
-                'message' => 'SERP provider belum diaktifkan atau API key belum tersimpan.',
-            ];
+        $row = $this->config->defaultConfig();
+        if ($row === null) {
+            return ['ok' => false, 'provider' => 'none', 'results_count' => 0, 'message' => 'Belum ada SERP provider default yang dikonfigurasi.'];
         }
 
-        if (! $this->config->hasRemainingQuota()) {
-            return [
-                'ok' => false,
-                'provider' => $provider->providerKey(),
-                'results_count' => 0,
-                'message' => 'Kuota bulanan SERP API sudah habis. Naikkan batas kuota untuk menguji koneksi.',
-            ];
-        }
+        $res = $this->tester->test($row);
 
-        $response = $provider->search(
-            keyword: 'seo audit checklist',
-            country: 'ID',
-            language: 'id',
-            device: 'desktop',
-            limit: 10,
-        );
-
-        if ($response['ok']) {
-            $this->config->recordUsage(1);
-
-            return [
-                'ok' => true,
-                'provider' => $response['provider'],
-                'results_count' => count($response['results']),
-                'message' => 'Koneksi SERP provider berhasil diverifikasi ('.count($response['results']).' hasil organik diterima).',
-            ];
-        }
-
-        return [
-            'ok' => false,
-            'provider' => $response['provider'],
-            'results_count' => 0,
-            'message' => $response['message'],
-        ];
+        return ['ok' => $res['ok'], 'provider' => $row->identifier, 'results_count' => $res['results_count'], 'message' => $res['message']];
     }
 }

@@ -2,104 +2,82 @@
 
 namespace App\Services\Serp;
 
-use App\Models\ApplicationSetting;
+use App\Models\SerpProviderConfig;
 use App\Models\User;
 use App\Services\ActivityLogger;
-use Illuminate\Support\Facades\Crypt;
-use Throwable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
+/**
+ * Configuration facade over the multi-provider table.
+ * Legacy single-provider accessors (used by quota checks, summaries, older callers) resolve to the DEFAULT provider.
+ */
 class SerpProviderConfigService
 {
+    // Legacy storage keys, kept only for backwards compatibility / documentation of the import source.
     public const KEY_PROVIDER = 'serp_provider_driver';
-
-    public const KEY_ENABLED = 'serp_provider_enabled';
 
     public const KEY_API_KEY_ENC = 'serp_provider_api_key_enc';
 
-    public const KEY_MONTHLY_LIMIT = 'serp_provider_monthly_limit';
-
-    public const KEY_MONTHLY_USED = 'serp_provider_monthly_used';
-
-    public const KEY_USAGE_MONTH = 'serp_provider_usage_month';
-
-    public const KEY_RESULTS_LIMIT = 'serp_provider_results_limit';
-
-    public const KEY_COST_PER_REQ = 'serp_provider_cost_per_request_usd';
-
     public function __construct(
         private readonly ActivityLogger $activityLogger,
+        private readonly SerpProviderRegistry $registry,
+        private readonly SerpCredentialManager $credentials,
     ) {}
+
+    /**
+     * @return Collection<int, SerpProviderConfig>
+     */
+    public function all(): Collection
+    {
+        return SerpProviderConfig::query()->orderByDesc('is_default')->orderBy('name')->get();
+    }
+
+    public function defaultConfig(): ?SerpProviderConfig
+    {
+        return SerpProviderConfig::query()->where('is_default', true)->first();
+    }
 
     public function provider(): string
     {
-        return strtolower(trim((string) $this->read(self::KEY_PROVIDER, 'none'))) ?: 'none';
+        return $this->defaultConfig()?->adapter ?? 'none';
     }
 
     public function isEnabled(): bool
     {
-        return filter_var($this->read(self::KEY_ENABLED, false), FILTER_VALIDATE_BOOLEAN)
-            && $this->provider() !== 'none'
-            && $this->apiKey() !== '';
+        $row = $this->defaultConfig();
+
+        return $row !== null && $row->is_enabled && $this->credentials->isComplete($row);
     }
 
     public function apiKey(): string
     {
-        $enc = (string) $this->read(self::KEY_API_KEY_ENC, '');
-        if ($enc === '') {
-            return '';
-        }
-
-        try {
-            return trim((string) Crypt::decryptString($enc));
-        } catch (Throwable) {
-            return '';
-        }
+        return $this->defaultConfig()?->credential('api_key') ?? '';
     }
 
     public function monthlyLimit(): int
     {
-        return max(0, (int) $this->read(self::KEY_MONTHLY_LIMIT, 500));
+        return (int) ($this->defaultConfig()?->monthly_limit ?? 0);
     }
 
     public function defaultResultsLimit(): int
     {
-        $val = (int) $this->read(self::KEY_RESULTS_LIMIT, 20);
-
-        return max(10, min(30, $val));
+        return max(10, min(30, (int) ($this->defaultConfig()?->results_limit ?? 20)));
     }
 
     public function costPerRequestUsd(): float
     {
-        return max(0.0, (float) $this->read(self::KEY_COST_PER_REQ, 0.001));
+        return (float) ($this->defaultConfig()?->cost_per_request_usd ?? 0.0);
     }
 
     public function monthlyUsed(): int
     {
-        $currentMonth = now()->format('Y-m');
-        $storedMonth = (string) $this->read(self::KEY_USAGE_MONTH, '');
-        if ($storedMonth !== $currentMonth) {
-            return 0;
-        }
-
-        return max(0, (int) $this->read(self::KEY_MONTHLY_USED, 0));
+        return $this->defaultConfig()?->monthUsed() ?? 0;
     }
 
     public function hasRemainingQuota(): bool
     {
-        $limit = $this->monthlyLimit();
-        if ($limit <= 0) {
-            return true;
-        }
-
-        return $this->monthlyUsed() < $limit;
-    }
-
-    public function recordUsage(int $count = 1): void
-    {
-        $currentMonth = now()->format('Y-m');
-        $used = $this->monthlyUsed() + max(1, $count);
-        $this->write(self::KEY_USAGE_MONTH, $currentMonth, null);
-        $this->write(self::KEY_MONTHLY_USED, (string) $used, null);
+        return $this->defaultConfig()?->hasQuota() ?? true;
     }
 
     /**
@@ -107,32 +85,33 @@ class SerpProviderConfigService
      */
     public function summary(): array
     {
-        $provider = $this->provider();
-        $hasKey = $this->apiKey() !== '';
+        $row = $this->defaultConfig();
         $enabled = $this->isEnabled();
-        $used = $this->monthlyUsed();
-        $limit = $this->monthlyLimit();
-        $costPerReq = $this->costPerRequestUsd();
+        $hasKey = $row !== null && $this->credentials->isComplete($row);
+        $used = $row?->monthUsed() ?? 0;
+        $limit = (int) ($row?->monthly_limit ?? 0);
+        $cost = (float) ($row?->cost_per_request_usd ?? 0.0);
 
         return [
-            'provider' => $provider,
-            'provider_label' => match ($provider) {
-                'serper' => 'Serper.dev (Google Search API)',
-                default => 'Belum Dikonfigurasi (None)',
-            },
+            'provider' => $row?->adapter ?? 'none',
+            'provider_label' => $row?->name ?? 'Belum Dikonfigurasi',
             'enabled' => $enabled,
             'has_api_key' => $hasKey,
             'monthly_limit' => $limit,
             'monthly_used' => $used,
             'monthly_remaining' => $limit > 0 ? max(0, $limit - $used) : null,
             'results_limit' => $this->defaultResultsLimit(),
-            'cost_per_request_usd' => $costPerReq,
-            'estimated_monthly_cost_usd' => round($used * $costPerReq, 4),
+            'cost_per_request_usd' => $cost,
+            'estimated_monthly_cost_usd' => round($used * $cost, 4),
+            'connection_status' => $row?->connection_status ?? 'not_configured',
             'status_label' => $enabled ? 'Aktif & Siap' : ($hasKey ? 'Nonaktif' : 'Belum Dikonfigurasi'),
             'status_badge' => $enabled ? 'pass' : ($hasKey ? 'warning' : 'neutral'),
         ];
     }
 
+    /**
+     * Legacy single-form entry point: upsert provider row by adapter key and make it default.
+     */
     public function saveConfig(
         string $provider,
         bool $enabled,
@@ -143,47 +122,43 @@ class SerpProviderConfigService
         User $actor,
         ?string $ipAddress = null,
     ): void {
-        $this->write(self::KEY_PROVIDER, $provider, $actor);
-        $this->write(self::KEY_ENABLED, $enabled ? '1' : '0', $actor);
-        $this->write(self::KEY_MONTHLY_LIMIT, (string) max(0, $monthlyLimit), $actor);
-        $this->write(self::KEY_RESULTS_LIMIT, (string) max(10, min(30, $resultsLimit)), $actor);
-        $this->write(self::KEY_COST_PER_REQ, (string) max(0, $costPerRequestUsd), $actor);
+        if ($provider === 'none' || ! $this->registry->has($provider)) {
+            $this->defaultConfig()?->forceFill(['is_enabled' => false])->save();
 
-        if ($apiKey !== null && trim($apiKey) !== '') {
-            $this->write(self::KEY_API_KEY_ENC, Crypt::encryptString(trim($apiKey)), $actor);
+            return;
         }
 
-        $this->activityLogger->log(
-            action: 'master_admin.serp_provider_updated',
-            actor: $actor,
-            metadata: [
-                'provider' => $provider,
-                'enabled' => $enabled,
-                'monthly_limit' => $monthlyLimit,
-                'results_limit' => $resultsLimit,
-                'api_key_updated' => $apiKey !== null && trim($apiKey) !== '',
-            ],
-            ipAddress: $ipAddress,
-            isPlatformEvent: true,
-        );
+        DB::transaction(function () use ($provider, $enabled, $apiKey, $monthlyLimit, $resultsLimit, $costPerRequestUsd, $actor, $ipAddress): void {
+            $row = SerpProviderConfig::query()->firstOrNew(['identifier' => $provider]);
+            $row->fill([
+                'adapter' => $provider,
+                'name' => $row->name ?: $this->registry->get($provider)->label(),
+                'monthly_limit' => max(0, $monthlyLimit),
+                'results_limit' => max(10, min(30, $resultsLimit)),
+                'cost_per_request_usd' => max(0, $costPerRequestUsd),
+            ]);
+            $row->save();
+
+            if ($apiKey !== null && trim($apiKey) !== '') {
+                $this->credentials->store($row, ['api_key' => $apiKey], $actor, $ipAddress);
+            }
+
+            $this->setDefault($row);
+            $row->forceFill(['is_enabled' => $enabled && $this->credentials->isComplete($row)])->save();
+
+            $this->activityLogger->log(
+                action: 'master_admin.serp_provider_updated',
+                actor: $actor,
+                metadata: ['provider' => $provider, 'enabled' => $row->is_enabled, 'monthly_limit' => $monthlyLimit],
+                ipAddress: $ipAddress,
+                isPlatformEvent: true,
+            );
+        });
     }
 
-    private function read(string $key, mixed $default = null): mixed
+    public function setDefault(SerpProviderConfig $row): void
     {
-        try {
-            $row = ApplicationSetting::query()->where('key', $key)->first();
-
-            return $row?->value ?? $default;
-        } catch (Throwable) {
-            return $default;
-        }
-    }
-
-    private function write(string $key, ?string $value, ?User $actor): void
-    {
-        ApplicationSetting::query()->updateOrCreate(
-            ['key' => $key],
-            ['value' => $value, 'type' => 'string', 'updated_by' => $actor?->id]
-        );
+        SerpProviderConfig::query()->where('id', '!=', $row->id)->update(['is_default' => false]);
+        $row->forceFill(['is_default' => true, 'is_fallback' => false])->save();
     }
 }

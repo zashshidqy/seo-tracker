@@ -290,8 +290,9 @@ class UnifiedWizardAndKeywordCompetitorTest extends TestCase
             ])
             ->assertRedirect(route('master-admin.serp-provider.index'));
 
-        $rawKey = (string) DB::table('application_settings')->where('key', SerpProviderConfigService::KEY_API_KEY_ENC)->value('value');
-        $this->assertStringNotContainsString('serper-secret-key-xyz', $rawKey);
+        $rawCreds = (string) DB::table('serp_provider_configs')->where('identifier', 'serper')->value('credentials');
+        $this->assertNotSame('', $rawCreds);
+        $this->assertStringNotContainsString('serper-secret-key-xyz', $rawCreds);
 
         // 4. Refresh SERP via provider excludes ads, records own pages + competitors, increments usage
         Http::fake([

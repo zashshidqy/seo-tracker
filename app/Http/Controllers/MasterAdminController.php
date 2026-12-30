@@ -22,6 +22,7 @@ use App\Services\Email\TransactionalEmailService;
 use App\Services\Google\OAuth\GoogleIntegrationConfigService;
 use App\Services\Monitoring\SystemHealthService;
 use App\Services\Serp\SerpProviderConfigService;
+use App\Services\Serp\SerpProviderRegistry;
 use App\Services\Serp\SerpSnapshotService;
 use App\Services\Subscriptions\CompanyEntitlementService;
 use App\Services\Subscriptions\PaymentGatewayInterface;
@@ -1004,6 +1005,10 @@ class MasterAdminController extends Controller
     {
         return view('master-admin.serp-provider', [
             'summary' => $this->serpConfig->summary(),
+            'providers' => $this->serpConfig->all(),
+            'adapters' => app(SerpProviderRegistry::class)->all(),
+            'providers' => $this->serpConfig->all(),
+            'adapters' => app(SerpProviderRegistry::class)->all(),
         ]);
     }
 
