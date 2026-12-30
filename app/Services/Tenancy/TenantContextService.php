@@ -6,10 +6,13 @@ use App\Enums\CompanyRole;
 use App\Enums\CompanyVerificationStatus;
 use App\Models\Company;
 use App\Models\CompanyMembership;
+use App\Models\SupportSession;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Identity\CompanyIdentityProtectionService;
 use App\Services\Websites\WebsiteAccessService;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -20,18 +23,24 @@ class TenantContextService
 {
     public const SESSION_KEY = 'active_company_id';
 
+    public const SUPPORT_SESSION_ID_KEY = 'master_support_session_id';
+
     public const SUPPORT_COMPANY_SESSION_KEY = 'master_support_company_id';
 
     public const SUPPORT_REASON_SESSION_KEY = 'master_support_reason';
+
+    public const SUPPORT_MODE_SESSION_KEY = 'master_support_mode';
+
+    public const SUPPORT_EXPIRES_AT_SESSION_KEY = 'master_support_expires_at';
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
     ) {}
 
     /**
-     * Return active Controlled Support Mode metadata when a Master Admin is inspecting a tenant.
+     * Return active Secure Support Session metadata (auto-expires when past TTL).
      *
-     * @return array{company: Company, reason: string}|null
+     * @return array{session_id: ?int, company: Company, reason: string, access_mode: string, is_read_only: bool, expires_at: CarbonInterface}|null
      */
     public function supportContext(?User $user, ?Request $request = null): ?array
     {
@@ -44,26 +53,83 @@ class TenantContextService
             return null;
         }
 
-        $company = Company::query()->find((int) $companyId);
-        if ($company === null) {
-            $request->session()->forget([self::SUPPORT_COMPANY_SESSION_KEY, self::SUPPORT_REASON_SESSION_KEY]);
+        $expiresTs = $request->session()->get(self::SUPPORT_EXPIRES_AT_SESSION_KEY);
+        if (is_numeric($expiresTs) && (int) $expiresTs <= time()) {
+            $this->exitSupportMode($user, $request, 'expired');
 
             return null;
         }
 
+        $sessionId = $request->session()->get(self::SUPPORT_SESSION_ID_KEY);
+        if (is_numeric($sessionId) && (int) $sessionId > 0) {
+            $record = SupportSession::query()->find((int) $sessionId);
+            if ($record !== null && ! $record->isActive()) {
+                $this->exitSupportMode($user, $request, 'expired');
+
+                return null;
+            }
+        }
+
+        $company = Company::query()->find((int) $companyId);
+        if ($company === null) {
+            $this->clearSupportSessionKeys($request);
+
+            return null;
+        }
+
+        $accessMode = (string) $request->session()->get(self::SUPPORT_MODE_SESSION_KEY, SupportSession::MODE_READ_ONLY);
+
         return [
+            'session_id' => is_numeric($sessionId) ? (int) $sessionId : null,
             'company' => $company,
             'reason' => (string) $request->session()->get(self::SUPPORT_REASON_SESSION_KEY, 'Support'),
+            'access_mode' => $accessMode,
+            'is_read_only' => $accessMode !== SupportSession::MODE_READ_WRITE,
+            'expires_at' => is_numeric($expiresTs)
+                ? CarbonImmutable::createFromTimestamp((int) $expiresTs)
+                : now()->addMinutes(30),
         ];
     }
 
-    public function enterSupportMode(User $masterAdmin, Company $company, string $reason, Request $request): void
-    {
+    public function enterSupportMode(
+        User $masterAdmin,
+        Company $company,
+        string $reason,
+        Request $request,
+        string $accessMode = SupportSession::MODE_READ_ONLY,
+        int $durationMinutes = 30,
+    ): SupportSession {
         abort_unless($masterAdmin->isMasterAdmin(), 403);
 
+        // Close any previous open support session for this Master Admin cleanly
+        SupportSession::query()
+            ->where('master_admin_id', $masterAdmin->id)
+            ->whereNull('ended_at')
+            ->update(['ended_at' => now(), 'ended_reason' => 'workspace_switched']);
+
         $cleanReason = trim($reason);
+        $safeMode = in_array($accessMode, [SupportSession::MODE_READ_ONLY, SupportSession::MODE_READ_WRITE], true)
+            ? $accessMode
+            : SupportSession::MODE_READ_ONLY;
+        $ttl = max(5, min(60, $durationMinutes));
+        $startedAt = now();
+        $expiresAt = $startedAt->copy()->addMinutes($ttl);
+
+        $sessionRecord = SupportSession::query()->create([
+            'master_admin_id' => $masterAdmin->id,
+            'company_id' => $company->id,
+            'access_mode' => $safeMode,
+            'reason' => $cleanReason,
+            'started_at' => $startedAt,
+            'expires_at' => $expiresAt,
+            'ip_address' => $request->ip(),
+        ]);
+
+        $request->session()->put(self::SUPPORT_SESSION_ID_KEY, $sessionRecord->id);
         $request->session()->put(self::SUPPORT_COMPANY_SESSION_KEY, $company->id);
         $request->session()->put(self::SUPPORT_REASON_SESSION_KEY, $cleanReason);
+        $request->session()->put(self::SUPPORT_MODE_SESSION_KEY, $safeMode);
+        $request->session()->put(self::SUPPORT_EXPIRES_AT_SESSION_KEY, $expiresAt->timestamp);
         $request->session()->forget(WebsiteAccessService::SESSION_KEY);
 
         $this->activityLogger->log(
@@ -71,32 +137,46 @@ class TenantContextService
             actor: $masterAdmin,
             subject: $company,
             metadata: [
+                'support_session_id' => $sessionRecord->id,
                 'company_id' => $company->id,
                 'company_slug' => $company->slug,
+                'access_mode' => $safeMode,
+                'expires_at' => $expiresAt->toIso8601String(),
                 'reason' => $cleanReason,
             ],
             ipAddress: $request->ip(),
             companyId: $company->id,
             isPlatformEvent: true,
         );
+
+        return $sessionRecord;
     }
 
-    public function exitSupportMode(User $masterAdmin, Request $request): ?int
+    public function exitSupportMode(User $masterAdmin, Request $request, string $endedReason = 'manual_exit'): ?int
     {
         abort_unless($masterAdmin->isMasterAdmin(), 403);
 
+        $sessionId = $request->session()->get(self::SUPPORT_SESSION_ID_KEY);
         $companyId = $request->session()->get(self::SUPPORT_COMPANY_SESSION_KEY);
-        $request->session()->forget([
-            self::SUPPORT_COMPANY_SESSION_KEY,
-            self::SUPPORT_REASON_SESSION_KEY,
-            WebsiteAccessService::SESSION_KEY,
-        ]);
+
+        if (is_numeric($sessionId) && (int) $sessionId > 0) {
+            SupportSession::query()
+                ->where('id', (int) $sessionId)
+                ->whereNull('ended_at')
+                ->update(['ended_at' => now(), 'ended_reason' => $endedReason]);
+        }
+
+        $this->clearSupportSessionKeys($request);
 
         if (is_numeric($companyId) && (int) $companyId > 0) {
             $this->activityLogger->log(
-                action: 'master_admin.support_access_ended',
+                action: $endedReason === 'expired' ? 'master_admin.support_access_expired' : 'master_admin.support_access_ended',
                 actor: $masterAdmin,
-                metadata: ['company_id' => (int) $companyId],
+                metadata: [
+                    'support_session_id' => is_numeric($sessionId) ? (int) $sessionId : null,
+                    'company_id' => (int) $companyId,
+                    'ended_reason' => $endedReason,
+                ],
                 ipAddress: $request->ip(),
                 companyId: (int) $companyId,
                 isPlatformEvent: true,
@@ -106,6 +186,18 @@ class TenantContextService
         }
 
         return null;
+    }
+
+    private function clearSupportSessionKeys(Request $request): void
+    {
+        $request->session()->forget([
+            self::SUPPORT_SESSION_ID_KEY,
+            self::SUPPORT_COMPANY_SESSION_KEY,
+            self::SUPPORT_REASON_SESSION_KEY,
+            self::SUPPORT_MODE_SESSION_KEY,
+            self::SUPPORT_EXPIRES_AT_SESSION_KEY,
+            WebsiteAccessService::SESSION_KEY,
+        ]);
     }
 
     /**

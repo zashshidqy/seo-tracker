@@ -21,17 +21,21 @@
                     @if (! empty($masterSupportContext))
                         <div class="ma-support-banner mb-3" role="status">
                             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                <div class="small">
-                                    <i class="bi bi-headset me-1" aria-hidden="true"></i>
-                                    <strong>Mode Support Master Admin Aktif</strong> — Menginspeksi workspace
-                                    <strong>{{ $masterSupportContext['company']->name }}</strong>
-                                    (Alasan: {{ $masterSupportContext['reason'] }}). Seluruh aktivitas tercatat di audit log.
+                                <div class="small d-flex flex-wrap align-items-center gap-2">
+                                    <span class="nb-badge {{ $masterSupportContext['is_read_only'] ? 'nb-badge-info' : 'nb-badge-warning' }}">
+                                        {{ $masterSupportContext['is_read_only'] ? 'READ-ONLY SUPPORT' : 'READ-WRITE SUPPORT' }}
+                                    </span>
+                                    <span>
+                                        <strong>Mode Support Master Admin Aktif</strong> — Workspace:
+                                        <strong>{{ $masterSupportContext['company']->name }}</strong>
+                                        (Alasan: {{ $masterSupportContext['reason'] }} · Berakhir {{ $masterSupportContext['expires_at']->timezone(config('app.timezone'))->format('H:i') }} WIB).
+                                    </span>
                                 </div>
                                 <form method="POST" action="{{ route('master-admin.support-exit') }}" class="m-0">
                                     @csrf
                                     <button type="submit" class="btn-nb btn-nb-sm btn-nb-primary">
                                         <i class="bi bi-box-arrow-left" aria-hidden="true"></i>
-                                        Keluar Mode Support
+                                        <span>Keluar Support Session</span>
                                     </button>
                                 </form>
                             </div>

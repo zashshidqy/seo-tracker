@@ -23,6 +23,7 @@ use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MasterAdminController;
 use App\Http\Controllers\MasterAdminDisputeController;
+use App\Http\Controllers\MasterAdminInternalWorkspaceController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OperationsMonitorController;
@@ -174,9 +175,39 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->name('disputes.transfer-ownership');
 
         Route::get('/plans', [MasterAdminController::class, 'plans'])->name('plans.index');
+        Route::post('/plans', [MasterAdminController::class, 'storePlan'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('plans.store');
         Route::put('/plans/{plan}', [MasterAdminController::class, 'updatePlan'])->name('plans.update');
+        Route::post('/plans/{plan}/duplicate', [MasterAdminController::class, 'duplicatePlan'])->name('plans.duplicate');
+        Route::patch('/plans/{plan}/toggle', [MasterAdminController::class, 'togglePlanStatus'])->name('plans.toggle');
+        Route::post('/plans/{plan}/archive', [MasterAdminController::class, 'archivePlan'])->name('plans.archive');
         Route::post('/add-ons', [MasterAdminController::class, 'storeAddOn'])->name('add-ons.store');
         Route::put('/add-ons/{addOn}', [MasterAdminController::class, 'updateAddOn'])->name('add-ons.update');
+        Route::post('/add-ons/{addOn}/duplicate', [MasterAdminController::class, 'duplicateAddOn'])->name('add-ons.duplicate');
+        Route::patch('/add-ons/{addOn}/toggle', [MasterAdminController::class, 'toggleAddOnStatus'])->name('add-ons.toggle');
+        Route::post('/add-ons/{addOn}/archive', [MasterAdminController::class, 'archiveAddOn'])->name('add-ons.archive');
+
+        // Master Admin — Internal Workspace Access & Account Recovery
+        Route::get('/internal-workspace', [MasterAdminInternalWorkspaceController::class, 'index'])->name('internal-workspace.index');
+        Route::post('/internal-workspace/provision', [MasterAdminInternalWorkspaceController::class, 'provision'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('internal-workspace.provision');
+        Route::post('/internal-workspace/open', [MasterAdminInternalWorkspaceController::class, 'openWorkspace'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('internal-workspace.open');
+        Route::post('/internal-workspace/users/{user}/password-reset', [MasterAdminInternalWorkspaceController::class, 'sendPasswordReset'])
+            ->middleware('throttle:otp-requests')
+            ->name('internal-workspace.users.password-reset');
+        Route::post('/internal-workspace/users/{user}/resend-verification', [MasterAdminInternalWorkspaceController::class, 'resendVerification'])
+            ->middleware('throttle:otp-requests')
+            ->name('internal-workspace.users.resend-verification');
+        Route::post('/internal-workspace/users/{user}/recovery', [MasterAdminInternalWorkspaceController::class, 'initiateRecovery'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('internal-workspace.users.recovery');
+        Route::post('/internal-workspace/recoveries/{recovery}/resolve', [MasterAdminInternalWorkspaceController::class, 'resolveRecovery'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('internal-workspace.recoveries.resolve');
 
         Route::get('/email-provider', [MasterAdminController::class, 'emailProvider'])->name('email-provider.index');
         Route::put('/email-provider', [MasterAdminController::class, 'updateEmailProvider'])

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\EnforceMaintenanceMode;
+use App\Http\Middleware\EnforceSupportSessionReadOnly;
 use App\Http\Middleware\EnsureCompanyAdmin;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\EnsureMasterAdmin;
@@ -34,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             AddSecurityHeaders::class,
             EnforceMaintenanceMode::class,
+            EnforceSupportSessionReadOnly::class,
         ]);
 
         $middleware->prependToPriorityList(

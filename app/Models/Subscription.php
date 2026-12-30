@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'suspended_at',
     'auto_renew',
     'custom_limits',
+    'plan_snapshot',
     'notes',
     'assigned_by',
 ])]
@@ -46,6 +47,7 @@ class Subscription extends Model
             'cancelled_at' => 'datetime',
             'suspended_at' => 'datetime',
             'custom_limits' => 'array',
+            'plan_snapshot' => 'array',
         ];
     }
 
@@ -68,6 +70,11 @@ class Subscription extends Model
         $custom = is_array($this->custom_limits) ? $this->custom_limits : [];
         if (array_key_exists($limitKey, $custom)) {
             return $custom[$limitKey] !== null ? (int) $custom[$limitKey] : null;
+        }
+
+        $snapshot = is_array($this->plan_snapshot) ? $this->plan_snapshot : [];
+        if (array_key_exists($limitKey, $snapshot)) {
+            return $snapshot[$limitKey] !== null ? (int) $snapshot[$limitKey] : null;
         }
 
         $planValue = $this->plan?->{$limitKey};

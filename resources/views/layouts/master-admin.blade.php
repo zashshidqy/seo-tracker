@@ -36,6 +36,16 @@
                                 </span>
                             </a>
                         </li>
+                        <li>
+                            <a href="{{ route('master-admin.internal-workspace.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.internal-workspace.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.internal-workspace.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-building-lock" aria-hidden="true"></i>
+                                    <span>Internal Workspace</span>
+                                </span>
+                            </a>
+                        </li>
                     </ul>
                 </nav>
 
@@ -257,6 +267,14 @@
             </button>
         </div>
         <div class="nb-sheet-grid">
+            <a href="{{ route('master-admin.internal-workspace.index') }}" class="nb-sheet-link">
+                <i class="bi bi-building-lock" aria-hidden="true"></i>
+                <div><div class="fw-bold">Internal Workspace</div><div class="small text-muted">Support session &amp; recovery akun</div></div>
+            </a>
+            <a href="{{ route('master-admin.disputes.index') }}" class="nb-sheet-link">
+                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                <div><div class="fw-bold">Verification &amp; Disputes</div><div class="small text-muted">Klaim perusahaan &amp; domain</div></div>
+            </a>
             <a href="{{ route('master-admin.directory.index') }}" class="nb-sheet-link">
                 <i class="bi bi-people" aria-hidden="true"></i>
                 <div><div class="fw-bold">Users &amp; Websites</div><div class="small text-muted">Direktori lintas perusahaan</div></div>

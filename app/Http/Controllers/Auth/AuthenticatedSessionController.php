@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Services\ActivityLogger;
+use App\Services\Tenancy\TenantContextService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,12 +25,23 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerate();
 
         $user = $request->user();
-        if ($user?->isMasterAdmin()) {
-            return redirect()->intended(route('master-admin.dashboard'));
-        }
+        if ($user !== null) {
+            $user->forceFill(['last_login_at' => now()])->save();
 
-        if ($user !== null && ! $user->hasVerifiedEmail()) {
-            return redirect()->route('verification.otp.show');
+            if ($user->isMasterAdmin()) {
+                app(ActivityLogger::class)->log(
+                    action: 'master_admin.logged_in',
+                    actor: $user,
+                    ipAddress: $request->ip(),
+                    isPlatformEvent: true,
+                );
+
+                return redirect()->intended(route('master-admin.dashboard'));
+            }
+
+            if (! $user->hasVerifiedEmail()) {
+                return redirect()->route('verification.otp.show');
+            }
         }
 
         return redirect()->intended(route('dashboard'));
@@ -36,6 +49,11 @@ class AuthenticatedSessionController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        if ($user?->isMasterAdmin()) {
+            app(TenantContextService::class)->exitSupportMode($user, $request, 'logout');
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
