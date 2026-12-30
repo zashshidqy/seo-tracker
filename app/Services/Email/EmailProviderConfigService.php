@@ -6,6 +6,7 @@ use App\Models\ApplicationSetting;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 class EmailProviderConfigService
@@ -133,6 +134,75 @@ class EmailProviderConfigService
         );
     }
 
+    public function isExternalProviderReady(): bool
+    {
+        $cfg = $this->publicConfig();
+        if (! $cfg['is_enabled'] || $cfg['provider'] === 'log') {
+            return false;
+        }
+
+        if (in_array($cfg['provider'], ['resend', 'brevo'], true)) {
+            return (bool) $cfg['has_secret'];
+        }
+
+        return $cfg['provider'] === 'smtp'
+            && $cfg['host'] !== ''
+            && ! in_array($cfg['host'], ['127.0.0.1', 'localhost'], true);
+    }
+
+    /**
+     * Inspect live SPF & DMARC DNS records for the configured sender domain (skipped in unit tests).
+     *
+     * @return array{domain: string, spf_found: bool, spf_record: ?string, dmarc_found: bool, dmarc_record: ?string, dmarc_policy: ?string}
+     */
+    public function inspectSenderDns(?string $domain = null): array
+    {
+        $target = $domain ?: (string) ($this->publicConfig()['sender_domain'] ?? '');
+        $safeDomain = preg_replace('/[^a-zA-Z0-9.-]/', '', $target) ?: '';
+
+        $result = [
+            'domain' => $safeDomain,
+            'spf_found' => false,
+            'spf_record' => null,
+            'dmarc_found' => false,
+            'dmarc_record' => null,
+            'dmarc_policy' => null,
+        ];
+
+        if ($safeDomain === '' || app()->runningUnitTests() || str_ends_with($safeDomain, '.test') || str_ends_with($safeDomain, '.local')) {
+            return $result;
+        }
+
+        try {
+            $txtRecords = @dns_get_record($safeDomain, DNS_TXT) ?: [];
+            foreach ($txtRecords as $rec) {
+                $val = (string) ($rec['txt'] ?? '');
+                if (stripos($val, 'v=spf1') !== false) {
+                    $result['spf_found'] = true;
+                    $result['spf_record'] = $val;
+                    break;
+                }
+            }
+
+            $dmarcRecords = @dns_get_record('_dmarc.'.$safeDomain, DNS_TXT) ?: [];
+            foreach ($dmarcRecords as $rec) {
+                $val = (string) ($rec['txt'] ?? '');
+                if (stripos($val, 'v=DMARC1') !== false) {
+                    $result['dmarc_found'] = true;
+                    $result['dmarc_record'] = $val;
+                    if (preg_match('/\bp=(none|quarantine|reject)\b/i', $val, $m) === 1) {
+                        $result['dmarc_policy'] = strtolower($m[1]);
+                    }
+                    break;
+                }
+            }
+        } catch (Throwable) {
+            // Keep honest "not detected" state when DNS lookup fails
+        }
+
+        return $result;
+    }
+
     /**
      * @return array{ok: bool, message: string}
      */
@@ -141,22 +211,62 @@ class EmailProviderConfigService
         $cfg = $this->publicConfig();
         $provider = $cfg['provider'];
 
-        if ($provider === 'log') {
+        if (! $cfg['is_enabled']) {
             return [
-                'ok' => true,
-                'message' => 'Mode log/development aktif. Email dicatat di log transport internal tanpa dikirim ke inbox eksternal.',
+                'ok' => false,
+                'message' => 'Pengiriman email transactional saat ini dinonaktifkan. Centang "Aktifkan pengiriman email" lalu simpan.',
             ];
         }
 
-        if (in_array($provider, ['resend', 'brevo'], true)) {
-            if (! $cfg['has_secret']) {
-                return ['ok' => false, 'message' => 'API Key untuk provider '.strtoupper($provider).' belum dikonfigurasi.'];
+        if ($provider === 'log') {
+            return [
+                'ok' => false,
+                'message' => 'Provider masih dalam mode LOG (pengujian lokal) dan TIDAK mengirim email ke Gmail atau inbox eksternal. Pilih SMTP, Resend, atau Brevo lalu masukkan kredensial resmi.',
+            ];
+        }
+
+        if ($provider === 'resend') {
+            $apiKey = $this->decryptedSecret();
+            if (! filled($apiKey)) {
+                return ['ok' => false, 'message' => 'API Key Resend belum dikonfigurasi.'];
             }
 
-            return [
-                'ok' => true,
-                'message' => 'Kredensial '.strtoupper($provider).' tersimpan terenkripsi. Gunakan tombol Kirim Test Email untuk memverifikasi pengiriman nyata ke inbox.',
-            ];
+            try {
+                $res = Http::withToken((string) $apiKey)->timeout(10)->get('https://api.resend.com/domains');
+                if ($res->successful()) {
+                    $domains = count((array) $res->json('data', []));
+
+                    return [
+                        'ok' => true,
+                        'message' => "Koneksi API Resend valid ({$domains} domain terdaftar di akun Resend). Gunakan Kirim Test Email untuk verifikasi pengiriman nyata.",
+                    ];
+                }
+
+                return ['ok' => false, 'message' => 'API Key Resend ditolak (HTTP '.$res->status().'). Periksa API key Anda.'];
+            } catch (Throwable) {
+                return ['ok' => false, 'message' => 'Gagal menghubungi endpoint Resend API (periksa koneksi keluar server).'];
+            }
+        }
+
+        if ($provider === 'brevo') {
+            $apiKey = $this->decryptedSecret();
+            if (! filled($apiKey)) {
+                return ['ok' => false, 'message' => 'API Key Brevo belum dikonfigurasi.'];
+            }
+
+            try {
+                $res = Http::withHeaders(['api-key' => (string) $apiKey])->timeout(10)->get('https://api.brevo.com/v3/account');
+                if ($res->successful()) {
+                    return [
+                        'ok' => true,
+                        'message' => 'Koneksi API Brevo valid. Gunakan Kirim Test Email untuk memverifikasi pengiriman nyata ke inbox tujuan.',
+                    ];
+                }
+
+                return ['ok' => false, 'message' => 'API Key Brevo ditolak (HTTP '.$res->status().'). Periksa API key Anda.'];
+            } catch (Throwable) {
+                return ['ok' => false, 'message' => 'Gagal menghubungi endpoint Brevo API (periksa koneksi keluar server).'];
+            }
         }
 
         if ($cfg['host'] === '') {
@@ -165,19 +275,22 @@ class EmailProviderConfigService
 
         $errno = 0;
         $errstr = '';
-        $connection = @fsockopen($cfg['host'], (int) $cfg['port'], $errno, $errstr, 5);
+        $schemePrefix = ($cfg['encryption'] === 'ssl' || (int) $cfg['port'] === 465) ? 'ssl://' : 'tcp://';
+        $connection = @stream_socket_client("{$schemePrefix}{$cfg['host']}:{$cfg['port']}", $errno, $errstr, 6);
         if ($connection === false) {
             return [
                 'ok' => false,
-                'message' => "Tidak dapat menjangkau server SMTP {$cfg['host']}:{$cfg['port']} (kode {$errno}). Periksa host, port, dan firewall server.",
+                'message' => "Tidak dapat menjangkau server SMTP {$cfg['host']}:{$cfg['port']} (kode {$errno}). Periksa host, port, enkripsi, dan firewall server.",
             ];
         }
 
+        stream_set_timeout($connection, 4);
+        $banner = trim((string) @fgets($connection, 256));
         fclose($connection);
 
         return [
             'ok' => true,
-            'message' => "Koneksi TCP ke server SMTP {$cfg['host']}:{$cfg['port']} berhasil dijangkau.",
+            'message' => "Server SMTP {$cfg['host']}:{$cfg['port']} berhasil dijangkau".($banner !== '' ? ' (respons greeting diterima).' : '.').' Lanjutkan dengan Kirim Test Email untuk menguji autentikasi & delivery.',
         ];
     }
 

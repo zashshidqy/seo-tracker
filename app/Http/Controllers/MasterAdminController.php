@@ -59,8 +59,8 @@ class MasterAdminController extends Controller
             'total_users' => User::query()->count(),
             'total_websites' => Website::query()->count(),
             'ai_analyses_total' => AiSeoAnalysis::query()->count(),
-            'email_sent_30d' => EmailDeliveryLog::query()->where('status', 'sent')->where('created_at', '>=', now()->subDays(30))->count(),
-            'email_failed_30d' => EmailDeliveryLog::query()->where('status', 'failed')->where('created_at', '>=', now()->subDays(30))->count(),
+            'email_sent_30d' => EmailDeliveryLog::query()->whereIn('status', ['sent_to_provider', 'sent', 'accepted', 'delivered'])->where('created_at', '>=', now()->subDays(30))->count(),
+            'email_failed_30d' => EmailDeliveryLog::query()->whereIn('status', ['failed', 'bounced', 'rejected', 'log_only'])->where('created_at', '>=', now()->subDays(30))->count(),
             'pending_jobs' => DB::table('jobs')->count(),
             'failed_jobs' => DB::table('failed_jobs')->count(),
             // Only validated verified transactions — NEVER fabricated revenue!
@@ -398,8 +398,17 @@ class MasterAdminController extends Controller
 
     public function emailProvider(): View
     {
+        $config = $this->emailConfig->publicConfig();
+
         return view('master-admin.email-provider', [
-            'config' => $this->emailConfig->publicConfig(),
+            'config' => $config,
+            'dnsStatus' => $this->emailConfig->inspectSenderDns($config['sender_domain']),
+            'externalReady' => $this->emailConfig->isExternalProviderReady(),
+            'stats' => [
+                'sent_to_provider' => EmailDeliveryLog::query()->whereIn('status', ['sent_to_provider', 'sent', 'accepted', 'delivered'])->count(),
+                'log_only' => EmailDeliveryLog::query()->where('status', 'log_only')->count(),
+                'failed' => EmailDeliveryLog::query()->whereIn('status', ['failed', 'bounced', 'rejected'])->count(),
+            ],
             'logs' => EmailDeliveryLog::query()
                 ->with(['user:id,name,email', 'company:id,name'])
                 ->latest('id')
@@ -451,8 +460,17 @@ class MasterAdminController extends Controller
             user: $request->user(),
         );
 
-        if ($delivery->status === 'sent') {
-            return back()->with('status', "Test email berhasil diproses ke {$validated['test_email']} (provider: {$delivery->provider}).");
+        if ($delivery->status === TransactionalEmailService::STATUS_SENT_TO_PROVIDER) {
+            $msgId = $delivery->provider_message_id ? " (Message ID: {$delivery->provider_message_id})" : '';
+
+            return back()->with(
+                'status',
+                'Email diterima oleh mail provider ('.strtoupper($delivery->provider).") untuk diproses ke {$validated['test_email']}{$msgId}. Catatan: status ini menandakan provider menerima pesan — periksa inbox/spam Gmail penerima dan pastikan SPF/DKIM/DMARC domain pengirim valid."
+            );
+        }
+
+        if ($delivery->status === TransactionalEmailService::STATUS_LOG_ONLY) {
+            return back()->with('error', $delivery->error_message ?: 'Provider masih dalam mode LOG (tidak mengirim ke Gmail).');
         }
 
         return back()->with('error', 'Pengiriman test email gagal: '.($delivery->error_message ?: 'Periksa konfigurasi provider.'));
