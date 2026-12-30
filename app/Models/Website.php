@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\GscConnectionStatus;
 use App\Enums\WebsitePlatform;
 use App\Enums\WebsiteVerificationMethod;
 use App\Enums\WebsiteVerificationStatus;
@@ -30,10 +31,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'verified_at',
     'verification_detected_at',
     'gsc_property_url',
+    'gsc_connection_id',
     'gsc_property_type',
+    'gsc_permission_level',
     'gsc_auth_mode',
     'gsc_connection_status',
     'gsc_connected_at',
+    'gsc_last_synced_at',
     'gsc_last_error',
     'sitemap_url',
     'last_synced_at',
@@ -59,6 +63,7 @@ class Website extends Model
             'verified_at' => 'datetime',
             'verification_detected_at' => 'datetime',
             'gsc_connected_at' => 'datetime',
+            'gsc_last_synced_at' => 'datetime',
             'last_synced_at' => 'datetime',
             'pages_count' => 'integer',
             'articles_count' => 'integer',
@@ -73,6 +78,21 @@ class Website extends Model
     public function isGscConnected(): bool
     {
         return $this->gsc_connection_status === 'connected' && filled($this->gsc_property_url);
+    }
+
+    public function gscStatusEnum(): GscConnectionStatus
+    {
+        return GscConnectionStatus::fromRaw($this->gsc_connection_status);
+    }
+
+    public function gscPermissionLabel(): ?string
+    {
+        return match ($this->gsc_permission_level) {
+            'siteOwner' => 'Owner',
+            'siteFullUser' => 'Full User',
+            'siteRestrictedUser' => 'Restricted User',
+            default => $this->gsc_permission_level ? (string) $this->gsc_permission_level : null,
+        };
     }
 
     public function isDomainProperty(): bool
@@ -171,6 +191,14 @@ class Website extends Model
     public function articles(): HasMany
     {
         return $this->hasMany(Article::class);
+    }
+
+    /**
+     * @return BelongsTo<GscConnection, $this>
+     */
+    public function gscConnection(): BelongsTo
+    {
+        return $this->belongsTo(GscConnection::class, 'gsc_connection_id');
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Services\Google\OAuth;
 
+use App\Enums\GscConnectionStatus;
 use App\Models\GscConnection;
 use App\Services\Google\SearchConsole\GscApiException;
 use Illuminate\Http\Client\ConnectionException;
@@ -15,32 +16,36 @@ class GoogleOAuthService
 
     public const REVOKE_ENDPOINT = 'https://oauth2.googleapis.com/revoke';
 
+    public const USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/userinfo';
+
     public const READONLY_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
+
+    public function __construct(
+        private readonly GoogleIntegrationConfigService $configService,
+    ) {}
 
     public function isConfigured(): bool
     {
-        return $this->clientId() !== ''
-            && $this->clientSecret() !== ''
-            && $this->redirectUri() !== '';
+        return $this->configService->isReady();
     }
 
     public function clientId(): string
     {
-        return trim((string) config('services.google.client_id', ''));
+        return $this->configService->clientId();
     }
 
     public function clientSecret(): string
     {
-        return trim((string) config('services.google.client_secret', ''));
+        return $this->configService->clientSecret();
     }
 
     public function redirectUri(): string
     {
-        return trim((string) config('services.google.redirect', ''));
+        return $this->configService->redirectUri();
     }
 
     /**
-     * Normalized scheme://host[:port] extracted from GOOGLE_REDIRECT_URI.
+     * Normalized scheme://host[:port] extracted from configured Redirect URI.
      */
     public function redirectOrigin(): ?string
     {
@@ -49,7 +54,7 @@ class GoogleOAuthService
 
     /**
      * Ensure OAuth initiation runs on the exact same origin (scheme, host, port)
-     * as GOOGLE_REDIRECT_URI so host-only session cookies survive the Google callback.
+     * as Redirect URI so host-only session cookies survive the Google callback.
      */
     public function isSameOriginAsRedirect(string $requestOrigin): bool
     {
@@ -64,23 +69,54 @@ class GoogleOAuthService
         return bin2hex(random_bytes(32));
     }
 
-    public function buildAuthorizationUrl(string $state): string
-    {
-        $scopes = (array) config('services.google.scopes', [self::READONLY_SCOPE]);
-        $scopeString = implode(' ', $scopes !== [] ? $scopes : [self::READONLY_SCOPE]);
+    /**
+     * Build Authorization Code Flow URL with strictly minimal scopes.
+     * Only requests Search Console read-only (+ optional openid email identity to show connected account).
+     * Never requests write access, Drive, Gmail, or Calendar.
+     */
+    public function buildAuthorizationUrl(
+        string $state,
+        bool $includeIdentity = false,
+        bool $forceConsent = false,
+        bool $selectAccount = true,
+    ): string {
+        $scopes = array_values(array_filter(
+            (array) config('services.google.scopes', [self::READONLY_SCOPE]),
+            static fn ($s): bool => is_string($s) && trim($s) !== ''
+        ));
 
-        $query = http_build_query([
+        if ($scopes === []) {
+            $scopes = [self::READONLY_SCOPE];
+        }
+
+        if ($includeIdentity) {
+            foreach (['openid', 'email'] as $idScope) {
+                if (! in_array($idScope, $scopes, true)) {
+                    $scopes[] = $idScope;
+                }
+            }
+        }
+
+        $params = [
             'client_id' => $this->clientId(),
             'redirect_uri' => $this->redirectUri(),
             'response_type' => 'code',
-            'scope' => $scopeString,
+            'scope' => implode(' ', $scopes),
             'access_type' => 'offline',
-            'prompt' => 'consent',
             'include_granted_scopes' => 'false',
             'state' => $state,
-        ], '', '&', PHP_QUERY_RFC3986);
+        ];
 
-        return self::AUTH_ENDPOINT.'?'.$query;
+        // Do not force re-consent on every connection unless needed (e.g. missing refresh token)
+        if ($forceConsent && $selectAccount) {
+            $params['prompt'] = 'select_account consent';
+        } elseif ($forceConsent) {
+            $params['prompt'] = 'consent';
+        } elseif ($selectAccount) {
+            $params['prompt'] = 'select_account';
+        }
+
+        return self::AUTH_ENDPOINT.'?'.http_build_query($params, '', '&', PHP_QUERY_RFC3986);
     }
 
     /**
@@ -103,13 +139,38 @@ class GoogleOAuthService
                     'grant_type' => 'authorization_code',
                 ]);
         } catch (ConnectionException) {
-            throw new GscApiException('OAUTH_NETWORK_ERROR', 'Gagal menghubungi server Google OAuth.', 503, true);
+            throw new GscApiException(
+                'OAUTH_NETWORK_ERROR',
+                'Layanan Google sedang tidak dapat dijangkau. Coba lagi beberapa saat.',
+                503,
+                true
+            );
         }
 
         if (! $response->successful()) {
+            $googleError = strtolower((string) $response->json('error', ''));
+            if ($googleError === 'redirect_uri_mismatch') {
+                $this->configService->recordPlatformError('Redirect URI mismatch saat OAuth callback.');
+                throw new GscApiException(
+                    'OAUTH_REDIRECT_MISMATCH',
+                    'Koneksi Google belum dapat diselesaikan karena pengaturan callback sedang diperiksa pengelola platform.',
+                    400,
+                    false
+                );
+            }
+            if ($googleError === 'invalid_client') {
+                $this->configService->recordPlatformError('Google OAuth Client ID atau Client Secret tidak valid.');
+                throw new GscApiException(
+                    'OAUTH_INVALID_CLIENT',
+                    'Layanan koneksi Google sedang tidak tersedia. Hubungi administrator platform.',
+                    401,
+                    false
+                );
+            }
+
             throw new GscApiException(
                 'OAUTH_TOKEN_EXCHANGE_FAILED',
-                'Gagal menukar authorization code dengan token Google OAuth.',
+                'Gagal menyelesaikan otorisasi Google. Silakan ulangi proses Connect Google.',
                 $response->status(),
                 false
             );
@@ -117,16 +178,60 @@ class GoogleOAuthService
 
         $payload = $response->json();
         if (! is_array($payload) || blank($payload['access_token'] ?? null)) {
-            throw new GscApiException('OAUTH_INVALID_TOKEN_PAYLOAD', 'Respons token Google OAuth tidak valid.', 502, false);
+            throw new GscApiException('OAUTH_INVALID_TOKEN_PAYLOAD', 'Respons autentikasi Google tidak valid. Silakan coba lagi.', 502, false);
         }
 
+        $accessToken = (string) $payload['access_token'];
+        $scope = (string) ($payload['scope'] ?? self::READONLY_SCOPE);
+        $identity = $this->fetchSafeIdentityIfGranted($accessToken, $scope);
+
         return [
-            'access_token' => (string) $payload['access_token'],
+            'access_token' => $accessToken,
             'refresh_token' => isset($payload['refresh_token']) ? (string) $payload['refresh_token'] : null,
             'expires_in' => isset($payload['expires_in']) ? (int) $payload['expires_in'] : 3600,
-            'scope' => (string) ($payload['scope'] ?? self::READONLY_SCOPE),
+            'scope' => $scope,
             'token_type' => (string) ($payload['token_type'] ?? 'Bearer'),
+            'google_subject' => $identity['sub'],
+            'google_email' => $identity['email'],
+            'google_name' => $identity['name'],
         ];
+    }
+
+    /**
+     * Fetch only safe identity metadata (sub, email, name) if identity scope was granted.
+     * Gracefully returns nulls if not granted or unavailable (never blocks connection).
+     *
+     * @return array{sub: ?string, email: ?string, name: ?string}
+     */
+    private function fetchSafeIdentityIfGranted(string $accessToken, string $scope): array
+    {
+        if (! str_contains($scope, 'email') && ! str_contains($scope, 'openid')) {
+            return ['sub' => null, 'email' => null, 'name' => null];
+        }
+
+        try {
+            $response = Http::withToken($accessToken)
+                ->acceptJson()
+                ->timeout(8)
+                ->get(self::USERINFO_ENDPOINT);
+
+            if (! $response->successful()) {
+                return ['sub' => null, 'email' => null, 'name' => null];
+            }
+
+            $json = $response->json();
+            if (! is_array($json)) {
+                return ['sub' => null, 'email' => null, 'name' => null];
+            }
+
+            return [
+                'sub' => filled($json['sub'] ?? null) ? (string) $json['sub'] : null,
+                'email' => filled($json['email'] ?? null) ? strtolower(trim((string) $json['email'])) : null,
+                'name' => filled($json['name'] ?? null) ? trim((string) $json['name']) : null,
+            ];
+        } catch (ConnectionException) {
+            return ['sub' => null, 'email' => null, 'name' => null];
+        }
     }
 
     /**
@@ -178,9 +283,16 @@ class GoogleOAuthService
         $refreshToken = (string) ($tokenData['refresh_token'] ?? '');
 
         if ($refreshToken === '') {
+            $this->markConnectionAuthFailure(
+                $connection,
+                GscConnectionStatus::TokenExpired,
+                'OAUTH_REFRESH_TOKEN_MISSING',
+                'Sesi akses Google telah berakhir. Klik Hubungkan Ulang Google untuk memperbarui akses.'
+            );
+
             throw new GscApiException(
                 'OAUTH_REFRESH_TOKEN_MISSING',
-                'Refresh token tidak tersedia. Silakan lakukan Reconnect Google OAuth.',
+                'Sesi akses Google telah berakhir karena izin offline belum tersedia. Silakan hubungkan ulang akun Google.',
                 401,
                 false
             );
@@ -196,13 +308,27 @@ class GoogleOAuthService
                     'grant_type' => 'refresh_token',
                 ]);
         } catch (ConnectionException) {
-            throw new GscApiException('OAUTH_NETWORK_ERROR', 'Gagal menghubungi Google OAuth saat refresh token.', 503, true);
+            throw new GscApiException(
+                'OAUTH_NETWORK_ERROR',
+                'Google sedang tidak dapat dihubungi saat memperbarui sesi. Coba lagi beberapa saat.',
+                503,
+                true
+            );
         }
 
         if (! $response->successful()) {
+            $error = strtolower((string) $response->json('error', ''));
+            $isRevoked = $error === 'invalid_grant' || $response->status() === 400 || $response->status() === 401;
+            $status = $isRevoked ? GscConnectionStatus::AccessRevoked : GscConnectionStatus::TokenExpired;
+            $message = $isRevoked
+                ? 'Akses akun Google telah dicabut atau tidak lagi valid. Silakan hubungkan ulang akun Google Anda.'
+                : 'Sesi Google kedaluwarsa. Silakan hubungkan ulang akun Google Anda.';
+
+            $this->markConnectionAuthFailure($connection, $status, $isRevoked ? 'OAUTH_ACCESS_REVOKED' : 'OAUTH_REFRESH_FAILED', $message);
+
             throw new GscApiException(
-                'OAUTH_REFRESH_FAILED',
-                'Refresh token Google ditolak atau telah dicabut. Silakan hubungkan ulang akun Google.',
+                $isRevoked ? 'OAUTH_ACCESS_REVOKED' : 'OAUTH_REFRESH_FAILED',
+                $message,
                 $response->status(),
                 false
             );
@@ -210,7 +336,7 @@ class GoogleOAuthService
 
         $payload = $response->json();
         if (! is_array($payload) || blank($payload['access_token'] ?? null)) {
-            throw new GscApiException('OAUTH_INVALID_TOKEN_PAYLOAD', 'Respons refresh token Google tidak valid.', 502, false);
+            throw new GscApiException('OAUTH_INVALID_TOKEN_PAYLOAD', 'Respons pembaruan token Google tidak valid.', 502, false);
         }
 
         $expiresIn = isset($payload['expires_in']) ? (int) $payload['expires_in'] : 3600;
@@ -223,6 +349,8 @@ class GoogleOAuthService
                 'token_type' => (string) ($payload['token_type'] ?? 'Bearer'),
             ],
             'token_expires_at' => now()->addSeconds($expiresIn),
+            'last_error_code' => null,
+            'last_error_message' => null,
         ]);
 
         return $connection->fresh();
@@ -246,6 +374,24 @@ class GoogleOAuthService
         } catch (ConnectionException) {
             return false;
         }
+    }
+
+    private function markConnectionAuthFailure(
+        GscConnection $connection,
+        GscConnectionStatus $status,
+        string $errorCode,
+        string $message,
+    ): void {
+        $connection->update([
+            'connection_status' => $status->value,
+            'last_error_code' => $errorCode,
+            'last_error_message' => $message,
+        ]);
+
+        $connection->websites()->update([
+            'gsc_connection_status' => $status->value,
+            'gsc_last_error' => $message,
+        ]);
     }
 
     private function normalizeOrigin(string $url): ?string

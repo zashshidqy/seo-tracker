@@ -32,6 +32,7 @@ class GscSyncService
         ?User $actor = null,
         bool $runSync = false,
         ?string $ipAddress = null,
+        ?int $websiteId = null,
     ): GscSyncRun {
         if (! $runSync) {
             $existingPending = GscSyncRun::query()
@@ -51,6 +52,7 @@ class GscSyncService
         }
 
         $syncRun = GscSyncRun::query()->create([
+            'website_id' => $websiteId ?? $connection->website_id,
             'connection_id' => $connection->id,
             'property_url' => (string) $connection->property_url,
             'report_type' => $reportType,
@@ -137,6 +139,27 @@ class GscSyncService
                 'completed_at' => now(),
             ]);
 
+            $mappedStatus = match ($exception->errorCode) {
+                'OAUTH_ACCESS_REVOKED' => 'access_revoked',
+                'OAUTH_REFRESH_TOKEN_MISSING', 'OAUTH_REFRESH_FAILED' => 'token_expired',
+                'GSC_PERMISSION_DENIED' => 'permission_insufficient',
+                'GSC_QUOTA_EXCEEDED', 'GSC_NETWORK_ERROR', 'OAUTH_NETWORK_ERROR' => 'google_api_unavailable',
+                default => 'sync_error',
+            };
+
+            $connection->update([
+                'connection_status' => $mappedStatus,
+                'last_error_code' => $exception->errorCode,
+                'last_error_message' => $exception->getMessage(),
+            ]);
+
+            if ($syncRun->website_id !== null) {
+                Website::query()->where('id', $syncRun->website_id)->update([
+                    'gsc_connection_status' => $mappedStatus,
+                    'gsc_last_error' => $exception->getMessage(),
+                ]);
+            }
+
             return $syncRun->fresh();
         }
 
@@ -183,6 +206,19 @@ class GscSyncService
             'rows_received' => count($rows),
             'completed_at' => now(),
         ]);
+
+        $connection->update([
+            'last_synced_at' => now(),
+            'last_error_code' => null,
+            'last_error_message' => null,
+        ]);
+
+        if ($syncRun->website_id !== null) {
+            Website::query()->where('id', $syncRun->website_id)->update([
+                'gsc_last_synced_at' => now(),
+                'gsc_last_error' => null,
+            ]);
+        }
 
         // Automatically refresh Website Keyword Inventory when GSC query data completes
         if (in_array('query', $schema, true)) {

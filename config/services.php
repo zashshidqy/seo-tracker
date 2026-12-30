@@ -39,7 +39,7 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URI'),
-        'gsc_auth_mode' => env('GOOGLE_GSC_AUTH_MODE', 'service_account'),
+        'gsc_auth_mode' => env('GOOGLE_GSC_AUTH_MODE', 'oauth'),
         'service_account_json' => env('GOOGLE_GSC_SERVICE_ACCOUNT_JSON'),
         'scopes' => [
             'https://www.googleapis.com/auth/webmasters.readonly',
