@@ -1,6 +1,8 @@
 @php
     $currentUser = auth()->user();
     $isAdmin = $currentUser?->isAdmin() ?? false;
+    $isMasterAdmin = $currentUser?->isMasterAdmin() ?? false;
+    $isCompanyAdminNav = ! $isAdmin && ($isActiveCompanyAdmin ?? false);
     $featureKeywordMonitor = (bool) config('seo.features.keyword_monitor', false);
     $featureArticlePerformance = (bool) config('seo.features.article_performance', false);
     $featureAiAssistant = (bool) config('seo.features.ai_assistant', false);
@@ -46,6 +48,9 @@
         'data_management' => request()->routeIs('admin.data-management.*'),
         'subscriptions' => request()->routeIs('admin.subscriptions.*'),
         'ai_admin' => request()->routeIs('ai.usage.admin'),
+        'company_team' => request()->routeIs('company.team.*'),
+        'company_subscription' => request()->routeIs('company.subscription.*'),
+        'company_settings' => request()->routeIs('company.settings.*'),
         'profile' => request()->routeIs('profile.show'),
     ];
 
@@ -618,12 +623,78 @@
                     </li>
                 </ul>
             </nav>
+
+            @if ($isCompanyAdminNav)
+                <nav class="nb-nav-section" aria-label="Company Management">
+                    <p class="nb-nav-heading">Company Management</p>
+                    <ul class="nb-nav-list">
+                        <li>
+                            <a
+                                href="{{ route('websites.index') }}"
+                                class="nb-nav-link {{ $navActive['websites'] ? 'is-active' : '' }}"
+                                title="Websites"
+                                @if($navActive['websites']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-globe2" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">Websites &amp; GSC</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a
+                                href="{{ route('company.team.index') }}"
+                                class="nb-nav-link {{ $navActive['company_team'] ? 'is-active' : '' }}"
+                                title="Team Members"
+                                @if($navActive['company_team']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-people" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">Team Members</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a
+                                href="{{ route('company.subscription.index') }}"
+                                class="nb-nav-link {{ $navActive['company_subscription'] ? 'is-active' : '' }}"
+                                title="My Subscription"
+                                @if($navActive['company_subscription']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">My Subscription</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a
+                                href="{{ route('company.settings.edit') }}"
+                                class="nb-nav-link {{ $navActive['company_settings'] ? 'is-active' : '' }}"
+                                title="Company Settings"
+                                @if($navActive['company_settings']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-building-gear" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">Company Settings</span>
+                                </span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            @endif
         @endif
     </div>
 
     <div class="nb-sidebar-footer">
         <div class="nb-sidebar-text">
-            <div class="fw-bold mb-1">Sistem Internal</div>
+            @if ($isMasterAdmin)
+                <a href="{{ route('master-admin.dashboard') }}" class="btn-nb btn-nb-sm btn-nb-primary w-100 mb-2">
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                    <span>Master Admin Panel</span>
+                </a>
+            @endif
+            <div class="fw-bold mb-1">{{ isset($activeCompany) && $activeCompany ? $activeCompany->name : 'Sistem Internal' }}</div>
             <div class="text-muted">
                 Zona waktu: <span class="fw-semibold text-dark">{{ config('app.timezone') }}</span>
             </div>

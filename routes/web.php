@@ -9,13 +9,20 @@ use App\Http\Controllers\ArticlePerformanceController;
 use App\Http\Controllers\ArticleSearchController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\PasswordOtpResetController;
+use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\CompanyInvitationController;
+use App\Http\Controllers\CompanyWorkspaceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
 use App\Http\Controllers\JobStatusController;
 use App\Http\Controllers\KeywordInventoryController;
 use App\Http\Controllers\KeywordMonitorController;
+use App\Http\Controllers\LegalController;
+use App\Http\Controllers\MasterAdminController;
 use App\Http\Controllers\MonitoringController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OperationsMonitorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RankingMonitorController;
@@ -32,55 +39,165 @@ Route::get('/', function () {
         : redirect()->route('login');
 })->name('home');
 
+Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
+Route::get('/privacy', [LegalController::class, 'privacy'])->name('legal.privacy');
+
+// Company Team Invitations
+Route::get('/invitations/{token}', [CompanyInvitationController::class, 'show'])->name('invitations.show');
+Route::post('/invitations/{token}', [CompanyInvitationController::class, 'accept'])
+    ->middleware('throttle:10,1')
+    ->name('invitations.accept');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])
         ->middleware('throttle:15,1')
         ->name('login.store');
+
+    // Public Commercial Registration
+    Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
+    Route::post('/register', [RegisteredUserController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('register.store');
+
+    // Email OTP Password Recovery
+    Route::get('/forgot-password', [PasswordOtpResetController::class, 'showRequestForm'])->name('password.request');
+    Route::post('/forgot-password', [PasswordOtpResetController::class, 'sendOtp'])
+        ->middleware('throttle:otp-requests')
+        ->name('password.otp.send');
+    Route::get('/forgot-password/verify', [PasswordOtpResetController::class, 'showVerifyForm'])->name('password.otp.verify.show');
+    Route::post('/forgot-password/verify', [PasswordOtpResetController::class, 'verifyOtp'])
+        ->middleware('throttle:otp-verify')
+        ->name('password.otp.verify');
+    Route::get('/forgot-password/reset', [PasswordOtpResetController::class, 'showResetForm'])->name('password.otp.reset.show');
+    Route::post('/forgot-password/reset', [PasswordOtpResetController::class, 'resetPassword'])
+        ->middleware('throttle:10,1')
+        ->name('password.otp.reset');
 });
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
+    // Email Verification OTP (for self-registered users)
+    Route::get('/verify-email-otp', [RegisteredUserController::class, 'showVerification'])->name('verification.otp.show');
+    Route::post('/verify-email-otp', [RegisteredUserController::class, 'verify'])
+        ->middleware('throttle:otp-verify')
+        ->name('verification.otp.verify');
+    Route::post('/verify-email-otp/resend', [RegisteredUserController::class, 'resend'])
+        ->middleware('throttle:otp-requests')
+        ->name('verification.otp.resend');
+
+    // Guided SaaS Onboarding Wizard
+    Route::get('/onboarding', [OnboardingController::class, 'index'])->name('onboarding.index');
+    Route::post('/onboarding/company', [OnboardingController::class, 'storeCompany'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('onboarding.company.store');
+    Route::post('/onboarding/plan', [OnboardingController::class, 'selectPlan'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('onboarding.plan.select');
+    Route::post('/onboarding/website', [OnboardingController::class, 'storeWebsite'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('onboarding.website.store');
+
+    // Active Company Workspace Switcher (membership verified strictly in backend)
+    Route::post('/company/switch', [CompanyWorkspaceController::class, 'switchCompany'])->name('company.switch');
+
+    // Company Admin Panel (strictly scoped to active company; zero Master Admin access)
+    Route::middleware('company-admin')->prefix('company')->name('company.')->group(function () {
+        Route::get('/team', [CompanyWorkspaceController::class, 'team'])->name('team.index');
+        Route::post('/team/invite', [CompanyWorkspaceController::class, 'inviteMember'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('team.invite');
+        Route::patch('/team/{membership}/role', [CompanyWorkspaceController::class, 'updateMemberRole'])->name('team.role');
+        Route::patch('/team/{membership}/toggle', [CompanyWorkspaceController::class, 'toggleMemberStatus'])->name('team.toggle');
+
+        Route::get('/subscription', [CompanyWorkspaceController::class, 'subscription'])->name('subscription.index');
+        Route::post('/subscription/change', [CompanyWorkspaceController::class, 'requestPlanChange'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('subscription.change');
+
+        Route::get('/settings', [CompanyWorkspaceController::class, 'settings'])->name('settings.edit');
+        Route::put('/settings', [CompanyWorkspaceController::class, 'updateSettings'])->name('settings.update');
+        Route::get('/settings/export', [CompanyWorkspaceController::class, 'exportCompanyData'])
+            ->middleware('throttle:report-exports')
+            ->name('settings.export');
+    });
+
+    // Master Admin Panel (Platform Owner ONLY — completely separated from customer workspaces)
+    Route::middleware('master-admin')->prefix('master-admin')->name('master-admin.')->group(function () {
+        Route::get('/', [MasterAdminController::class, 'dashboard'])->name('dashboard');
+        Route::get('/companies', [MasterAdminController::class, 'companies'])->name('companies.index');
+        Route::get('/companies/{company}', [MasterAdminController::class, 'showCompany'])->name('companies.show');
+        Route::post('/companies/{company}/status', [MasterAdminController::class, 'toggleCompanyStatus'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('companies.status');
+        Route::post('/companies/{company}/plan', [MasterAdminController::class, 'assignCompanyPlan'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('companies.plan');
+        Route::post('/companies/{company}/add-ons', [MasterAdminController::class, 'assignCompanyAddOn'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('companies.add-ons');
+        Route::post('/companies/{company}/payments', [MasterAdminController::class, 'recordManualPayment'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('companies.payments');
+
+        Route::get('/plans', [MasterAdminController::class, 'plans'])->name('plans.index');
+        Route::put('/plans/{plan}', [MasterAdminController::class, 'updatePlan'])->name('plans.update');
+        Route::post('/add-ons', [MasterAdminController::class, 'storeAddOn'])->name('add-ons.store');
+        Route::put('/add-ons/{addOn}', [MasterAdminController::class, 'updateAddOn'])->name('add-ons.update');
+
+        Route::get('/email-provider', [MasterAdminController::class, 'emailProvider'])->name('email-provider.index');
+        Route::put('/email-provider', [MasterAdminController::class, 'updateEmailProvider'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('email-provider.update');
+        Route::post('/email-provider/test-connection', [MasterAdminController::class, 'testEmailConnection'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('email-provider.test-connection');
+        Route::post('/email-provider/test-send', [MasterAdminController::class, 'sendTestEmail'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('email-provider.test-send');
+
+        Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
+        Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
+    });
+
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
     Route::get('/jobs/status', [JobStatusController::class, 'index'])->name('jobs.status');
 
-    // Website Connections (multi-website ownership & access enforced in controller/service)
+    // Website Connections (multi-website + multi-company authorization enforced in controller/service)
     Route::get('/websites', [WebsiteConnectionController::class, 'index'])->name('websites.index');
     Route::post('/websites/switch', [WebsiteConnectionController::class, 'switch'])->name('websites.switch');
     Route::get('/websites/{website}', [WebsiteConnectionController::class, 'show'])->name('websites.show');
     Route::get('/websites/{website}/verification-file', [WebsiteConnectionController::class, 'downloadVerificationFile'])
         ->name('websites.verification-file');
-    Route::middleware('role:admin')->group(function () {
-        Route::post('/websites', [WebsiteConnectionController::class, 'store'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('websites.store');
-        Route::put('/websites/{website}', [WebsiteConnectionController::class, 'update'])->name('websites.update');
-        Route::post('/websites/{website}/verification-code', [WebsiteConnectionController::class, 'saveVerificationCode'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('websites.verification-code');
-        Route::post('/websites/{website}/verify', [WebsiteConnectionController::class, 'verify'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('websites.verify');
-        Route::post('/websites/{website}/sync', [WebsiteConnectionController::class, 'sync'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('websites.sync');
-        Route::post('/websites/{website}/connect-service-account', [WebsiteConnectionController::class, 'connectServiceAccount'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('websites.connect-service-account');
-        Route::post('/websites/{website}/gsc-csv/preview', [WebsiteConnectionController::class, 'previewGscCsv'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('websites.gsc-csv.preview');
-        Route::post('/websites/{website}/gsc-csv/import', [WebsiteConnectionController::class, 'confirmGscCsvImport'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('websites.gsc-csv.import');
-        Route::post('/websites/{website}/gsc-property', [WebsiteConnectionController::class, 'mapGscProperty'])
-            ->name('websites.gsc-property');
-        Route::post('/websites/{website}/disconnect-gsc', [WebsiteConnectionController::class, 'disconnectGsc'])
-            ->name('websites.disconnect-gsc');
-        Route::delete('/websites/{website}', [WebsiteConnectionController::class, 'destroy'])->name('websites.destroy');
-    });
+    Route::post('/websites', [WebsiteConnectionController::class, 'store'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.store');
+    Route::put('/websites/{website}', [WebsiteConnectionController::class, 'update'])->name('websites.update');
+    Route::post('/websites/{website}/verification-code', [WebsiteConnectionController::class, 'saveVerificationCode'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.verification-code');
+    Route::post('/websites/{website}/verify', [WebsiteConnectionController::class, 'verify'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.verify');
+    Route::post('/websites/{website}/sync', [WebsiteConnectionController::class, 'sync'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.sync');
+    Route::post('/websites/{website}/connect-service-account', [WebsiteConnectionController::class, 'connectServiceAccount'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.connect-service-account');
+    Route::post('/websites/{website}/gsc-csv/preview', [WebsiteConnectionController::class, 'previewGscCsv'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.gsc-csv.preview');
+    Route::post('/websites/{website}/gsc-csv/import', [WebsiteConnectionController::class, 'confirmGscCsvImport'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.gsc-csv.import');
+    Route::post('/websites/{website}/gsc-property', [WebsiteConnectionController::class, 'mapGscProperty'])
+        ->name('websites.gsc-property');
+    Route::post('/websites/{website}/disconnect-gsc', [WebsiteConnectionController::class, 'disconnectGsc'])
+        ->name('websites.disconnect-gsc');
+    Route::delete('/websites/{website}', [WebsiteConnectionController::class, 'destroy'])->name('websites.destroy');
 
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])

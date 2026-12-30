@@ -48,6 +48,38 @@
         </div>
 
         <div class="nb-topbar-right">
+            @if (isset($accessibleCompanies) && $accessibleCompanies->count() > 1)
+                <form method="POST" action="{{ route('company.switch') }}" class="d-flex align-items-center mb-0">
+                    @csrf
+                    <label for="nbGlobalCompanySelect" class="visually-hidden">Pilih Workspace Perusahaan</label>
+                    <select
+                        id="nbGlobalCompanySelect"
+                        name="company_id"
+                        class="form-select form-select-sm nb-input"
+                        style="max-width: 185px;"
+                        data-auto-submit
+                        aria-label="Pilih workspace perusahaan"
+                    >
+                        @foreach ($accessibleCompanies as $comp)
+                            <option value="{{ $comp->id }}" @selected(isset($activeCompany) && $activeCompany?->id === $comp->id)>
+                                {{ $comp->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </form>
+            @elseif (isset($activeCompany) && $activeCompany)
+                <x-nb.badge variant="info" icon="bi-building" title="Workspace perusahaan aktif">
+                    {{ $activeCompany->name }}
+                </x-nb.badge>
+            @endif
+
+            @if ($currentUser?->isMasterAdmin())
+                <a href="{{ route('master-admin.dashboard') }}" class="btn-nb btn-nb-sm btn-nb-primary flex-shrink-0">
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                    <span>Master Admin</span>
+                </a>
+            @endif
+
             @if (isset($topbarWebsites) && $topbarWebsites->count() > 1)
                 <form method="POST" action="{{ route('websites.switch') }}" class="d-flex align-items-center mb-0">
                     @csrf
@@ -103,10 +135,32 @@
                             <div class="text-muted small text-truncate">{{ $currentUser->email }}</div>
                             <div class="mt-1">
                                 <x-nb.badge variant="primary" icon="bi-shield-check">
-                                    {{ $currentUser->role?->label() ?? 'User' }}
+                                    {{ isset($activeCompanyRole) && $activeCompanyRole ? $activeCompanyRole->label() : ($currentUser->role?->label() ?? 'User') }}
                                 </x-nb.badge>
                             </div>
                         </li>
+                        @if ($currentUser->isMasterAdmin())
+                            <li>
+                                <a class="dropdown-item fw-bold" href="{{ route('master-admin.dashboard') }}">
+                                    <i class="bi bi-shield-lock-fill me-2" aria-hidden="true"></i>
+                                    Master Admin Panel
+                                </a>
+                            </li>
+                        @endif
+                        @if (! $currentUser->isAdmin() && ($isActiveCompanyAdmin ?? false))
+                            <li>
+                                <a class="dropdown-item" href="{{ route('company.team.index') }}">
+                                    <i class="bi bi-people me-2" aria-hidden="true"></i>
+                                    Team Members
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" href="{{ route('company.subscription.index') }}">
+                                    <i class="bi bi-credit-card-2-front me-2" aria-hidden="true"></i>
+                                    My Subscription
+                                </a>
+                            </li>
+                        @endif
                         <li>
                             <a class="dropdown-item" href="{{ route('profile.show') }}">
                                 <i class="bi bi-person-badge me-2" aria-hidden="true"></i>

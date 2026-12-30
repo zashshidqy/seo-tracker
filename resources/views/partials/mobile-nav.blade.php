@@ -17,6 +17,7 @@
         'more' => request()->routeIs(
             'reports.*',
             'websites.*',
+            'company.*',
             'profile.*',
             'settings.*',
             'users.*',
@@ -212,6 +213,45 @@
                     <div class="small text-muted">Status layanan &amp; sync</div>
                 </div>
             </a>
+            @if ($currentUser->isMasterAdmin())
+                <a href="{{ route('master-admin.dashboard') }}" class="nb-sheet-link">
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Master Admin Panel</div>
+                        <div class="small text-muted">Kontrol platform &amp; seluruh tenant</div>
+                    </div>
+                </a>
+            @endif
+            @if (! $isAdmin && ($isActiveCompanyAdmin ?? false))
+                <a href="{{ route('websites.index') }}" class="nb-sheet-link {{ request()->routeIs('websites.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-globe2" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Websites &amp; GSC</div>
+                        <div class="small text-muted">Verifikasi &amp; koneksi website</div>
+                    </div>
+                </a>
+                <a href="{{ route('company.team.index') }}" class="nb-sheet-link {{ request()->routeIs('company.team.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-people-fill" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Team Members</div>
+                        <div class="small text-muted">Undang &amp; kelola tim perusahaan</div>
+                    </div>
+                </a>
+                <a href="{{ route('company.subscription.index') }}" class="nb-sheet-link {{ request()->routeIs('company.subscription.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">My Subscription</div>
+                        <div class="small text-muted">Paket, trial &amp; penggunaan kuota</div>
+                    </div>
+                </a>
+                <a href="{{ route('company.settings.edit') }}" class="nb-sheet-link {{ request()->routeIs('company.settings.*') ? 'is-active' : '' }}">
+                    <i class="bi bi-building-gear" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">Company Settings</div>
+                        <div class="small text-muted">Profil &amp; ekspor data perusahaan</div>
+                    </div>
+                </a>
+            @endif
             @if ($isAdmin)
                 <a href="{{ route('websites.index') }}" class="nb-sheet-link {{ request()->routeIs('websites.*') ? 'is-active' : '' }}">
                     <i class="bi bi-globe2" aria-hidden="true"></i>

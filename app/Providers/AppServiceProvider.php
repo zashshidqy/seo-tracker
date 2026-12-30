@@ -29,8 +29,10 @@ use App\Services\Ranking\UnconfiguredRankingProvider;
 use App\Services\Seo\Crawler\DnsResolverInterface;
 use App\Services\Seo\Crawler\NativeDnsResolver;
 use App\Services\Settings\MaintenanceModeService;
+use App\Services\Subscriptions\CompanyEntitlementService;
 use App\Services\Subscriptions\NullPaymentGateway;
 use App\Services\Subscriptions\PaymentGatewayInterface;
+use App\Services\Tenancy\TenantContextService;
 use App\Services\Websites\DnsTxtResolverInterface;
 use App\Services\Websites\NativeDnsTxtResolver;
 use App\Services\Websites\WebsiteAccessService;
@@ -94,6 +96,57 @@ class AppServiceProvider extends ServiceProvider
             $key = $request->user() ? 'user:'.$request->user()->id : 'ip:'.$request->ip();
 
             return Limit::perMinute(15)->by($key);
+        });
+
+        RateLimiter::for('otp-requests', static function (Request $request): Limit {
+            $email = strtolower(trim((string) $request->input('email', $request->user()?->email ?? '')));
+            $key = 'otp-req:'.$request->ip().':'.sha1($email);
+
+            return Limit::perMinute(5)->by($key);
+        });
+
+        RateLimiter::for('otp-verify', static function (Request $request): Limit {
+            return Limit::perMinute(10)->by('otp-verify:'.$request->ip());
+        });
+
+        View::composer(['partials.topbar', 'partials.sidebar', 'partials.mobile-nav', 'layouts.app'], function (\Illuminate\View\View $view): void {
+            $user = auth()->user();
+            if (! ($user instanceof User)) {
+                $view->with([
+                    'activeCompany' => null,
+                    'accessibleCompanies' => collect(),
+                    'activeCompanyRole' => null,
+                    'isActiveCompanyAdmin' => false,
+                    'companySubscription' => null,
+                ]);
+
+                return;
+            }
+
+            try {
+                $tenantContext = app(TenantContextService::class);
+                $activeCompany = $tenantContext->resolveActiveCompany($user, request());
+                $accessibleCompanies = $tenantContext->accessibleCompanies($user);
+                $activeCompanyRole = $activeCompany ? $user->companyRoleFor($activeCompany) : null;
+                $isActiveCompanyAdmin = $activeCompany ? $tenantContext->canManageCompany($user, $activeCompany) : false;
+                $companySubscription = $activeCompany ? app(CompanyEntitlementService::class)->resolveForCompany($activeCompany) : null;
+
+                $view->with([
+                    'activeCompany' => $activeCompany,
+                    'accessibleCompanies' => $accessibleCompanies,
+                    'activeCompanyRole' => $activeCompanyRole,
+                    'isActiveCompanyAdmin' => $isActiveCompanyAdmin,
+                    'companySubscription' => $companySubscription,
+                ]);
+            } catch (\Throwable) {
+                $view->with([
+                    'activeCompany' => null,
+                    'accessibleCompanies' => collect(),
+                    'activeCompanyRole' => null,
+                    'isActiveCompanyAdmin' => false,
+                    'companySubscription' => null,
+                ]);
+            }
         });
 
         View::composer('partials.topbar', function (\Illuminate\View\View $view): void {

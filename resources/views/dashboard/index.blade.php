@@ -77,6 +77,32 @@
         </x-slot:actions>
     </x-nb.page-header>
 
+    @if (isset($activeCompany) && $activeCompany)
+        <div class="nb-card mb-4">
+            <div class="nb-card-body py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <x-nb.badge variant="info" icon="bi-building">{{ $activeCompany->name }}</x-nb.badge>
+                    @if (isset($companySubscription) && $companySubscription)
+                        <x-nb.badge :variant="$companySubscription->status->value === 'trial' ? 'warning' : 'pass'">
+                            {{ $companySubscription->plan?->name ?? 'Paket Aktif' }} &bull; {{ $companySubscription->status->label() }}
+                        </x-nb.badge>
+                        @if ($companySubscription->status->value === 'trial' && $companySubscription->trial_ends_at)
+                            <span class="small text-muted">
+                                Berakhir {{ $companySubscription->trial_ends_at->format('d M Y') }}
+                            </span>
+                        @endif
+                    @endif
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @if ($isActiveCompanyAdmin ?? false)
+                        <a href="{{ route('websites.index') }}" class="btn-nb btn-nb-sm">Websites &amp; GSC</a>
+                        <a href="{{ route('company.subscription.index') }}" class="btn-nb btn-nb-sm">My Subscription</a>
+                    @endif
+                </div>
+            </div>
+        </div>
+    @endif
+
     {{-- Section 0: Monitoring-First System & Integration Overview --}}
     <section aria-labelledby="heading-monitoring-overview" class="mb-4">
         <div class="nb-section-header">
