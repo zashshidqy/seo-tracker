@@ -13,12 +13,17 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'company_id',
+    'website_id',
     'article_id',
     'user_id',
     'status',
+    'trigger_source',
     'seo_score',
     'coverage_pct',
     'scoring_version',
+    'crawler_version',
+    'content_fingerprint',
+    'dedup_key',
     'http_status',
     'final_url',
     'content_type',

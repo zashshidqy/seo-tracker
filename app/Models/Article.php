@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'source',
     'is_active',
     'last_audited_at',
+    'content_fingerprint',
 ])]
 class Article extends Model
 {

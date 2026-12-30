@@ -267,6 +267,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
         Route::get('/directory', [MasterAdminController::class, 'directory'])->name('directory.index');
         Route::get('/platform', [MasterAdminController::class, 'platform'])->name('platform.index');
+        Route::put('/platform/audit-settings', [MasterAdminController::class, 'updateAuditOperationalSettings'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('platform.audit-settings.update');
         Route::get('/system', [MasterAdminController::class, 'system'])->name('system.index');
         Route::get('/account', [MasterAdminController::class, 'account'])->name('account.index');
 

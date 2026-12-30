@@ -52,6 +52,54 @@
         </x-slot:actions>
     </x-nb.page-header>
 
+    {{-- Automatic On-Demand Audit Status (Non-blocking, Shared Result, Preserves Previous Findings) --}}
+    @php
+        $state = $auditState['state'] ?? 'not_audited';
+        $inFlight = $auditState['in_flight_audit'] ?? null;
+        $failedAudit = $auditState['latest_failed_audit'] ?? null;
+    @endphp
+
+    @if ($state === 'queued' && $inFlight)
+        <x-nb.alert variant="info" title="Sedang memeriksa artikel" class="mb-4" data-job-poll-url="{{ route('audits.status', $inFlight) }}">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>Audit SEO otomatis telah dijadwalkan di latar belakang (Run #{{ $inFlight->id }}, Status: <strong>{{ $inFlight->status->label() }}</strong>). Anda dapat meninggalkan halaman ini tanpa menghentikan pemeriksaan.</span>
+                <span class="small text-muted">Rules v{{ $auditState['rules_version'] }} · Crawler v{{ $auditState['crawler_version'] }}</span>
+            </div>
+        </x-nb.alert>
+    @elseif ($state === 'updating' && $inFlight)
+        <x-nb.alert variant="warning" title="Outdated — Sedang memeriksa pembaruan artikel" class="mb-4" data-job-poll-url="{{ route('audits.status', $inFlight) }}">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>Hasil audit sebelumnya tetap ditampilkan di bawah sementara pemeriksaan terbaru (Run #{{ $inFlight->id }}) berjalan di latar belakang.</span>
+                <x-nb.badge variant="warning">Updating</x-nb.badge>
+            </div>
+        </x-nb.alert>
+    @elseif ($state === 'failed_with_fallback' && $failedAudit)
+        <x-nb.alert variant="fail" title="Pemeriksaan terbaru belum berhasil" class="mb-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>Pemeriksaan terbaru belum berhasil ({{ $failedAudit->error_message ?: 'gangguan crawl' }}). {{ $displayAudit ? 'Hasil sebelumnya tetap tersedia di bawah.' : '' }}</span>
+                @can('audit', $article)
+                    <form method="POST" action="{{ route('articles.audits.store', $article) }}" data-submit-lock>
+                        @csrf
+                        <input type="hidden" name="run_mode" value="queue">
+                        <button type="submit" class="btn-nb btn-nb-sm btn-nb-outline" data-loading-text="Menjadwalkan...">Retry Audit</button>
+                    </form>
+                @endcan
+            </div>
+        </x-nb.alert>
+    @elseif ($state === 'fresh' && $displayAudit)
+        <div class="nb-card mb-4">
+            <div class="nb-card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <x-nb.badge variant="pass" icon="bi-check-circle-fill">Audit Terbaru</x-nb.badge>
+                    <span class="text-muted">Diperiksa: <strong class="text-dark">{{ ($displayAudit->completed_at ?? $displayAudit->created_at)?->timezone(config('app.timezone'))->format('d M Y H:i') }}</strong></span>
+                    <span class="text-muted">· Rules v{{ $displayAudit->scoring_version ?: $auditState['rules_version'] }}</span>
+                    <span class="text-muted">· Crawler v{{ $displayAudit->crawler_version ?: $auditState['crawler_version'] }}</span>
+                </div>
+                <span class="text-muted">Hasil bersama (TTL {{ $auditState['freshness_ttl_hours'] }} jam)</span>
+            </div>
+        </div>
+    @endif
+
     @if (! $article->hasFocusKeyword())
         <x-nb.alert variant="warning" title="Focus Keyword Belum Ditentukan" class="mb-4">
             Penilaian kategori <strong>Keyword Optimization</strong> pada SEO Checker akan berstatus <strong>Not Applicable</strong> sampai Focus Keyword tersedia.
@@ -258,9 +306,9 @@
     </x-nb.table>
 
     {{-- Native SEO Intelligence Findings (Critical / Needs Improvement / Opportunities / Passed) --}}
-    @if (! empty($findings) && ($article->latestAudit !== null))
+    @if (! empty($findings) && ($displayAudit !== null))
         <div class="mt-4">
-            <x-nb.card title="Temuan Audit SEO Mandiri (Snapshot #{{ $article->latestAudit->id }})" subtitle="Analisis berbasis bukti HTML teraudit — independen dari plugin Yoast SEO / Rank Math.">
+            <x-nb.card title="Temuan Audit SEO Mandiri (Snapshot #{{ $displayAudit->id }})" subtitle="Analisis berbasis bukti HTML teraudit — independen dari plugin Yoast SEO / Rank Math.">
                 @if (! empty($findings['pillars']))
                     <div class="row g-2 mb-4">
                         @foreach ($findings['pillars'] as $p)

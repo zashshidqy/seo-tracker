@@ -15,6 +15,7 @@ return [
     'sitemap_url' => env('SEO_SITEMAP_URL', ''),
 
     'crawler' => [
+        'version' => (string) env('SEO_CRAWLER_VERSION', '2.0'),
         'timeout' => (int) env('SEO_CRAWL_TIMEOUT', 15),
         'connect_timeout' => (int) env('SEO_CRAWL_CONNECT_TIMEOUT', 5),
         'max_bytes' => (int) env('SEO_CRAWL_MAX_BYTES', 5_242_880),

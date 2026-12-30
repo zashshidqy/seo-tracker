@@ -21,6 +21,7 @@ use App\Services\Email\EmailProviderConfigService;
 use App\Services\Email\TransactionalEmailService;
 use App\Services\Google\OAuth\GoogleIntegrationConfigService;
 use App\Services\Monitoring\SystemHealthService;
+use App\Services\Seo\AuditOperationalConfigService;
 use App\Services\Serp\SerpProviderConfigService;
 use App\Services\Serp\SerpProviderRegistry;
 use App\Services\Serp\SerpSnapshotService;
@@ -1212,6 +1213,7 @@ class MasterAdminController extends Controller
             'emailConfig' => $this->emailConfig->publicConfig(),
             'subscriptionMode' => $this->subscriptionSettings->mode(),
             'paymentGateway' => $this->paymentGateway,
+            'auditOps' => app(AuditOperationalConfigService::class)->summary(),
             'features' => [
                 'ai_assistant' => (bool) config('seo.features.ai_assistant', false),
                 'ranking_monitor_beta' => (bool) config('seo.features.ranking_monitor_beta', true),
@@ -1219,6 +1221,28 @@ class MasterAdminController extends Controller
                 'article_performance' => (bool) config('seo.features.article_performance', false),
             ],
         ]);
+    }
+
+    public function updateAuditOperationalSettings(Request $request, AuditOperationalConfigService $auditOps): RedirectResponse
+    {
+        $validated = $request->validate([
+            'auto_audit_enabled' => ['nullable', 'boolean'],
+            'freshness_ttl_hours' => ['required', 'integer', 'min:1', 'max:720'],
+            'max_concurrent_global' => ['required', 'integer', 'min:1', 'max:50'],
+            'max_queued_per_workspace' => ['required', 'integer', 'min:1', 'max:100'],
+            'retry_limit' => ['required', 'integer', 'min:1', 'max:5'],
+            'timeout_seconds' => ['required', 'integer', 'min:30', 'max:300'],
+            'queue_name' => ['required', 'string', 'max:40'],
+        ]);
+
+        $auditOps->update([
+            ...$validated,
+            'auto_audit_enabled' => $request->boolean('auto_audit_enabled'),
+        ], $request->user(), $request->ip());
+
+        return redirect()
+            ->route('master-admin.platform.index')
+            ->with('status', 'Pengaturan Automatic On-Demand Audit & Queue berhasil disimpan.');
     }
 
     public function system(): View

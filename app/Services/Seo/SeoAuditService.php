@@ -33,11 +33,21 @@ class SeoAuditService
         private readonly ArticleTitleResolver $titleResolver,
     ) {}
 
-    public function requestAudit(Article $article, ?User $actor = null, bool $runSync = false, ?string $ipAddress = null): Audit
-    {
+    public function requestAudit(
+        Article $article,
+        ?User $actor = null,
+        bool $runSync = false,
+        ?string $ipAddress = null,
+        string $triggerSource = OnDemandArticleAuditService::TRIGGER_MANUAL_RECHECK,
+    ): Audit {
+        $dedupKey = app(OnDemandArticleAuditService::class)->buildDedupKey($article);
+
         if (! $runSync) {
             $existingPending = Audit::query()
-                ->where('article_id', $article->id)
+                ->where(function ($q) use ($article, $dedupKey): void {
+                    $q->where('dedup_key', $dedupKey)
+                        ->orWhere('article_id', $article->id);
+                })
                 ->whereIn('status', [AuditStatus::Queued->value, AuditStatus::Running->value])
                 ->latest('id')
                 ->first();
@@ -49,19 +59,23 @@ class SeoAuditService
 
         $audit = Audit::query()->create([
             'company_id' => $article->company_id ?? $actor?->active_company_id,
+            'website_id' => $article->website_id,
             'article_id' => $article->id,
             'user_id' => $actor?->id,
             'status' => AuditStatus::Queued,
+            'trigger_source' => $triggerSource,
             'seo_score' => null,
             'coverage_pct' => 0.0,
             'scoring_version' => (string) config('seo.scoring.version', '1.0'),
+            'crawler_version' => (string) config('seo.crawler.version', '2.0'),
+            'dedup_key' => $dedupKey,
         ]);
 
         $this->activityLogger->log(
             action: 'audit.requested',
             actor: $actor,
             subject: $audit,
-            metadata: ['article_id' => $article->id, 'run_sync' => $runSync],
+            metadata: ['article_id' => $article->id, 'run_sync' => $runSync, 'trigger_source' => $triggerSource],
             ipAddress: $ipAddress
         );
 
@@ -69,8 +83,8 @@ class SeoAuditService
             return $this->execute($audit);
         }
 
-        RunSeoAuditJob::dispatch($audit->id)
-            ->onQueue((string) config('queue.connections.database.queue', 'default'))
+        RunSeoAuditJob::dispatch($audit->id, $dedupKey)
+            ->onQueue(app(AuditOperationalConfigService::class)->queueName())
             ->afterCommit();
 
         return $audit;
@@ -153,13 +167,16 @@ class SeoAuditService
             : AuditStatus::Completed;
 
         $pageMetrics = $this->extractPageMetrics($document, $crawl, $responseTimeMs, $htmlSizeBytes);
+        $contentFingerprint = (string) ($pageMetrics['content_hash'] ?? hash('sha256', (string) ($crawl->body ?? '')));
 
-        DB::transaction(function () use ($audit, $article, $crawl, $evaluations, $scoreResult, $finalStatus, $responseTimeMs, $htmlSizeBytes, $pageMetrics): void {
+        DB::transaction(function () use ($audit, $article, $crawl, $evaluations, $scoreResult, $finalStatus, $responseTimeMs, $htmlSizeBytes, $pageMetrics, $contentFingerprint): void {
             $audit->update([
                 'status' => $finalStatus,
                 'seo_score' => $scoreResult['seo_score'],
                 'coverage_pct' => $scoreResult['coverage_pct'],
                 'scoring_version' => $scoreResult['scoring_version'],
+                'crawler_version' => $audit->crawler_version ?: (string) config('seo.crawler.version', '2.0'),
+                'content_fingerprint' => $contentFingerprint,
                 'http_status' => $crawl->httpStatus,
                 'final_url' => $crawl->finalUrl,
                 'content_type' => $crawl->contentType,
@@ -198,8 +215,11 @@ class SeoAuditService
 
             $article->update([
                 'last_audited_at' => now(),
+                'content_fingerprint' => $contentFingerprint,
             ]);
         });
+
+        app(OnDemandArticleAuditService::class)->forgetCache($article);
 
         return $audit->fresh(['checks', 'issues', 'article']);
     }

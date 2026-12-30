@@ -17,6 +17,7 @@ use App\Services\Articles\CsvArticleImporter;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\FocusKeywordSyncService;
 use App\Services\Seo\NativeSeoIntelligenceService;
+use App\Services\Seo\OnDemandArticleAuditService;
 use App\Services\Settings\ApplicationSettingsService;
 use App\Services\Sitemap\SitemapImporter;
 use App\Services\Tenancy\TenantContextService;
@@ -106,27 +107,38 @@ class ArticleController extends Controller
         ]);
     }
 
-    public function show(Request $request, Article $article, NativeSeoIntelligenceService $intelligence): View
-    {
+    public function show(
+        Request $request,
+        Article $article,
+        NativeSeoIntelligenceService $intelligence,
+        OnDemandArticleAuditService $onDemandAudit,
+    ): View {
         Gate::authorize('view', $article);
         $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
 
         $article->load(['creator:id,name', 'latestAudit.checks', 'latestAudit.issues']);
+
+        // Automatic On-Demand Audit (deduplicated, shared across workspace users, non-blocking!)
+        $auditState = $onDemandAudit->resolveForArticleView($article, $request->user(), $request->ip());
+        $displayAudit = $auditState['display_audit'];
+
         $recentAudits = $article->audits()
             ->latest('id')
             ->limit(10)
             ->get();
 
-        $findings = $intelligence->categorizeAuditFindings($article->latestAudit);
+        $findings = $intelligence->categorizeAuditFindings($displayAudit);
         $improvementLogs = $article->improvementLogs()
             ->with(['baselineAudit:id,seo_score', 'validatedAudit:id,seo_score', 'seoIssue:id,issue_key,title', 'user:id,name'])
             ->latest('id')
             ->limit(10)
             ->get();
-        $openIssues = $article->latestAudit?->issues->where('status.value', 'open')->values() ?? collect();
+        $openIssues = $displayAudit?->issues->where('status.value', 'open')->values() ?? collect();
 
         return view('articles.show', [
             'article' => $article,
+            'auditState' => $auditState,
+            'displayAudit' => $displayAudit,
             'recentAudits' => $recentAudits,
             'findings' => $findings,
             'improvementLogs' => $improvementLogs,

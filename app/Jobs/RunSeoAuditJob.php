@@ -4,12 +4,14 @@ namespace App\Jobs;
 
 use App\Enums\AuditStatus;
 use App\Models\Audit;
+use App\Services\Seo\AuditOperationalConfigService;
 use App\Services\Seo\SeoAuditService;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
-class RunSeoAuditJob implements ShouldQueue
+class RunSeoAuditJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
@@ -21,13 +23,29 @@ class RunSeoAuditJob implements ShouldQueue
 
     public bool $failOnTimeout = true;
 
+    public int $uniqueFor = 300;
+
     /** @var list<int> */
     public array $backoff = [10, 30, 60];
 
-    public function __construct(public readonly int $auditId) {}
+    public function __construct(
+        public readonly int $auditId,
+        public readonly ?string $dedupKey = null,
+    ) {}
 
-    public function handle(SeoAuditService $auditService): void
+    public function uniqueId(): string
     {
+        return $this->dedupKey !== null && $this->dedupKey !== ''
+            ? $this->dedupKey
+            : 'audit:'.$this->auditId;
+    }
+
+    public function handle(SeoAuditService $auditService, ?AuditOperationalConfigService $config = null): void
+    {
+        $config ??= app(AuditOperationalConfigService::class);
+        $this->tries = $config->retryLimit();
+        $this->timeout = $config->timeoutSeconds();
+
         $audit = Audit::query()->with('article')->find($this->auditId);
 
         if ($audit === null) {
