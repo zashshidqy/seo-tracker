@@ -8,16 +8,25 @@ use App\Enums\PeriodPreset;
 use App\Models\Article;
 use App\Models\KeywordCompetitor;
 use App\Models\KeywordInventoryItem;
+use App\Models\KeywordPageComparison;
+use App\Models\KeywordSerpResult;
+use App\Models\KeywordSerpSnapshot;
 use App\Models\User;
 use App\Models\Website;
 use App\Services\ActivityLogger;
 use App\Services\Keywords\CompetitorProviderInterface;
 use App\Services\Keywords\KeywordInventoryService;
+use App\Services\Keywords\PageComparisonService;
+use App\Services\Serp\SerpProviderManager;
+use App\Services\Serp\SerpSnapshotService;
 use App\Services\Shared\PeriodRangeService;
 use App\Services\Websites\WebsiteAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -27,6 +36,9 @@ class KeywordInventoryController extends Controller
         private readonly WebsiteAccessService $websiteAccess,
         private readonly KeywordInventoryService $inventoryService,
         private readonly CompetitorProviderInterface $competitorProvider,
+        private readonly SerpProviderManager $serpProviderManager,
+        private readonly SerpSnapshotService $serpSnapshotService,
+        private readonly PageComparisonService $pageComparisonService,
         private readonly PeriodRangeService $periodRangeService,
         private readonly ActivityLogger $activityLogger,
     ) {}
@@ -132,6 +144,7 @@ class KeywordInventoryController extends Controller
             'activePeriodRange' => $activePeriodRange,
             'periodError' => $periodError,
             'canMutate' => $this->canMutate($user),
+            'serpConfig' => $this->serpProviderManager->configSummary(),
             'filters' => [
                 'q' => $q,
                 'category' => $category,
@@ -240,16 +253,278 @@ class KeywordInventoryController extends Controller
         $website = $keywordItem->website;
         abort_unless($website !== null && $this->websiteAccess->canAccess($request->user(), $website), 403);
 
-        $keywordItem->load(['website', 'article', 'competitors']);
+        $keywordItem->load([
+            'website',
+            'article',
+            'competitors',
+            'pageAppearances' => fn ($q) => $q->with('article:id,title,focus_keyword,normalized_url')->orderByRaw('CASE WHEN serp_position IS NULL THEN 1 ELSE 0 END ASC, serp_position ASC, gsc_impressions DESC'),
+            'pageComparisons' => fn ($q) => $q->limit(10),
+        ]);
+
+        $activeTab = in_array($request->string('tab')->toString(), ['overview', 'own-pages', 'competitors', 'compare'], true)
+            ? $request->string('tab')->toString()
+            : 'overview';
+
+        $serpFilter = in_array($request->string('serp_filter')->toString(), ['all', 'own', 'competitors'], true)
+            ? $request->string('serp_filter')->toString()
+            : 'all';
+
+        $historyRange = $request->string('history_range')->toString() ?: '30d';
+        $historyStart = match ($historyRange) {
+            '7d' => now()->subDays(7),
+            '3m' => now()->subMonths(3),
+            '6m' => now()->subMonths(6),
+            '1y' => now()->subYear(),
+            'custom' => $request->filled('history_from') ? Carbon::parse($request->string('history_from')->toString())->startOfDay() : now()->subDays(30),
+            default => now()->subDays(30),
+        };
+        $historyEnd = $historyRange === 'custom' && $request->filled('history_to')
+            ? Carbon::parse($request->string('history_to')->toString())->endOfDay()
+            : now();
+
+        $serpHistory = KeywordSerpSnapshot::query()
+            ->where('keyword_inventory_item_id', $keywordItem->id)
+            ->where('status', 'completed')
+            ->whereBetween('checked_at', [$historyStart, $historyEnd])
+            ->orderBy('checked_at')
+            ->get();
+
+        $latestSnapshot = $keywordItem->latestSerpSnapshot()->with('results')->first();
+        $serpResults = $latestSnapshot ? $latestSnapshot->results : collect();
+
+        if ($serpFilter === 'own') {
+            $filteredSerpResults = $serpResults->where('category', 'own_website')->values();
+        } elseif ($serpFilter === 'competitors') {
+            $filteredSerpResults = $serpResults->where('category', 'competitor')->values();
+        } else {
+            $filteredSerpResults = $serpResults;
+        }
+
+        // Own pages list combines keyword_page_appearances + fallback primary page_url if no appearances recorded yet
+        $ownPages = $keywordItem->pageAppearances;
+        $competitorCandidates = $serpResults->where('category', 'competitor')->where('is_ignored', false)->values();
+
+        // Also include manually recorded competitors with URLs as comparable candidates
+        $manualCompetitorUrls = $keywordItem->competitors
+            ->filter(static fn (KeywordCompetitor $c): bool => filled($c->competitor_url))
+            ->values();
+
         $competitorLookup = $this->competitorProvider->fetchCompetitors($keywordItem->keyword);
         $multiPropertyComparisons = $this->inventoryService->multiPropertyComparison($request->user(), $keywordItem);
 
         return view('keyword-inventory.show', [
             'item' => $keywordItem,
+            'activeTab' => $activeTab,
+            'serpFilter' => $serpFilter,
+            'historyRange' => $historyRange,
             'categories' => KeywordCategory::cases(),
             'competitorLookup' => $competitorLookup,
+            'serpConfig' => $this->serpProviderManager->configSummary(),
+            'latestSnapshot' => $latestSnapshot,
+            'serpHistory' => $serpHistory,
+            'serpResults' => $filteredSerpResults,
+            'ownPages' => $ownPages,
+            'competitorCandidates' => $competitorCandidates,
+            'manualCompetitorUrls' => $manualCompetitorUrls,
             'multiPropertyComparisons' => $multiPropertyComparisons,
             'canMutate' => $this->canMutate($request->user()),
+        ]);
+    }
+
+    public function refreshSerp(Request $request, KeywordInventoryItem $keywordItem): RedirectResponse
+    {
+        abort_unless($this->canMutate($request->user()), 403);
+        abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
+
+        $validated = $request->validate([
+            'country' => ['nullable', 'string', 'max:10'],
+            'language' => ['nullable', 'string', 'max:10'],
+            'device' => ['nullable', Rule::in(['desktop', 'mobile'])],
+        ]);
+
+        $res = $this->serpSnapshotService->captureFromProvider(
+            item: $keywordItem,
+            country: (string) ($validated['country'] ?? 'ID'),
+            language: (string) ($validated['language'] ?? 'id'),
+            device: (string) ($validated['device'] ?? 'desktop'),
+        );
+
+        return redirect()
+            ->route('keyword-inventory.show', ['keywordItem' => $keywordItem, 'tab' => 'competitors'])
+            ->with($res['ok'] ? 'status' : 'error', $res['message']);
+    }
+
+    /**
+     * Explicit manual SERP snapshot import when no paid SERP API provider is configured.
+     */
+    public function importManualSerp(Request $request, KeywordInventoryItem $keywordItem): RedirectResponse
+    {
+        abort_unless($this->canMutate($request->user()), 403);
+        abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
+
+        $validated = $request->validate([
+            'device' => ['nullable', Rule::in(['desktop', 'mobile'])],
+            'country' => ['nullable', 'string', 'max:10'],
+            'entries' => ['required', 'string', 'max:10000'],
+        ]);
+
+        $lines = preg_split('/\r\n|\r|\n/', trim((string) $validated['entries'])) ?: [];
+        $parsedResults = [];
+        $pos = 1;
+
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+            $parts = array_map('trim', explode('|', $line));
+            $url = $parts[0] ?? '';
+            if (! preg_match('#^https?://#i', $url)) {
+                continue;
+            }
+            $parsedResults[] = [
+                'position' => $pos++,
+                'url' => $url,
+                'title' => $parts[1] ?? null,
+                'snippet' => $parts[2] ?? null,
+                'result_type' => 'organic',
+            ];
+            if (count($parsedResults) >= 30) {
+                break;
+            }
+        }
+
+        if ($parsedResults === []) {
+            return back()->with('error', 'Masukkan minimal satu URL valid (format: https://domain.com/halaman | Judul Opsional).');
+        }
+
+        $snapshot = $this->serpSnapshotService->persistSnapshotResults(
+            item: $keywordItem,
+            providerKey: 'manual_import',
+            results: $parsedResults,
+            country: (string) ($validated['country'] ?? 'ID'),
+            language: 'id',
+            device: (string) ($validated['device'] ?? 'desktop'),
+            resultsLimit: count($parsedResults),
+        );
+
+        return redirect()
+            ->route('keyword-inventory.show', ['keywordItem' => $keywordItem, 'tab' => 'competitors'])
+            ->with('status', "Manual SERP snapshot tersimpan ({$snapshot->own_pages_count} halaman sendiri, {$snapshot->competitors_count} kompetitor).");
+    }
+
+    public function updateSerpResult(Request $request, KeywordInventoryItem $keywordItem, KeywordSerpResult $result): RedirectResponse
+    {
+        abort_unless($this->canMutate($request->user()), 403);
+        abort_unless((int) $result->keyword_inventory_item_id === (int) $keywordItem->id, 404);
+        abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
+
+        $validated = $request->validate([
+            'action' => ['required', Rule::in(['track', 'ignore', 'reset'])],
+        ]);
+
+        if ($validated['action'] === 'track') {
+            $result->update(['is_tracked_competitor' => true, 'is_ignored' => false, 'category' => 'competitor']);
+            $this->inventoryService->addManualCompetitor($keywordItem->website, $keywordItem, $request->user(), [
+                'competitor_domain' => $result->domain,
+                'competitor_url' => $result->result_url,
+                'competitor_name' => $result->domain,
+                'relevance_status' => 'high',
+            ]);
+            $msg = "Domain {$result->domain} ditandai sebagai Tracked Competitor.";
+        } elseif ($validated['action'] === 'ignore') {
+            $result->update(['is_ignored' => true, 'is_tracked_competitor' => false, 'category' => 'other']);
+            $msg = "Domain {$result->domain} ditandai sebagai diabaikan (Ignored).";
+        } else {
+            $result->update(['is_ignored' => false, 'is_tracked_competitor' => false, 'category' => 'competitor']);
+            $msg = "Status domain {$result->domain} dikembalikan ke normal.";
+        }
+
+        return redirect()
+            ->route('keyword-inventory.show', ['keywordItem' => $keywordItem, 'tab' => 'competitors'])
+            ->with('status', $msg);
+    }
+
+    public function comparePages(Request $request, KeywordInventoryItem $keywordItem): RedirectResponse
+    {
+        abort_unless($this->canMutate($request->user()), 403);
+        abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
+
+        $validated = $request->validate([
+            'own_url' => ['required', 'url', 'max:2048'],
+            'competitor_urls' => ['required', 'array', 'min:1', 'max:3'],
+            'competitor_urls.*' => ['required', 'url', 'max:2048'],
+        ]);
+
+        $comparison = $this->pageComparisonService->compare(
+            item: $keywordItem,
+            ownUrl: (string) $validated['own_url'],
+            competitorUrls: array_values($validated['competitor_urls']),
+            actor: $request->user(),
+        );
+
+        $this->activityLogger->log(
+            action: 'keyword_inventory.pages_compared',
+            actor: $request->user(),
+            subject: $comparison,
+            metadata: [
+                'keyword' => $keywordItem->keyword,
+                'own_url' => $comparison->own_url,
+                'competitor_count' => count((array) $comparison->competitor_urls),
+                'status' => $comparison->status,
+            ],
+            ipAddress: $request->ip(),
+            companyId: $keywordItem->company_id ?? $keywordItem->website->company_id,
+        );
+
+        return redirect()
+            ->route('keyword-inventory.compare.show', ['keywordItem' => $keywordItem, 'comparison' => $comparison])
+            ->with('status', 'Perbandingan struktur & SEO halaman selesai diproses berdasarkan data crawling aktual.');
+    }
+
+    public function showComparison(Request $request, KeywordInventoryItem $keywordItem, KeywordPageComparison $comparison): View
+    {
+        abort_unless((int) $comparison->keyword_inventory_item_id === (int) $keywordItem->id, 404);
+        abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
+
+        $previousComparisons = KeywordPageComparison::query()
+            ->where('keyword_inventory_item_id', $keywordItem->id)
+            ->latest()
+            ->limit(10)
+            ->get();
+
+        return view('keyword-inventory.compare', [
+            'item' => $keywordItem->load('website'),
+            'comparison' => $comparison,
+            'previousComparisons' => $previousComparisons,
+            'canMutate' => $this->canMutate($request->user()),
+        ]);
+    }
+
+    public function generateComparisonAi(Request $request, KeywordInventoryItem $keywordItem, KeywordPageComparison $comparison): RedirectResponse
+    {
+        abort_unless($this->canMutate($request->user()), 403);
+        abort_unless((int) $comparison->keyword_inventory_item_id === (int) $keywordItem->id, 404);
+        abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
+
+        $res = $this->pageComparisonService->generateAiAnalysis($comparison);
+
+        return redirect()
+            ->route('keyword-inventory.compare.show', ['keywordItem' => $keywordItem, 'comparison' => $comparison])
+            ->with($res['ok'] ? 'status' : 'error', $res['message']);
+    }
+
+    public function exportComparison(Request $request, KeywordInventoryItem $keywordItem, KeywordPageComparison $comparison): Response
+    {
+        abort_unless((int) $comparison->keyword_inventory_item_id === (int) $keywordItem->id, 404);
+        abort_unless($keywordItem->website !== null && $this->websiteAccess->canAccess($request->user(), $keywordItem->website), 403);
+
+        $markdown = $this->pageComparisonService->exportMarkdown($comparison);
+        $filename = 'comparison-'.Str::slug($keywordItem->keyword).'-'.$comparison->id.'.md';
+
+        return response($markdown, 200, [
+            'Content-Type' => 'text/markdown; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
     }
 

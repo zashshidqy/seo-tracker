@@ -208,12 +208,18 @@
             </form>
         </x-nb.card>
 
+        @if (! ($serpConfig['enabled'] ?? false))
+            <x-nb.alert variant="info" title="Status SERP Provider: Belum Dikonfigurasi" class="mb-4">
+                Data Google Search Console tetap berjalan penuh. Kolom <strong>Best Own Position (SERP)</strong> dan <strong>Competitors</strong> akan menampilkan hasil otomatis setelah SERP Provider diaktifkan oleh Master Admin, atau Anda dapat memasukkan snapshot manual pada halaman detail keyword.
+            </x-nb.alert>
+        @endif
+
         <x-nb.table caption="Daftar Keyword Inventory website terpilih">
             <x-slot:toolbar>
                 <div class="fw-bold">
                     Keyword — {{ $selectedWebsite?->name }} ({{ $selectedWebsite?->domain }})
                 </div>
-                <span class="small text-muted">Average Position adalah posisi rata-rata GSC, bukan exact ranking.</span>
+                <span class="small text-muted">Best Own Position berasal dari SERP Snapshot; GSC Average Position berasal dari Google Search Console (bukan exact rank).</span>
             </x-slot:toolbar>
 
             <x-slot:mobileCards>
@@ -223,19 +229,19 @@
                             <a href="{{ route('keyword-inventory.show', $item) }}" class="nb-mobile-card-title text-decoration-underline">
                                 {{ $item->keyword }}
                             </a>
-                            <x-nb.badge :variant="$item->data_source->badgeVariant()">
-                                {{ $item->data_source->label() }}
+                            <x-nb.badge :variant="$item->best_own_position ? 'pass' : 'neutral'">
+                                {{ $item->best_own_position ? '#'.$item->best_own_position.' SERP' : 'SERP —' }}
                             </x-nb.badge>
                         </div>
                         <div class="nb-mobile-card-meta">
-                            <x-nb.badge variant="neutral">{{ $item->category->label() }}</x-nb.badge>
+                            @if ($item->search_intent)
+                                <x-nb.badge variant="info">{{ ucfirst($item->search_intent) }}</x-nb.badge>
+                            @endif
+                            <span>GSC Avg: <strong class="text-dark">{{ $item->avg_position !== null ? number_format($item->avg_position, 1) : '—' }}</strong></span>
                             <span>Clicks: <strong class="text-dark">{{ $item->clicks !== null ? number_format($item->clicks) : '—' }}</strong></span>
-                            <span>Impr: <strong class="text-dark">{{ $item->impressions !== null ? number_format($item->impressions) : '—' }}</strong></span>
-                            <span>Avg Pos: <strong class="text-dark">{{ $item->avg_position !== null ? number_format($item->avg_position, 1) : '—' }}</strong></span>
+                            <span>Own Pages: <strong class="text-dark">{{ (int) $item->own_pages_count }}</strong></span>
+                            <span>Competitors: <strong class="text-dark">{{ (int) $item->competitors_count }}</strong></span>
                         </div>
-                        @if ($item->page_url)
-                            <div class="nb-mobile-card-url">{{ $item->page_url }}</div>
-                        @endif
                     </div>
                 @empty
                     <x-nb.state
@@ -249,14 +255,16 @@
 
             <x-slot:head>
                 <tr>
-                    <th>Keyword &amp; Artikel</th>
-                    <th>Kategori &amp; Sumber</th>
+                    <th>Keyword</th>
+                    <th>Search Intent</th>
+                    <th class="text-end">Best Own Position</th>
+                    <th class="text-end">GSC Avg. Position</th>
                     <th class="text-end">Clicks</th>
                     <th class="text-end">Impressions</th>
-                    <th class="text-end">CTR</th>
-                    <th class="text-end">Avg. Position</th>
-                    <th>Last Updated</th>
-                    <th class="text-end">Aksi</th>
+                    <th class="text-end">Own Pages</th>
+                    <th class="text-end">Competitors</th>
+                    <th>Last Checked</th>
+                    <th class="text-end">Actions</th>
                 </tr>
             </x-slot:head>
 
@@ -266,32 +274,47 @@
                         <a href="{{ route('keyword-inventory.show', $item) }}" class="fw-bold text-decoration-underline text-dark">
                             {{ $item->keyword }}
                         </a>
-                        <div class="small text-muted text-break">
-                            {{ $item->article?->title ?: ($item->page_url ?: 'Belum tertaut ke artikel') }}
-                        </div>
-                    </td>
-                    <td>
-                        <div class="d-flex flex-wrap gap-1">
-                            <x-nb.badge variant="neutral">{{ $item->category->label() }}</x-nb.badge>
+                        <div class="small text-muted d-flex flex-wrap gap-1 mt-1">
                             <x-nb.badge :variant="$item->data_source->badgeVariant()">{{ $item->data_source->label() }}</x-nb.badge>
                         </div>
                     </td>
+                    <td class="small">
+                        <x-nb.badge variant="neutral">{{ $item->search_intent ? ucfirst($item->search_intent) : $item->category->label() }}</x-nb.badge>
+                    </td>
+                    <td class="text-end tabular-nums">
+                        @if ($item->best_own_position !== null)
+                            <x-nb.badge variant="pass">#{{ $item->best_own_position }}</x-nb.badge>
+                        @elseif (! ($serpConfig['enabled'] ?? false))
+                            <span class="small text-muted">Belum tersedia</span>
+                        @else
+                            <span class="small text-muted">Belum dicek</span>
+                        @endif
+                    </td>
+                    <td class="text-end tabular-nums">{{ $item->avg_position !== null ? number_format($item->avg_position, 2) : '—' }}</td>
                     <td class="text-end tabular-nums fw-semibold">{{ $item->clicks !== null ? number_format($item->clicks) : '—' }}</td>
                     <td class="text-end tabular-nums">{{ $item->impressions !== null ? number_format($item->impressions) : '—' }}</td>
-                    <td class="text-end tabular-nums">{{ $item->ctr !== null ? number_format($item->ctr * 100, 2).'%' : '—' }}</td>
-                    <td class="text-end tabular-nums">{{ $item->avg_position !== null ? number_format($item->avg_position, 2) : '—' }}</td>
-                    <td class="small text-muted">
-                        {{ ($item->last_synced_at ?? $item->updated_at)?->timezone(config('app.timezone'))->format('d M Y') }}
+                    <td class="text-end tabular-nums fw-semibold">{{ (int) $item->own_pages_count }}</td>
+                    <td class="text-end tabular-nums">
+                        @if ((int) $item->competitors_count > 0)
+                            <strong>{{ (int) $item->competitors_count }}</strong>
+                        @elseif (! ($serpConfig['enabled'] ?? false))
+                            <span class="small text-muted">Belum tersedia</span>
+                        @else
+                            <span class="small text-muted">0</span>
+                        @endif
+                    </td>
+                    <td class="small text-muted text-nowrap">
+                        {{ ($item->last_serp_checked_at ?? $item->last_synced_at ?? $item->updated_at)?->timezone(config('app.timezone'))->format('d M Y') }}
                     </td>
                     <td class="text-end">
-                        <x-nb.button :href="route('keyword-inventory.show', $item)" size="sm" variant="primary" icon="bi-eye">
-                            Detail
-                        </x-nb.button>
+                        <a href="{{ route('keyword-inventory.show', $item) }}" class="btn-nb btn-nb-outline btn-nb-sm">
+                            View Details
+                        </a>
                     </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="8" class="p-4">
+                    <td colspan="10" class="p-4">
                         <x-nb.state
                             variant="empty"
                             icon="bi-key"

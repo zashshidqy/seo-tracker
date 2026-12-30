@@ -119,6 +119,16 @@
                             </a>
                         </li>
                         <li>
+                            <a href="{{ route('master-admin.serp-provider.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.serp-provider.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.serp-provider.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-binoculars" aria-hidden="true"></i>
+                                    <span>SERP Provider</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
                             <a href="{{ route('master-admin.email-provider.index') }}"
                                class="nb-nav-link {{ request()->routeIs('master-admin.email-provider.*') ? 'is-active' : '' }}"
                                @if(request()->routeIs('master-admin.email-provider.*')) aria-current="page" @endif>

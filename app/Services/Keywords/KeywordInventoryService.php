@@ -10,12 +10,30 @@ use App\Models\GscPerformanceRow;
 use App\Models\GscSyncRun;
 use App\Models\KeywordCompetitor;
 use App\Models\KeywordInventoryItem;
+use App\Models\KeywordPageAppearance;
 use App\Models\User;
 use App\Models\Website;
+use App\Services\Serp\SerpDomainClassifier;
 use Illuminate\Support\Facades\DB;
 
 class KeywordInventoryService
 {
+    public static function detectSearchIntent(string $keyword): string
+    {
+        $kw = mb_strtolower(trim($keyword), 'UTF-8');
+        if (preg_match('/\b(beli|order|pesan|harga|biaya|tarif|jasa|sewa|paket|daftar|download|login|promo)\b/u', $kw) === 1) {
+            return 'transactional';
+        }
+        if (preg_match('/\b(terbaik|rekomendasi|perbandingan|vs|review|ulasan|vendor|agensi|konsultan)\b/u', $kw) === 1) {
+            return 'commercial';
+        }
+        if (preg_match('/\b(cara|apa itu|panduan|tips|tutorial|contoh|pengertian|kenapa|mengapa|bagaimana)\b/u', $kw) === 1) {
+            return 'informational';
+        }
+
+        return 'informational';
+    }
+
     /**
      * Synchronize keywords for a single website from verified, free official sources:
      * 1. Google Search Console API (or Manual CSV) performance rows belonging to this website/property.
@@ -49,6 +67,19 @@ class KeywordInventoryService
                 return in_array('query', $schema, true);
             });
 
+            $latestQueryPageRun = $candidateRuns->first(static function (GscSyncRun $run): bool {
+                $schema = is_array($run->dimension_schema) ? $run->dimension_schema : [];
+
+                return in_array('query', $schema, true) && in_array('page', $schema, true);
+            });
+
+            $articlesByHash = Article::query()
+                ->where('website_id', $website->id)
+                ->get(['id', 'title', 'normalized_url', 'focus_keyword'])
+                ->keyBy(static fn (Article $a): string => KeywordPageAppearance::hashUrl((string) $a->normalized_url));
+
+            $classifier = app(SerpDomainClassifier::class);
+
             if ($latestQueryRun !== null) {
                 $sourceEnum = ($latestQueryRun->source ?? 'gsc_api') === 'csv_import'
                     ? KeywordDataSource::CsvImport
@@ -58,7 +89,7 @@ class KeywordInventoryService
                     ->where('sync_run_id', $latestQueryRun->id)
                     ->get();
 
-                /** @var array<string, array{keyword: string, clicks: int, impressions: int, pos_num: float, pos_den: int, page_url: ?string}> $aggregated */
+                /** @var array<string, array{keyword: string, clicks: int, impressions: int, pos_num: float, pos_den: int, page_url: ?string, pages: array<string, array{url: string, clicks: int, impressions: int, pos_num: float, pos_den: int}>}> $aggregated */
                 $aggregated = [];
 
                 foreach ($rawRows as $row) {
@@ -90,6 +121,7 @@ class KeywordInventoryService
                             'pos_num' => 0.0,
                             'pos_den' => 0,
                             'page_url' => null,
+                            'pages' => [],
                         ];
                     }
 
@@ -104,8 +136,72 @@ class KeywordInventoryService
                     }
 
                     $page = trim((string) ($map['page'] ?? ''));
-                    if ($page !== '' && $aggregated[$hash]['page_url'] === null) {
-                        $aggregated[$hash]['page_url'] = $page;
+                    if ($page !== '') {
+                        if ($aggregated[$hash]['page_url'] === null) {
+                            $aggregated[$hash]['page_url'] = $page;
+                        }
+                        $pHash = KeywordPageAppearance::hashUrl($page);
+                        if (! isset($aggregated[$hash]['pages'][$pHash])) {
+                            $aggregated[$hash]['pages'][$pHash] = [
+                                'url' => $page,
+                                'clicks' => 0,
+                                'impressions' => 0,
+                                'pos_num' => 0.0,
+                                'pos_den' => 0,
+                            ];
+                        }
+                        $aggregated[$hash]['pages'][$pHash]['clicks'] += $clicks;
+                        $aggregated[$hash]['pages'][$pHash]['impressions'] += $impressions;
+                        if ($row->position !== null && $impressions > 0) {
+                            $aggregated[$hash]['pages'][$pHash]['pos_num'] += ((float) $row->position * $impressions);
+                            $aggregated[$hash]['pages'][$pHash]['pos_den'] += $impressions;
+                        }
+                    }
+                }
+
+                // If query+page run is separate from latest query run, enrich ALL own pages appearing for each keyword
+                if ($latestQueryPageRun !== null && $latestQueryPageRun->id !== $latestQueryRun->id) {
+                    $qpRows = GscPerformanceRow::query()->where('sync_run_id', $latestQueryPageRun->id)->get();
+                    foreach ($qpRows as $row) {
+                        $schema = is_array($row->dimension_schema) ? array_values($row->dimension_schema) : [];
+                        $dims = is_array($row->dimensions) ? $row->dimensions : [];
+                        $map = [];
+                        if (array_is_list($dims)) {
+                            foreach ($schema as $idx => $key) {
+                                $map[(string) $key] = isset($dims[$idx]) ? (string) $dims[$idx] : '';
+                            }
+                        } else {
+                            foreach ($dims as $k => $v) {
+                                $map[(string) $k] = (string) $v;
+                            }
+                        }
+                        $kw = trim((string) ($map['query'] ?? ''));
+                        $page = trim((string) ($map['page'] ?? ''));
+                        if ($kw === '' || $page === '') {
+                            continue;
+                        }
+                        $hash = KeywordInventoryItem::hashKeyword($kw);
+                        if (! isset($aggregated[$hash])) {
+                            continue;
+                        }
+                        $pHash = KeywordPageAppearance::hashUrl($page);
+                        if (! isset($aggregated[$hash]['pages'][$pHash])) {
+                            $aggregated[$hash]['pages'][$pHash] = [
+                                'url' => $page,
+                                'clicks' => 0,
+                                'impressions' => 0,
+                                'pos_num' => 0.0,
+                                'pos_den' => 0,
+                            ];
+                        }
+                        $clicks = (int) ($row->clicks ?? 0);
+                        $impressions = (int) ($row->impressions ?? 0);
+                        $aggregated[$hash]['pages'][$pHash]['clicks'] += $clicks;
+                        $aggregated[$hash]['pages'][$pHash]['impressions'] += $impressions;
+                        if ($row->position !== null && $impressions > 0) {
+                            $aggregated[$hash]['pages'][$pHash]['pos_num'] += ((float) $row->position * $impressions);
+                            $aggregated[$hash]['pages'][$pHash]['pos_den'] += $impressions;
+                        }
                     }
                 }
 
@@ -126,7 +222,9 @@ class KeywordInventoryService
                         && ($existing->period_end?->toDateString() !== $newPeriodEnd || $existing->clicks !== $clicks || $existing->avg_position !== $avgPos);
 
                     $payload = [
+                        'company_id' => $website->company_id,
                         'keyword' => $entry['keyword'],
+                        'search_intent' => $existing?->search_intent ?: self::detectSearchIntent($entry['keyword']),
                         'page_url' => $entry['page_url'] ?: $existing?->page_url,
                         'data_source' => $sourceEnum,
                         'clicks' => $clicks,
@@ -146,8 +244,9 @@ class KeywordInventoryService
 
                     if ($existing !== null) {
                         $existing->update($payload);
+                        $itemModel = $existing;
                     } else {
-                        KeywordInventoryItem::query()->create([
+                        $itemModel = KeywordInventoryItem::query()->create([
                             ...$payload,
                             'website_id' => $website->id,
                             'keyword_hash' => $hash,
@@ -155,6 +254,55 @@ class KeywordInventoryService
                             'status' => 'active',
                             'created_by' => $actor?->id,
                         ]);
+                    }
+
+                    // Persist ALL own-website pages appearing for this keyword in GSC (completely independent of Yoast Focus Keyphrase!)
+                    foreach ($entry['pages'] as $pHash => $pageEntry) {
+                        $article = $articlesByHash->get($pHash);
+                        $focusKw = $article?->focus_keyword;
+                        $matchesFocus = filled($focusKw)
+                            && mb_strtolower(trim((string) $focusKw), 'UTF-8') === mb_strtolower(trim($entry['keyword']), 'UTF-8');
+                        $pImpr = $pageEntry['impressions'];
+                        $pClicks = $pageEntry['clicks'];
+                        $pCtr = $pImpr > 0 ? round($pClicks / $pImpr, 6) : null;
+                        $pAvg = $pageEntry['pos_den'] > 0 ? round($pageEntry['pos_num'] / $pageEntry['pos_den'], 2) : null;
+
+                        $existingApp = KeywordPageAppearance::query()
+                            ->where('keyword_inventory_item_id', $itemModel->id)
+                            ->where('normalized_url_hash', $pHash)
+                            ->first();
+
+                        $mergedSource = $existingApp && in_array($existingApp->source, ['serp', 'both'], true) ? 'both' : 'gsc';
+
+                        KeywordPageAppearance::query()->updateOrCreate(
+                            [
+                                'keyword_inventory_item_id' => $itemModel->id,
+                                'normalized_url_hash' => $pHash,
+                            ],
+                            [
+                                'company_id' => $website->company_id,
+                                'website_id' => $website->id,
+                                'article_id' => $article?->id ?? $existingApp?->article_id,
+                                'url' => $pageEntry['url'],
+                                'page_title' => $article?->title ?? $existingApp?->page_title,
+                                'page_type' => $classifier->detectPageType($pageEntry['url']),
+                                'source' => $mergedSource,
+                                'gsc_clicks' => $pClicks,
+                                'gsc_impressions' => $pImpr,
+                                'gsc_ctr' => $pCtr,
+                                'gsc_avg_position' => $pAvg,
+                                'has_matching_focus_keyword' => $matchesFocus,
+                                'focus_keyword' => $focusKw,
+                                'last_seen_at' => now(),
+                            ]
+                        );
+                    }
+
+                    $ownPagesTotal = KeywordPageAppearance::query()
+                        ->where('keyword_inventory_item_id', $itemModel->id)
+                        ->count();
+                    if ($ownPagesTotal !== (int) $itemModel->own_pages_count) {
+                        $itemModel->update(['own_pages_count' => $ownPagesTotal]);
                     }
 
                     $syncedGsc++;

@@ -21,6 +21,7 @@ use App\Services\Email\EmailProviderConfigService;
 use App\Services\Email\TransactionalEmailService;
 use App\Services\Google\OAuth\GoogleIntegrationConfigService;
 use App\Services\Monitoring\SystemHealthService;
+use App\Services\Serp\SerpProviderConfigService;
 use App\Services\Subscriptions\CompanyEntitlementService;
 use App\Services\Subscriptions\PaymentGatewayInterface;
 use App\Services\Subscriptions\SubscriptionSettingsService;
@@ -41,6 +42,7 @@ class MasterAdminController extends Controller
         private readonly EmailProviderConfigService $emailConfig,
         private readonly TransactionalEmailService $mailer,
         private readonly GoogleIntegrationConfigService $googleIntegrationConfig,
+        private readonly SerpProviderConfigService $serpConfig,
         private readonly SystemHealthService $healthService,
         private readonly PaymentGatewayInterface $paymentGateway,
         private readonly ActivityLogger $activityLogger,
@@ -995,6 +997,47 @@ class MasterAdminController extends Controller
         return redirect()
             ->route('master-admin.google-integration.index')
             ->with('status', 'Konfigurasi Google OAuth platform berhasil diperbarui.');
+    }
+
+    public function serpProvider(): View
+    {
+        return view('master-admin.serp-provider', [
+            'summary' => $this->serpConfig->summary(),
+        ]);
+    }
+
+    public function updateSerpProvider(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'provider' => ['required', Rule::in(['none', 'serper'])],
+            'enabled' => ['nullable', 'boolean'],
+            'api_key' => ['nullable', 'string', 'max:500'],
+            'monthly_limit' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'results_limit' => ['required', 'integer', 'min:10', 'max:30'],
+            'cost_per_request_usd' => ['required', 'numeric', 'min:0', 'max:1'],
+        ]);
+
+        $provider = (string) $validated['provider'];
+        $enabled = $request->boolean('enabled') && $provider !== 'none';
+
+        if ($enabled && blank($validated['api_key'] ?? null) && $this->serpConfig->apiKey() === '') {
+            return back()->withInput()->with('error', 'Masukkan API Key resmi terlebih dahulu sebelum mengaktifkan SERP Provider.');
+        }
+
+        $this->serpConfig->saveConfig(
+            provider: $provider,
+            enabled: $enabled,
+            apiKey: $validated['api_key'] ?? null,
+            monthlyLimit: (int) $validated['monthly_limit'],
+            resultsLimit: (int) $validated['results_limit'],
+            costPerRequestUsd: (float) $validated['cost_per_request_usd'],
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        return redirect()
+            ->route('master-admin.serp-provider.index')
+            ->with('status', 'Konfigurasi SERP Provider berhasil diperbarui.');
     }
 
     public function emailProvider(): View
