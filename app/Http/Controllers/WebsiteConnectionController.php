@@ -16,7 +16,11 @@ use App\Services\Articles\UrlNormalizer;
 use App\Services\Google\OAuth\GoogleIntegrationConfigService;
 use App\Services\Google\OAuth\GoogleServiceAccountService;
 use App\Services\Google\OAuth\GscConnectionService;
+use App\Services\Google\OAuth\GscConnectionStatusService;
+use App\Services\Google\SearchConsole\GscApiException;
 use App\Services\Google\SearchConsole\GscCsvImportService;
+use App\Services\Google\SearchConsole\GscPropertyMatcher;
+use App\Services\Google\SearchConsole\GscSitesClient;
 use App\Services\Identity\CompanyIdentityProtectionService;
 use App\Services\Platforms\WebsiteConnectorFactory;
 use App\Services\Queue\JobProgressTracker;
@@ -41,6 +45,9 @@ class WebsiteConnectionController extends Controller
         private readonly GoogleServiceAccountService $serviceAccountService,
         private readonly GoogleIntegrationConfigService $googleIntegrationConfig,
         private readonly GscConnectionService $gscConnectionService,
+        private readonly GscConnectionStatusService $gscStatusService,
+        private readonly GscSitesClient $gscSitesClient,
+        private readonly GscPropertyMatcher $gscPropertyMatcher,
         private readonly GscCsvImportService $csvImportService,
         private readonly WebsiteConnectorFactory $connectorFactory,
         private readonly JobProgressTracker $jobTracker,
@@ -180,7 +187,7 @@ class WebsiteConnectionController extends Controller
         );
 
         return redirect()
-            ->route('websites.show', $website)
+            ->route('websites.show', ['website' => $website, 'step' => 2])
             ->with('status', "Website {$website->name} ({$website->domain}) berhasil ditambahkan. Lanjutkan Langkah 2 untuk verifikasi kepemilikan.");
     }
 
@@ -188,15 +195,9 @@ class WebsiteConnectionController extends Controller
     {
         abort_unless($this->accessService->canAccess($request->user(), $website), 403);
 
-        $activeGscConnection = GscConnection::query()
-            ->whereNull('disconnected_at')
-            ->where('auth_mode', '!=', 'csv_import')
-            ->where(function ($q) use ($website): void {
-                $q->where('website_id', $website->id)
-                    ->orWhereNull('website_id');
-            })
-            ->latest('connected_at')
-            ->first();
+        $website->loadMissing('company', 'gscConnection');
+        $gscStatus = $this->gscStatusService->resolveForWebsite($website);
+        $workspaceGoogleAccounts = $this->gscConnectionService->workspaceOAuthConnections($website->company);
 
         $activeMethod = $website->verification_method ?? ($website->isDomainProperty()
             ? WebsiteVerificationMethod::DnsTxt
@@ -208,22 +209,57 @@ class WebsiteConnectionController extends Controller
                 : WebsiteVerificationMethod::MetaTag;
         }
 
+        // Map unified numeric steps (1..4) AND legacy named steps ('verify', 'gsc', 'analyze', 'settings') seamlessly
+        $requestedView = $request->string('view')->toString();
         $requestedStep = $request->string('step')->toString();
-        $allowedSteps = ['verify', 'gsc', 'analyze', 'settings'];
-        if (in_array($requestedStep, $allowedSteps, true)) {
-            $activeStep = $requestedStep;
-        } elseif ($request->session()->has('gsc_csv_preview_'.$website->id)) {
-            $activeStep = 'gsc';
+
+        $stepAliases = [
+            '1' => '1',
+            'info' => '1',
+            '2' => '2',
+            'verify' => '2',
+            '3' => '3',
+            'gsc' => '3',
+            '4' => '4',
+            'analyze' => '4',
+            'settings' => 'settings',
+        ];
+
+        $setupCompleted = is_array($website->crawl_settings) && ! empty($website->crawl_settings['setup_completed_at']);
+
+        if ($requestedView === 'overview') {
+            $activeStep = 'overview';
+        } elseif (isset($stepAliases[$requestedStep])) {
+            $activeStep = $stepAliases[$requestedStep];
+        } elseif ($request->session()->has('gsc_csv_preview_'.$website->id) || $request->filled('connection_id')) {
+            $activeStep = '3';
+        } elseif ($setupCompleted) {
+            $activeStep = 'overview';
         } elseif (! in_array($website->verification_status->value, ['tag_detected', 'verified'], true)) {
-            $activeStep = 'verify';
-        } elseif (! $website->isGscConnected() && $website->gsc_connection_status !== 'manual_csv') {
-            $activeStep = 'gsc';
+            $activeStep = '2';
+        } elseif (! $gscStatus['connected'] && $website->gsc_connection_status !== 'manual_csv') {
+            $activeStep = '3';
         } else {
-            $activeStep = 'analyze';
+            $activeStep = '4';
         }
 
-        $website->loadMissing('company', 'gscConnection');
-        $workspaceGoogleAccounts = $this->gscConnectionService->workspaceOAuthConnections($website->company);
+        // Inline Step 3 Google Search Console property discovery (no second wizard needed!)
+        $selectedConnectionId = (int) $request->query('connection_id', $website->gsc_connection_id ?? 0);
+        $selectedConnection = $workspaceGoogleAccounts->firstWhere('id', $selectedConnectionId)
+            ?? ($request->filled('connection_id') ? null : $workspaceGoogleAccounts->first());
+
+        $matchedProperties = ['matching' => [], 'other' => [], 'recommended_url' => null];
+        $propertiesError = null;
+
+        if ($activeStep === '3' && $selectedConnection !== null && (! $gscStatus['connected'] || $request->boolean('choose_property') || $request->filled('connection_id'))) {
+            try {
+                $rawProperties = $this->gscSitesClient->listProperties($selectedConnection);
+                $matchedProperties = $this->gscPropertyMatcher->matchForWebsite($website, $rawProperties);
+            } catch (GscApiException $exception) {
+                $propertiesError = $exception->getMessage();
+            }
+        }
+
         $latestGscSyncRun = GscSyncRun::query()
             ->where(function ($q) use ($website): void {
                 $q->where('website_id', $website->id);
@@ -234,24 +270,89 @@ class WebsiteConnectionController extends Controller
             ->latest('id')
             ->first();
 
+        $planMaxUrls = 500;
+        if ($website->company !== null) {
+            $crawlLimit = $this->companyEntitlements->effectiveLimit($website->company, 'max_crawls_per_month');
+            if (is_int($crawlLimit) && $crawlLimit > 0) {
+                $planMaxUrls = $crawlLimit;
+            }
+        }
+
         return view('websites.show', [
             'website' => $website->loadCount(['articles as active_articles_count' => fn ($q) => $q->where('is_active', true)]),
             'wizardMethods' => WebsiteVerificationMethod::wizardCases(),
             'activeMethod' => $activeMethod,
             'activeStep' => $activeStep,
             'platforms' => WebsitePlatform::cases(),
-            'activeGscConnection' => $activeGscConnection,
+            'gscStatus' => $gscStatus,
             'workspaceGoogleAccounts' => $workspaceGoogleAccounts,
+            'selectedConnection' => $selectedConnection,
+            'matchedProperties' => $matchedProperties,
+            'propertiesError' => $propertiesError,
+            'verifyResult' => $request->session()->get('gsc_wizard_verify_result'),
             'oauthReady' => $this->googleIntegrationConfig->isReady(),
             'latestGscSyncRun' => $latestGscSyncRun,
-            'serviceAccount' => [
-                'configured' => $this->serviceAccountService->isConfigured(),
-                'client_email' => $this->serviceAccountService->clientEmail(),
-                'auth_mode' => $this->serviceAccountService->authMode(),
-            ],
+            'planMaxUrls' => $planMaxUrls,
             'csvPreview' => $request->session()->get('gsc_csv_preview_'.$website->id),
             'canManage' => $this->accessService->canManage($request->user(), $website),
         ]);
+    }
+
+    /**
+     * Step 4 Finish Setup & Start Analysis: save crawl settings, trigger site sync + GSC sync if connected.
+     */
+    public function finishSetup(Request $request, Website $website): RedirectResponse
+    {
+        abort_unless($this->accessService->canManage($request->user(), $website), 403);
+
+        $validated = $request->validate([
+            'crawl_scope' => ['required', Rule::in(['all_pages', 'articles_only', 'sitemap_only'])],
+            'max_urls' => ['required', 'integer', 'min:10', 'max:10000'],
+            'sitemap_url' => ['nullable', 'url', 'max:255'],
+            'include_paths' => ['nullable', 'string', 'max:500'],
+            'exclude_paths' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $maxUrls = (int) $validated['max_urls'];
+        if ($website->company !== null) {
+            $crawlLimit = $this->companyEntitlements->effectiveLimit($website->company, 'max_crawls_per_month');
+            if (is_int($crawlLimit) && $crawlLimit > 0) {
+                $maxUrls = min($maxUrls, $crawlLimit);
+            }
+        }
+
+        $website->update([
+            'sitemap_url' => filled($validated['sitemap_url'] ?? null) ? trim((string) $validated['sitemap_url']) : $website->sitemap_url,
+            'crawl_settings' => [
+                'scope' => (string) $validated['crawl_scope'],
+                'max_urls' => $maxUrls,
+                'include_paths' => trim((string) ($validated['include_paths'] ?? '')),
+                'exclude_paths' => trim((string) ($validated['exclude_paths'] ?? '')),
+                'setup_completed_at' => now()->toIso8601String(),
+            ],
+        ]);
+
+        $this->activityLogger->log(
+            action: 'website.setup_finished',
+            actor: $request->user(),
+            subject: $website,
+            metadata: [
+                'crawl_scope' => $validated['crawl_scope'],
+                'max_urls' => $maxUrls,
+                'gsc_connected' => $website->isGscConnected(),
+            ],
+            ipAddress: $request->ip(),
+            companyId: $website->company_id,
+        );
+
+        // Dispatch GSC sync automatically if website is verified & connected to Google Search Console
+        if ($website->isGscConnected()) {
+            $this->gscConnectionService->triggerWebsiteSync($website->fresh(), $request->user(), $request->ip(), runSync: false);
+        }
+
+        return redirect()
+            ->route('websites.show', ['website' => $website, 'view' => 'overview'])
+            ->with('status', "Setup {$website->name} selesai! Konfigurasi crawling telah disimpan".($website->isGscConnected() ? ' dan sinkronisasi Google Search Console telah dijadwalkan.' : '. Anda dapat menghubungkan Google Search Console kapan saja.'));
     }
 
     public function update(Request $request, Website $website): RedirectResponse

@@ -242,6 +242,11 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->middleware('throttle:sensitive-mutations')
             ->name('google-integration.update');
 
+        Route::get('/serp-provider', [MasterAdminController::class, 'serpProvider'])->name('serp-provider.index');
+        Route::put('/serp-provider', [MasterAdminController::class, 'updateSerpProvider'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('serp-provider.update');
+
         Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
         Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
         Route::get('/directory', [MasterAdminController::class, 'directory'])->name('directory.index');
@@ -282,6 +287,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/websites/{website}/sync', [WebsiteConnectionController::class, 'sync'])
         ->middleware('throttle:sensitive-mutations')
         ->name('websites.sync');
+    Route::post('/websites/{website}/finish-setup', [WebsiteConnectionController::class, 'finishSetup'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('websites.finish-setup');
     Route::post('/websites/{website}/connect-service-account', [WebsiteConnectionController::class, 'connectServiceAccount'])
         ->middleware('throttle:sensitive-mutations')
         ->name('websites.connect-service-account');
@@ -398,6 +406,26 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('keyword-inventory.competitors.update');
     Route::delete('/keyword-inventory/{keywordItem}/competitors/{competitor}', [KeywordInventoryController::class, 'destroyCompetitor'])
         ->name('keyword-inventory.competitors.destroy');
+    Route::post('/keyword-inventory/{keywordItem}/serp/refresh', [KeywordInventoryController::class, 'refreshSerp'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.serp.refresh');
+    Route::post('/keyword-inventory/{keywordItem}/serp/import', [KeywordInventoryController::class, 'importManualSerp'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.serp.import');
+    Route::patch('/keyword-inventory/{keywordItem}/serp-results/{result}', [KeywordInventoryController::class, 'updateSerpResult'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.serp-results.update');
+    Route::post('/keyword-inventory/{keywordItem}/compare', [KeywordInventoryController::class, 'comparePages'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.compare.store');
+    Route::get('/keyword-inventory/{keywordItem}/compare/{comparison}', [KeywordInventoryController::class, 'showComparison'])
+        ->name('keyword-inventory.compare.show');
+    Route::post('/keyword-inventory/{keywordItem}/compare/{comparison}/ai', [KeywordInventoryController::class, 'generateComparisonAi'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('keyword-inventory.compare.ai');
+    Route::get('/keyword-inventory/{keywordItem}/compare/{comparison}/export', [KeywordInventoryController::class, 'exportComparison'])
+        ->middleware('throttle:report-exports')
+        ->name('keyword-inventory.compare.export');
 
     // Keyword Monitor (GSC-Only Website/Query Performance — temporarily disabled via feature flag)
     Route::middleware('feature:keyword_monitor')->group(function () {

@@ -87,6 +87,15 @@ class GscConnection extends Model
         return trim((string) ($token['refresh_token'] ?? '')) !== '';
     }
 
+    public function verifiedGoogleEmail(): ?string
+    {
+        if (filled($this->google_email)) {
+            return (string) $this->google_email;
+        }
+
+        return null;
+    }
+
     public function displayAccount(): string
     {
         if (filled($this->google_email)) {
@@ -97,7 +106,7 @@ class GscConnection extends Model
             return (string) $this->google_name;
         }
 
-        return $this->user?->email ?? 'Akun Google Terhubung';
+        return 'Akun Google Terhubung (Email tidak tersedia — perlu reconnect)';
     }
 
     /**

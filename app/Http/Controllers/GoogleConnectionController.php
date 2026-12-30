@@ -155,7 +155,7 @@ class GoogleConnectionController extends Controller
         }
 
         $fallbackUrl = $website !== null
-            ? route('websites.google.wizard', ['website' => $website, 'step' => 1])
+            ? route('websites.show', ['website' => $website, 'step' => 3])
             : route('google.connection.show');
 
         if (! $this->oauthService->isConfigured()) {
@@ -226,7 +226,7 @@ class GoogleConnectionController extends Controller
         }
 
         $fallbackUrl = $website !== null
-            ? route('websites.google.wizard', ['website' => $website, 'step' => 1])
+            ? route('websites.show', ['website' => $website, 'step' => 3])
             : route('google.connection.show');
 
         $returnedState = $request->query('state');
@@ -273,9 +273,9 @@ class GoogleConnectionController extends Controller
 
         if ($website !== null) {
             return redirect()
-                ->route('websites.google.wizard', [
+                ->route('websites.show', [
                     'website' => $website,
-                    'step' => 2,
+                    'step' => 3,
                     'connection_id' => $connection->id,
                 ])
                 ->with('status', 'Akun Google berhasil terhubung. Pilih properti website Anda di bawah ini.');

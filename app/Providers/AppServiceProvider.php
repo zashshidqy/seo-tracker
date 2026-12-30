@@ -154,14 +154,17 @@ class AppServiceProvider extends ServiceProvider
         });
 
         View::composer('partials.topbar', function (\Illuminate\View\View $view): void {
-            $view->with('gscTopbarStatus', app(DashboardSummaryService::class)->getTopbarGscStatus());
-
             $user = auth()->user();
+            $activeWebsite = null;
+            $activeCompany = null;
+
             if ($user instanceof User) {
                 try {
+                    $activeCompany = app(TenantContextService::class)->resolveActiveCompany($user, request());
                     $websiteAccess = app(WebsiteAccessService::class);
+                    $activeWebsite = $websiteAccess->resolveSelectedWebsite(request());
                     $view->with('topbarWebsites', $websiteAccess->accessibleWebsites($user));
-                    $view->with('topbarActiveWebsite', $websiteAccess->resolveSelectedWebsite(request()));
+                    $view->with('topbarActiveWebsite', $activeWebsite);
                 } catch (\Throwable) {
                     $view->with('topbarWebsites', collect());
                     $view->with('topbarActiveWebsite', null);
@@ -170,6 +173,8 @@ class AppServiceProvider extends ServiceProvider
                 $view->with('topbarWebsites', collect());
                 $view->with('topbarActiveWebsite', null);
             }
+
+            $view->with('gscTopbarStatus', app(DashboardSummaryService::class)->getTopbarGscStatus($activeWebsite, $activeCompany));
         });
 
         View::composer(['partials.topbar', 'layouts.app', 'auth.login'], function (\Illuminate\View\View $view): void {

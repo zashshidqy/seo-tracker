@@ -9,10 +9,13 @@ use App\Enums\SyncStatus;
 use App\Models\ApplicationSetting;
 use App\Models\Article;
 use App\Models\Audit;
+use App\Models\Company;
 use App\Models\GscConnection;
 use App\Models\GscPerformanceRow;
 use App\Models\GscSyncRun;
 use App\Models\SeoIssue;
+use App\Models\Website;
+use App\Services\Google\OAuth\GscConnectionStatusService;
 use Illuminate\Support\Collection;
 
 class DashboardSummaryService
@@ -33,41 +36,21 @@ class DashboardSummaryService
     }
 
     /**
-     * @return array{connected: bool, label: string, variant: string, icon: string, property_url: ?string}
+     * Single-source-of-truth topbar GSC status derived from the active Website (or Company fallback).
+     *
+     * @return array{connected: bool, label: string, variant: string, icon: string, property_url: ?string, status: string}
      */
-    public function getTopbarGscStatus(): array
+    public function getTopbarGscStatus(?Website $website = null, ?Company $company = null): array
     {
-        $connection = GscConnection::query()
-            ->whereNull('disconnected_at')
-            ->latest('connected_at')
-            ->first();
-
-        if ($connection === null) {
-            return [
-                'connected' => false,
-                'label' => 'GSC: Belum Terhubung',
-                'variant' => 'neutral',
-                'icon' => 'bi-plug',
-                'property_url' => null,
-            ];
-        }
-
-        if (blank($connection->property_url)) {
-            return [
-                'connected' => true,
-                'label' => 'GSC: Pilih Properti',
-                'variant' => 'warning',
-                'icon' => 'bi-exclamation-triangle-fill',
-                'property_url' => null,
-            ];
-        }
+        $resolved = app(GscConnectionStatusService::class)->resolve($website, $company);
 
         return [
-            'connected' => true,
-            'label' => 'GSC: Terhubung',
-            'variant' => 'pass',
-            'icon' => 'bi-check-circle-fill',
-            'property_url' => $connection->property_url,
+            'connected' => (bool) $resolved['connected'],
+            'label' => (string) $resolved['topbar_label'],
+            'variant' => (string) $resolved['badge_variant'],
+            'icon' => (string) $resolved['icon'],
+            'property_url' => $resolved['property_url'],
+            'status' => $resolved['status']->value,
         ];
     }
 

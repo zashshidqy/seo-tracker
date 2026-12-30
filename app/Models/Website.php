@@ -40,6 +40,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'gsc_last_synced_at',
     'gsc_last_error',
     'sitemap_url',
+    'crawl_settings',
     'last_synced_at',
     'last_sync_status',
     'last_sync_error',
@@ -65,6 +66,7 @@ class Website extends Model
             'gsc_connected_at' => 'datetime',
             'gsc_last_synced_at' => 'datetime',
             'last_synced_at' => 'datetime',
+            'crawl_settings' => 'array',
             'pages_count' => 'integer',
             'articles_count' => 'integer',
         ];
