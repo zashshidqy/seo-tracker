@@ -187,20 +187,20 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
 
         $connection = GscConnection::query()->where('company_id', $company->id)->firstOrFail();
         $this->assertSame('seo@asatechid.com', $connection->google_email);
-        $callback->assertRedirect(route('websites.google.wizard', [
+        $callback->assertRedirect(route('websites.show', [
             'website' => $website,
-            'step' => 2,
+            'step' => 3,
             'connection_id' => $connection->id,
         ]));
 
-        // Step 2: Property Discovery page shows matched properties & recommended badge, never leaks tokens
-        $step2 = $this->actingAs($companyAdmin)->get(route('websites.google.wizard', [
+        // Step 3 inline inside unified wizard: Property Discovery shows matched properties & recommended badge, never leaks tokens
+        $step3 = $this->actingAs($companyAdmin)->get(route('websites.show', [
             'website' => $website,
-            'step' => 2,
+            'step' => 3,
             'connection_id' => $connection->id,
         ]));
-        $step2->assertOk()
-            ->assertSee('Pilih Website Property')
+        $step3->assertOk()
+            ->assertSee('Pilih properti website Anda')
             ->assertSee('https://asatechid.com/')
             ->assertSee('sc-domain:asatechid.com')
             ->assertSee('Direkomendasikan')
@@ -208,14 +208,14 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
             ->assertDontSee('live-access-token-abc')
             ->assertDontSee('live-refresh-token-xyz');
 
-        // Step 2 -> Step 3 -> Step 4: Select property -> runs live test -> saves -> queues initial sync
+        // Select property -> runs live test -> saves -> queues initial sync -> stays on Step 3 showing Connected
         $connectProp = $this->actingAs($companyAdmin)->post(route('websites.google.connect-property', $website), [
             'connection_id' => $connection->id,
             'property_url' => 'sc-domain:asatechid.com',
         ]);
-        $connectProp->assertRedirect(route('websites.google.wizard', [
+        $connectProp->assertRedirect(route('websites.show', [
             'website' => $website,
-            'step' => 4,
+            'step' => 3,
             'connection_id' => $connection->id,
         ]));
 
@@ -226,21 +226,13 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
         $this->assertSame($connection->id, $website->gsc_connection_id);
         $this->assertGreaterThanOrEqual(2, GscSyncRun::query()->where('website_id', $website->id)->count());
 
-        // Step 4 Complete page renders verified Connected summary & Continue to Dashboard
+        // Unified Step 3 now renders verified Connected state + Account + Property + Sync Now
         $this->actingAs($companyAdmin)
-            ->get(route('websites.google.wizard', ['website' => $website, 'step' => 4, 'connection_id' => $connection->id]))
+            ->get(route('websites.show', ['website' => $website, 'step' => 3]))
             ->assertOk()
-            ->assertSee('Google Search Console Terhubung!')
-            ->assertSee('Continue to Dashboard');
-
-        // Website Details now shows Connected + Account + Property + Manage Connection + Sync Now
-        $this->actingAs($companyAdmin)
-            ->get(route('websites.show', ['website' => $website, 'step' => 'gsc']))
-            ->assertOk()
-            ->assertSee('Connected')
+            ->assertSee('Google Search Console Connected')
             ->assertSee('seo@asatechid.com')
             ->assertSee('sc-domain:asatechid.com')
-            ->assertSee('Manage Connection')
             ->assertSee('Sync Now');
     }
 
@@ -280,13 +272,12 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
         ]);
 
         $this->actingAs($companyAdmin)
-            ->get(route('websites.google.wizard', ['website' => $website, 'step' => 2, 'connection_id' => $connection->id]))
+            ->get(route('websites.show', ['website' => $website, 'step' => 3, 'connection_id' => $connection->id]))
             ->assertOk()
             ->assertSee('Website belum ditemukan di akun Google ini.')
             ->assertSee('Try Another Google Account')
             ->assertSee('Retry')
-            ->assertSee('View Help')
-            ->assertSee('Back to Website');
+            ->assertSee('View Help');
     }
 
     public function test_oauth_cancel_revoked_token_quota_429_and_wrong_property_are_handled_honestly(): void
@@ -300,7 +291,7 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
 
         $this->actingAs($companyAdmin)
             ->get(route('google.callback', ['state' => $state, 'error' => 'access_denied']))
-            ->assertRedirect(route('websites.google.wizard', ['website' => $website, 'step' => 1]))
+            ->assertRedirect(route('websites.show', ['website' => $website, 'step' => 3]))
             ->assertSessionHas('error');
         $this->assertDatabaseCount('gsc_connections', 0);
 
@@ -323,7 +314,7 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
                 'connection_id' => $connection->id,
                 'property_url' => 'https://errors.example.com/',
             ])
-            ->assertRedirect(route('websites.google.wizard', ['website' => $website, 'step' => 3, 'connection_id' => $connection->id]));
+            ->assertRedirect(route('websites.show', ['website' => $website, 'step' => 3, 'connection_id' => $connection->id]));
 
         $website->refresh();
         $this->assertFalse($website->isGscConnected());
@@ -351,7 +342,7 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
                 'connection_id' => $freshConn->id,
                 'property_url' => 'https://errors.example.com/',
             ])
-            ->assertRedirect(route('websites.google.wizard', ['website' => $website, 'step' => 3, 'connection_id' => $freshConn->id]));
+            ->assertRedirect(route('websites.show', ['website' => $website, 'step' => 3, 'connection_id' => $freshConn->id]));
 
         $website->refresh();
         $this->assertFalse($website->isGscConnected());
@@ -394,13 +385,23 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
             'token_expires_at' => now()->addHour(),
         ]);
 
-        // Step 1 on website A2 lists existing workspace A accounts so user does not need repeated OAuth
+        // Step 3 on website A2 reuses existing connected workspace A account inline (no repeated OAuth)
+        Http::fake([
+            GscSitesClient::SITES_ENDPOINT => Http::response([
+                'siteEntry' => [
+                    ['siteUrl' => 'https://alpha1.example.com/', 'permissionLevel' => 'siteOwner'],
+                    ['siteUrl' => 'https://alpha2.example.com/', 'permissionLevel' => 'siteOwner'],
+                ],
+            ], 200),
+            'https://www.googleapis.com/webmasters/v3/sites/*/searchAnalytics/query' => Http::response(['rows' => []], 200),
+            GoogleOAuthService::REVOKE_ENDPOINT => Http::response([], 200),
+        ]);
+
         $this->actingAs($adminA)
-            ->get(route('websites.google.wizard', ['website' => $websiteA2, 'step' => 1]))
+            ->get(route('websites.show', ['website' => $websiteA2, 'step' => 3]))
             ->assertOk()
             ->assertSee('team1@alpha.com')
-            ->assertSee('team2@alpha.com')
-            ->assertSee('Gunakan Akun Ini');
+            ->assertSee('https://alpha2.example.com/');
 
         // Tenant B attempting to link Tenant B website to Tenant A connection is strictly blocked (403)
         $this->actingAs($adminB)
@@ -429,14 +430,6 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
             ->assertForbidden();
 
         // Connect Website A1, seed historical GSC row, then Disconnect -> historical row MUST be preserved!
-        Http::fake([
-            GscSitesClient::SITES_ENDPOINT => Http::response([
-                'siteEntry' => [['siteUrl' => 'https://alpha1.example.com/', 'permissionLevel' => 'siteOwner']],
-            ], 200),
-            'https://www.googleapis.com/webmasters/v3/sites/*/searchAnalytics/query' => Http::response(['rows' => []], 200),
-            GoogleOAuthService::REVOKE_ENDPOINT => Http::response([], 200),
-        ]);
-
         $this->actingAs($adminA)
             ->post(route('websites.google.connect-property', $websiteA1), [
                 'connection_id' => $connA1->id,
@@ -476,13 +469,13 @@ class OneClickGoogleOAuthConnectionTest extends TestCase
         // SEO Staff CAN trigger manual sync on connected website
         $this->actingAs($staffA)
             ->post(route('websites.google.sync', $websiteA1))
-            ->assertRedirect(route('websites.show', ['website' => $websiteA1, 'step' => 'gsc']))
+            ->assertRedirect(route('websites.show', ['website' => $websiteA1, 'step' => 3]))
             ->assertSessionHas('status');
 
         // Company Admin disconnects Google -> token wiped, website unlinked, historical GSC rows intact!
         $this->actingAs($adminA)
             ->post(route('websites.google.disconnect', $websiteA1), ['disconnect_account' => 1])
-            ->assertRedirect(route('websites.show', ['website' => $websiteA1, 'step' => 'gsc']));
+            ->assertRedirect(route('websites.show', ['website' => $websiteA1, 'step' => 3]));
 
         $websiteA1->refresh();
         $connA1->refresh();

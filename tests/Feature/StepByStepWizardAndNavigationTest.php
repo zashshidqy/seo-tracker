@@ -205,13 +205,13 @@ class StepByStepWizardAndNavigationTest extends TestCase
         $company = Company::query()->where('name', 'PT Maju Bersama')->firstOrFail();
         $this->assertFalse((bool) $company->is_internal);
 
-        // Website Create Wizard & Single-Step Website Setup Flow
+        // Website Create Wizard & Unified 4-Step Website Setup Flow
         $this->actingAs($master)
             ->get(route('websites.create'))
             ->assertOk()
-            ->assertSee('Tambah Website Baru')
-            ->assertSee('Website Info')
-            ->assertSee('Platform &amp; GSC', false);
+            ->assertSee('Tambah Website')
+            ->assertSee('Langkah 1 dari 4 — Informasi Website')
+            ->assertSee('Website mana yang ingin Anda kelola?');
 
         $this->actingAs($master)
             ->post(route('websites.store'), [
@@ -225,21 +225,21 @@ class StepByStepWizardAndNavigationTest extends TestCase
 
         $website = Website::query()->where('domain', 'majubersama.co.id')->firstOrFail();
 
-        // Each setup step shows only its focused panel
+        // Each unified setup step shows only its focused panel
         $this->actingAs($master)
             ->get(route('websites.show', ['website' => $website, 'step' => 'verify']))
             ->assertOk()
-            ->assertSee('Step 1 of 3 — Verifikasi Website');
+            ->assertSee('Langkah 2 dari 4 — Verifikasi Website');
 
         $this->actingAs($master)
             ->get(route('websites.show', ['website' => $website, 'step' => 'gsc']))
             ->assertOk()
-            ->assertSee('Step 2 of 3 — Hubungkan GSC');
+            ->assertSee('Langkah 3 dari 4 — Google Search Console');
 
         $this->actingAs($master)
             ->get(route('websites.show', ['website' => $website, 'step' => 'analyze']))
             ->assertOk()
-            ->assertSee('Step 3 of 3 — Mulai Analisis');
+            ->assertSee('Langkah 4 dari 4 — Crawling &amp; Review', false);
     }
 
     public function test_email_provider_wizard_internal_workspace_tabs_and_non_master_guards(): void
