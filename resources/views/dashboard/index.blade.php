@@ -82,6 +82,9 @@
             <div class="nb-card-body py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <x-nb.badge variant="info" icon="bi-building">{{ $activeCompany->name }}</x-nb.badge>
+                    @if (! empty($activeWebsite))
+                        <x-nb.badge variant="neutral" icon="bi-globe2">{{ $activeWebsite->name }} ({{ $activeWebsite->domain }})</x-nb.badge>
+                    @endif
                     @if (isset($companySubscription) && $companySubscription)
                         <x-nb.badge :variant="$companySubscription->status->value === 'trial' ? 'warning' : 'pass'">
                             {{ $companySubscription->plan?->name ?? 'Paket Aktif' }} &bull; {{ $companySubscription->status->label() }}
@@ -94,6 +97,7 @@
                     @endif
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ route('seo-tools.index') }}" class="btn-nb btn-nb-sm">SEO Tools</a>
                     @if ($isActiveCompanyAdmin ?? false)
                         <a href="{{ route('websites.index') }}" class="btn-nb btn-nb-sm">Websites &amp; GSC</a>
                         <a href="{{ route('company.subscription.index') }}" class="btn-nb btn-nb-sm">My Subscription</a>
@@ -101,6 +105,32 @@
                 </div>
             </div>
         </div>
+    @endif
+
+    @if (! empty($actionItems))
+        <section aria-labelledby="heading-action-items" class="mb-4">
+            <x-nb.card title="Yang Perlu Dilakukan" subtitle="Tindakan prioritas berdasarkan kondisi website, koneksi GSC, dan hasil audit terbaru Anda.">
+                <div class="d-flex flex-column gap-2">
+                    @foreach ($actionItems as $item)
+                        <div class="saas-action-item">
+                            <div class="d-flex align-items-start gap-3 min-w-0">
+                                <span class="saas-action-icon {{ $item['priority'] === 'high' ? 'is-high' : '' }}" aria-hidden="true">
+                                    <i class="bi {{ $item['icon'] }}"></i>
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="fw-bold small">{{ $item['title'] }}</div>
+                                    <div class="small text-muted">{{ $item['description'] }}</div>
+                                </div>
+                            </div>
+                            <a href="{{ $item['cta_url'] }}" class="btn-nb btn-nb-sm {{ $item['priority'] === 'high' ? 'btn-nb-primary' : '' }} flex-shrink-0">
+                                <span>{{ $item['cta_label'] }}</span>
+                                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    @endforeach
+                </div>
+            </x-nb.card>
+        </section>
     @endif
 
     {{-- Section 0: Monitoring-First System & Integration Overview --}}

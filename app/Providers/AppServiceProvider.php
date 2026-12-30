@@ -118,6 +118,7 @@ class AppServiceProvider extends ServiceProvider
                     'activeCompanyRole' => null,
                     'isActiveCompanyAdmin' => false,
                     'companySubscription' => null,
+                    'masterSupportContext' => null,
                 ]);
 
                 return;
@@ -130,6 +131,7 @@ class AppServiceProvider extends ServiceProvider
                 $activeCompanyRole = $activeCompany ? $user->companyRoleFor($activeCompany) : null;
                 $isActiveCompanyAdmin = $activeCompany ? $tenantContext->canManageCompany($user, $activeCompany) : false;
                 $companySubscription = $activeCompany ? app(CompanyEntitlementService::class)->resolveForCompany($activeCompany) : null;
+                $masterSupportContext = $tenantContext->supportContext($user, request());
 
                 $view->with([
                     'activeCompany' => $activeCompany,
@@ -137,6 +139,7 @@ class AppServiceProvider extends ServiceProvider
                     'activeCompanyRole' => $activeCompanyRole,
                     'isActiveCompanyAdmin' => $isActiveCompanyAdmin,
                     'companySubscription' => $companySubscription,
+                    'masterSupportContext' => $masterSupportContext,
                 ]);
             } catch (\Throwable) {
                 $view->with([
@@ -145,6 +148,7 @@ class AppServiceProvider extends ServiceProvider
                     'activeCompanyRole' => null,
                     'isActiveCompanyAdmin' => false,
                     'companySubscription' => null,
+                    'masterSupportContext' => null,
                 ]);
             }
         });

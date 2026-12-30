@@ -84,6 +84,24 @@
         </div>
 
         <div class="col-12 col-lg-6">
+            <x-nb.card title="Controlled Support Access (Tercatat di Audit Log)" class="mb-3">
+                <p class="small text-muted mb-2">
+                    Masuk ke tampilan workspace <strong>{{ $company->name }}</strong> secara transparan untuk membantu troubleshooting pelanggan. Alasan wajib dicatat dan banner indikator aktif selama sesi support.
+                </p>
+                <form method="POST" action="{{ route('master-admin.companies.support-enter', $company) }}" class="row g-2 align-items-end">
+                    @csrf
+                    <div class="col-12 col-sm-8">
+                        <label for="support_reason" class="nb-label">Alasan Akses Support</label>
+                        <input id="support_reason" type="text" name="reason" class="form-control nb-input" required minlength="5" placeholder="Contoh: Tiket #104 bantu cek verifikasi GSC">
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm w-100">
+                            <i class="bi bi-headset" aria-hidden="true"></i> Buka Support Mode
+                        </button>
+                    </div>
+                </form>
+            </x-nb.card>
+
             <x-nb.card title="Status Tenant (Activate / Suspend)" class="mb-3">
                 <form method="POST" action="{{ route('master-admin.companies.status', $company) }}" class="row g-2 align-items-end">
                     @csrf

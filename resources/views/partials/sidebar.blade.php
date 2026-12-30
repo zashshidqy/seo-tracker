@@ -22,6 +22,7 @@
             'articles.import.csv',
             'articles.import.sitemap'
         ),
+        'seo_tools_hub' => request()->routeIs('seo-tools.index'),
         'seo_checker' => request()->routeIs('audits.index', 'audits.show'),
         'audit_history' => request()->routeIs('audits.compare'),
         'seo_issues' => request()->routeIs('seo-issues.index', 'seo-issues.show'),
@@ -54,7 +55,8 @@
         'profile' => request()->routeIs('profile.show'),
     ];
 
-    $seoToolsGroupActive = $navActive['seo_checker']
+    $seoToolsGroupActive = $navActive['seo_tools_hub']
+        || $navActive['seo_checker']
         || $navActive['audit_history']
         || $navActive['seo_issues']
         || $navActive['keyword_inventory']
@@ -485,6 +487,18 @@
                             class="nb-nav-submenu {{ $seoToolsGroupActive ? '' : 'd-none' }}"
                             aria-label="Submenu SEO Tools"
                         >
+                            <li>
+                                <a
+                                    href="{{ route('seo-tools.index') }}"
+                                    class="nb-nav-link nb-nav-sublink {{ $navActive['seo_tools_hub'] ? 'is-active' : '' }}"
+                                    @if($navActive['seo_tools_hub']) aria-current="page" @endif
+                                >
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-grid" aria-hidden="true"></i>
+                                        <span class="nb-sidebar-text">Semua SEO Tools</span>
+                                    </span>
+                                </a>
+                            </li>
                             <li>
                                 <a
                                     href="{{ route('audits.index') }}"

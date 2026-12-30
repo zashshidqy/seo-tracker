@@ -18,6 +18,25 @@
 
             <main id="main-content" class="nb-content" tabindex="-1">
                 <div class="nb-content-inner">
+                    @if (! empty($masterSupportContext))
+                        <div class="ma-support-banner mb-3" role="status">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div class="small">
+                                    <i class="bi bi-headset me-1" aria-hidden="true"></i>
+                                    <strong>Mode Support Master Admin Aktif</strong> — Menginspeksi workspace
+                                    <strong>{{ $masterSupportContext['company']->name }}</strong>
+                                    (Alasan: {{ $masterSupportContext['reason'] }}). Seluruh aktivitas tercatat di audit log.
+                                </div>
+                                <form method="POST" action="{{ route('master-admin.support-exit') }}" class="m-0">
+                                    @csrf
+                                    <button type="submit" class="btn-nb btn-nb-sm btn-nb-primary">
+                                        <i class="bi bi-box-arrow-left" aria-hidden="true"></i>
+                                        Keluar Mode Support
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    @endif
                     @if (! empty($maintenanceStatus['enabled']))
                         <x-nb.alert variant="warning" title="Maintenance Mode Sedang Aktif" class="mb-3">
                             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">

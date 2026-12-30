@@ -162,50 +162,66 @@
                 </select>
             </div>
 
-            <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-                <label for="issue_status" class="nb-label mb-1">Status Issue</label>
-                <select id="issue_status" name="issue_status" class="form-select nb-select">
-                    <option value="">Semua Status</option>
-                    @foreach ($issueStatuses as $opt)
-                        <option value="{{ $opt->value }}" @selected($filters['issue_status'] === $opt->value)>
-                            {{ $opt->label() }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
+            @php
+                $hasAdvancedReportFilters = filled($filters['issue_status'])
+                    || filled($filters['issue_severity'])
+                    || $filters['gsc_preset'] !== \App\Enums\GscDimensionPreset::PagePerformance
+                    || $filters['gsc_report_type'] !== \App\Enums\GscReportType::Web;
+            @endphp
 
-            <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-                <label for="issue_severity" class="nb-label mb-1">Severity Issue</label>
-                <select id="issue_severity" name="issue_severity" class="form-select nb-select">
-                    <option value="">Semua Severity</option>
-                    @foreach ($issueSeverities as $opt)
-                        <option value="{{ $opt->value }}" @selected($filters['issue_severity'] === $opt->value)>
-                            {{ $opt->label() }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
+            <div class="col-12">
+                <details class="border rounded p-3 bg-light" @if ($hasAdvancedReportFilters) open @endif>
+                    <summary class="small fw-bold" style="cursor: pointer;">
+                        Filter Lanjutan (Opsional: Status Issue, Severity &amp; Dimensi GSC)
+                    </summary>
+                    <div class="row g-3 mt-1">
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label for="issue_status" class="nb-label mb-1">Status Issue</label>
+                            <select id="issue_status" name="issue_status" class="form-select nb-select">
+                                <option value="">Semua Status</option>
+                                @foreach ($issueStatuses as $opt)
+                                    <option value="{{ $opt->value }}" @selected($filters['issue_status'] === $opt->value)>
+                                        {{ $opt->label() }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
 
-            <div class="col-12 col-sm-6 col-md-4 col-lg-3">
-                <label for="gsc_preset" class="nb-label mb-1">Preset Dimensi GSC</label>
-                <select id="gsc_preset" name="gsc_preset" class="form-select nb-select">
-                    @foreach ($gscPresets as $opt)
-                        <option value="{{ $opt->value }}" @selected($filters['gsc_preset'] === $opt)>
-                            {{ $opt->label() }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label for="issue_severity" class="nb-label mb-1">Severity Issue</label>
+                            <select id="issue_severity" name="issue_severity" class="form-select nb-select">
+                                <option value="">Semua Severity</option>
+                                @foreach ($issueSeverities as $opt)
+                                    <option value="{{ $opt->value }}" @selected($filters['issue_severity'] === $opt->value)>
+                                        {{ $opt->label() }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
 
-            <div class="col-12 col-sm-6 col-md-4 col-lg-3">
-                <label for="gsc_report_type" class="nb-label mb-1">Tipe Report GSC</label>
-                <select id="gsc_report_type" name="gsc_report_type" class="form-select nb-select">
-                    @foreach ($gscReportTypes as $opt)
-                        <option value="{{ $opt->value }}" @selected($filters['gsc_report_type'] === $opt)>
-                            {{ $opt->label() }}
-                        </option>
-                    @endforeach
-                </select>
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label for="gsc_preset" class="nb-label mb-1">Preset Dimensi GSC</label>
+                            <select id="gsc_preset" name="gsc_preset" class="form-select nb-select">
+                                @foreach ($gscPresets as $opt)
+                                    <option value="{{ $opt->value }}" @selected($filters['gsc_preset'] === $opt)>
+                                        {{ $opt->label() }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label for="gsc_report_type" class="nb-label mb-1">Tipe Report GSC</label>
+                            <select id="gsc_report_type" name="gsc_report_type" class="form-select nb-select">
+                                @foreach ($gscReportTypes as $opt)
+                                    <option value="{{ $opt->value }}" @selected($filters['gsc_report_type'] === $opt)>
+                                        {{ $opt->label() }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                </details>
             </div>
 
             <div class="col-12 col-lg-6 d-flex flex-wrap gap-2 justify-content-lg-end">

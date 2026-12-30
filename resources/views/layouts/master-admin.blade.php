@@ -4,109 +4,203 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Master Admin') — {{ config('app.name', 'SEO TRACKER') }} Master Admin</title>
+    <title>@yield('title', 'Master Admin Console') — {{ config('app.name', 'SEO TRACKER') }} Platform</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body>
+<body class="ma-body">
     <a href="#main-content" class="nb-skip-link">Lewati ke konten utama</a>
 
-    <div class="nb-shell">
-        <aside class="nb-sidebar" aria-label="Navigasi Master Admin">
-            <a href="{{ route('master-admin.dashboard') }}" class="nb-sidebar-brand">
-                <x-nb.brand-logo size="md" />
-                <div class="min-w-0">
-                    <div class="nb-brand-title">SEO TRACKER</div>
-                    <div class="nb-brand-subtitle">MASTER ADMIN PANEL</div>
-                </div>
-            </a>
+    <div class="nb-shell ma-shell">
+        <aside id="nbMasterSidebar" class="nb-sidebar ma-sidebar d-none d-lg-flex" aria-label="Navigasi Master Admin Console">
+            <div class="nb-sidebar-header ma-sidebar-header">
+                <a href="{{ route('master-admin.dashboard') }}" class="nb-sidebar-brand flex-grow-1">
+                    <x-nb.brand-logo size="md" />
+                    <span class="min-w-0">
+                        <span class="d-block nb-brand-title text-truncate">{{ config('app.name', 'SEO TRACKER') }}</span>
+                        <span class="d-block ma-console-tag text-truncate">MASTER ADMIN CONSOLE</span>
+                    </span>
+                </a>
+            </div>
 
-            <div class="nb-sidebar-scroll" id="nbMasterSidebarScroll">
-                <nav class="nb-nav" aria-label="Menu Platform">
-                    <div class="nb-nav-section-label">Overview</div>
-                    <a href="{{ route('master-admin.dashboard') }}"
-                       class="nb-nav-link {{ request()->routeIs('master-admin.dashboard') ? 'is-active' : '' }}"
-                       @if(request()->routeIs('master-admin.dashboard')) aria-current="page" @endif>
-                        <i class="bi bi-speedometer2" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Platform Dashboard</span>
-                    </a>
-
-                    <div class="nb-nav-section-label">Companies</div>
-                    <a href="{{ route('master-admin.companies.index') }}"
-                       class="nb-nav-link {{ request()->routeIs('master-admin.companies.*') ? 'is-active' : '' }}"
-                       @if(request()->routeIs('master-admin.companies.*')) aria-current="page" @endif>
-                        <i class="bi bi-buildings" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Company Directory</span>
-                    </a>
-
-                    <div class="nb-nav-section-label">Subscriptions</div>
-                    <a href="{{ route('master-admin.plans.index') }}"
-                       class="nb-nav-link {{ request()->routeIs('master-admin.plans.*') ? 'is-active' : '' }}"
-                       @if(request()->routeIs('master-admin.plans.*')) aria-current="page" @endif>
-                        <i class="bi bi-layers" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Plans &amp; Add-ons</span>
-                    </a>
-                    <a href="{{ route('master-admin.billing.index') }}"
-                       class="nb-nav-link {{ request()->routeIs('master-admin.billing.*') ? 'is-active' : '' }}"
-                       @if(request()->routeIs('master-admin.billing.*')) aria-current="page" @endif>
-                        <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Billing &amp; Invoices</span>
-                    </a>
-
-                    <div class="nb-nav-section-label">Platform Configuration</div>
-                    <a href="{{ route('master-admin.email-provider.index') }}"
-                       class="nb-nav-link {{ request()->routeIs('master-admin.email-provider.*') ? 'is-active' : '' }}"
-                       @if(request()->routeIs('master-admin.email-provider.*')) aria-current="page" @endif>
-                        <i class="bi bi-envelope-at" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Email Provider</span>
-                    </a>
-                    <a href="{{ route('settings.edit') }}" class="nb-nav-link">
-                        <i class="bi bi-sliders" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Global Settings</span>
-                    </a>
-
-                    <div class="nb-nav-section-label">System</div>
-                    <a href="{{ route('master-admin.audit-logs.index') }}"
-                       class="nb-nav-link {{ request()->routeIs('master-admin.audit-logs.*') ? 'is-active' : '' }}"
-                       @if(request()->routeIs('master-admin.audit-logs.*')) aria-current="page" @endif>
-                        <i class="bi bi-journal-text" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Platform Audit Logs</span>
-                    </a>
-                    <a href="{{ route('operations.index') }}" class="nb-nav-link">
-                        <i class="bi bi-cpu" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Queue &amp; Operations</span>
-                    </a>
-                    <a href="{{ route('dashboard') }}" class="nb-nav-link mt-2">
-                        <i class="bi bi-arrow-left-circle" aria-hidden="true"></i>
-                        <span class="nb-sidebar-text">Ke Customer Workspace</span>
-                    </a>
+            <div id="nbMasterSidebarScroll" class="nb-sidebar-scroll" data-sidebar-scroll>
+                <nav class="nb-nav-section" aria-label="Overview">
+                    <p class="nb-nav-heading">Overview</p>
+                    <ul class="nb-nav-list">
+                        <li>
+                            <a href="{{ route('master-admin.dashboard') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.dashboard') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.dashboard')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-speedometer2" aria-hidden="true"></i>
+                                    <span>Platform Dashboard</span>
+                                </span>
+                            </a>
+                        </li>
+                    </ul>
                 </nav>
+
+                <nav class="nb-nav-section" aria-label="Companies">
+                    <p class="nb-nav-heading">Companies</p>
+                    <ul class="nb-nav-list">
+                        <li>
+                            <a href="{{ route('master-admin.companies.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.companies.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.companies.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-buildings" aria-hidden="true"></i>
+                                    <span>All Companies</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('master-admin.directory.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.directory.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.directory.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-people" aria-hidden="true"></i>
+                                    <span>Users &amp; Websites</span>
+                                </span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+
+                <nav class="nb-nav-section" aria-label="Subscriptions">
+                    <p class="nb-nav-heading">Subscriptions</p>
+                    <ul class="nb-nav-list">
+                        <li>
+                            <a href="{{ route('master-admin.plans.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.plans.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.plans.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-layers" aria-hidden="true"></i>
+                                    <span>Plans &amp; Add-ons</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('master-admin.billing.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.billing.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.billing.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
+                                    <span>Billing &amp; Invoices</span>
+                                </span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+
+                <nav class="nb-nav-section" aria-label="Platform Management">
+                    <p class="nb-nav-heading">Platform Management</p>
+                    <ul class="nb-nav-list">
+                        <li>
+                            <a href="{{ route('master-admin.email-provider.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.email-provider.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.email-provider.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-envelope-at" aria-hidden="true"></i>
+                                    <span>Email Configuration</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('master-admin.platform.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.platform.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.platform.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-sliders" aria-hidden="true"></i>
+                                    <span>Platform Settings</span>
+                                </span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+
+                <nav class="nb-nav-section" aria-label="System">
+                    <p class="nb-nav-heading">System</p>
+                    <ul class="nb-nav-list">
+                        <li>
+                            <a href="{{ route('master-admin.system.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.system.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.system.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-heart-pulse" aria-hidden="true"></i>
+                                    <span>Queue &amp; System Health</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('master-admin.audit-logs.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.audit-logs.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.audit-logs.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-journal-text" aria-hidden="true"></i>
+                                    <span>Audit Logs</span>
+                                </span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+
+                <nav class="nb-nav-section" aria-label="Master Account">
+                    <p class="nb-nav-heading">Master Account</p>
+                    <ul class="nb-nav-list">
+                        <li>
+                            <a href="{{ route('master-admin.account.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.account.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.account.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                                    <span>Account &amp; Security</span>
+                                </span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+
+            <div class="nb-sidebar-footer ma-sidebar-footer">
+                <div class="small fw-semibold text-truncate">{{ auth()->user()?->name }}</div>
+                <div class="small ma-muted text-truncate">Platform Owner · {{ config('app.timezone') }}</div>
             </div>
         </aside>
 
         <div class="nb-main-wrapper">
-            <header class="nb-topbar">
-                <a href="{{ route('master-admin.dashboard') }}" class="nb-mobile-brand" aria-label="Master Admin SEO TRACKER">
-                    <x-nb.brand-logo size="sm" />
-                    <span class="nb-mobile-brand-name">SEO TRACKER</span>
-                </a>
-
-                <div class="nb-topbar-left">
-                    <x-nb.badge variant="warning">Master Admin</x-nb.badge>
-                    <span class="fw-bold small d-none d-md-inline">@yield('page_title', 'Platform Control')</span>
+            <header class="nb-topbar ma-topbar">
+                {{-- Mobile Header: Logo SEO TRACKER only --}}
+                <div class="nb-topbar-mobile d-flex d-lg-none align-items-center justify-content-center w-100">
+                    <a href="{{ route('master-admin.dashboard') }}" class="nb-mobile-brand" aria-label="Master Admin Console">
+                        <x-nb.brand-logo size="sm" />
+                        <span class="nb-mobile-brand-title">{{ config('app.name', 'SEO TRACKER') }}</span>
+                    </a>
                 </div>
 
-                <div class="nb-topbar-right">
-                    <a href="{{ route('dashboard') }}" class="btn-nb btn-nb-sm d-none d-md-inline-flex">
-                        <i class="bi bi-window" aria-hidden="true"></i>
-                        <span>Workspace</span>
-                    </a>
-                    <form method="POST" action="{{ route('logout') }}" class="m-0">
-                        @csrf
-                        <button type="submit" class="btn-nb btn-nb-sm">
-                            <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
-                            <span class="d-none d-sm-inline">Keluar</span>
-                        </button>
-                    </form>
+                {{-- Desktop Header --}}
+                <div class="nb-topbar-desktop d-none d-lg-flex align-items-center justify-content-between gap-3 w-100 min-w-0">
+                    <div class="nb-topbar-left">
+                        <span class="ma-pill-badge">
+                            <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                            Platform Console
+                        </span>
+                        <div class="min-w-0">
+                            <h1 class="nb-page-title text-truncate mb-0">@yield('page_title', 'Master Admin Console')</h1>
+                        </div>
+                    </div>
+
+                    <div class="nb-topbar-right">
+                        <a href="{{ route('master-admin.account.index') }}" class="btn-nb btn-nb-sm">
+                            <i class="bi bi-person-circle" aria-hidden="true"></i>
+                            <span>{{ auth()->user()?->name }}</span>
+                        </a>
+                        <form method="POST" action="{{ route('logout') }}" class="m-0">
+                            @csrf
+                            <button type="submit" class="btn-nb btn-nb-sm">
+                                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                                <span>Keluar</span>
+                            </button>
+                        </form>
+                    </div>
                 </div>
             </header>
 
@@ -119,28 +213,75 @@
         </div>
     </div>
 
-    <nav class="nb-bottom-nav" aria-label="Navigasi Mobile Master Admin">
-        <a href="{{ route('master-admin.dashboard') }}" class="nb-bottom-nav-item {{ request()->routeIs('master-admin.dashboard') ? 'is-active' : '' }}">
+    {{-- Dedicated Master Admin Mobile Bottom Navigation --}}
+    <nav class="nb-mobile-nav ma-mobile-nav d-lg-none" aria-label="Navigasi Mobile Master Admin">
+        <a href="{{ route('master-admin.dashboard') }}" class="nb-mobile-nav-item {{ request()->routeIs('master-admin.dashboard') ? 'is-active' : '' }}">
             <i class="bi bi-speedometer2" aria-hidden="true"></i>
             <span>Overview</span>
         </a>
-        <a href="{{ route('master-admin.companies.index') }}" class="nb-bottom-nav-item {{ request()->routeIs('master-admin.companies.*') ? 'is-active' : '' }}">
+        <a href="{{ route('master-admin.companies.index') }}" class="nb-mobile-nav-item {{ request()->routeIs('master-admin.companies.*') ? 'is-active' : '' }}">
             <i class="bi bi-buildings" aria-hidden="true"></i>
             <span>Companies</span>
         </a>
-        <a href="{{ route('master-admin.plans.index') }}" class="nb-bottom-nav-item {{ request()->routeIs('master-admin.plans.*') ? 'is-active' : '' }}">
+        <a href="{{ route('master-admin.plans.index') }}" class="nb-mobile-nav-item {{ request()->routeIs('master-admin.plans.*', 'master-admin.billing.*') ? 'is-active' : '' }}">
             <i class="bi bi-layers" aria-hidden="true"></i>
             <span>Plans</span>
         </a>
-        <a href="{{ route('master-admin.email-provider.index') }}" class="nb-bottom-nav-item {{ request()->routeIs('master-admin.email-provider.*') ? 'is-active' : '' }}">
-            <i class="bi bi-envelope-at" aria-hidden="true"></i>
-            <span>Email</span>
+        <a href="{{ route('master-admin.system.index') }}" class="nb-mobile-nav-item {{ request()->routeIs('master-admin.system.*', 'master-admin.audit-logs.*') ? 'is-active' : '' }}">
+            <i class="bi bi-heart-pulse" aria-hidden="true"></i>
+            <span>System</span>
         </a>
-        <a href="{{ route('dashboard') }}" class="nb-bottom-nav-item">
-            <i class="bi bi-window" aria-hidden="true"></i>
-            <span>App</span>
-        </a>
+        <button type="button" class="nb-mobile-nav-item" data-sheet-open="maMobileMoreSheet" aria-haspopup="dialog" aria-controls="maMobileMoreSheet" aria-expanded="false">
+            <i class="bi bi-grid-fill" aria-hidden="true"></i>
+            <span>More</span>
+        </button>
     </nav>
+
+    <div id="nbSheetBackdrop" class="nb-sheet-backdrop d-lg-none" aria-hidden="true"></div>
+    <div id="maMobileMoreSheet" class="nb-bottom-sheet d-lg-none" role="dialog" aria-modal="true" aria-labelledby="maMoreTitle" aria-hidden="true">
+        <div class="nb-sheet-handle" aria-hidden="true"></div>
+        <div class="nb-sheet-header">
+            <h2 id="maMoreTitle" class="nb-sheet-title">Master Admin Console</h2>
+            <button type="button" class="btn-nb btn-nb-sm" data-sheet-close aria-label="Tutup menu">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="nb-sheet-grid">
+            <a href="{{ route('master-admin.directory.index') }}" class="nb-sheet-link">
+                <i class="bi bi-people" aria-hidden="true"></i>
+                <div><div class="fw-bold">Users &amp; Websites</div><div class="small text-muted">Direktori lintas perusahaan</div></div>
+            </a>
+            <a href="{{ route('master-admin.billing.index') }}" class="nb-sheet-link">
+                <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
+                <div><div class="fw-bold">Billing &amp; Invoices</div><div class="small text-muted">Verifikasi pembayaran</div></div>
+            </a>
+            <a href="{{ route('master-admin.email-provider.index') }}" class="nb-sheet-link">
+                <i class="bi bi-envelope-at" aria-hidden="true"></i>
+                <div><div class="fw-bold">Email Configuration</div><div class="small text-muted">SMTP, Resend, Brevo &amp; OTP</div></div>
+            </a>
+            <a href="{{ route('master-admin.platform.index') }}" class="nb-sheet-link">
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+                <div><div class="fw-bold">Platform Settings</div><div class="small text-muted">GSC, AI &amp; Feature Flags</div></div>
+            </a>
+            <a href="{{ route('master-admin.audit-logs.index') }}" class="nb-sheet-link">
+                <i class="bi bi-journal-text" aria-hidden="true"></i>
+                <div><div class="fw-bold">Audit Logs</div><div class="small text-muted">Riwayat keamanan platform</div></div>
+            </a>
+            <a href="{{ route('master-admin.account.index') }}" class="nb-sheet-link">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                <div><div class="fw-bold">Master Account</div><div class="small text-muted">Profil &amp; keamanan</div></div>
+            </a>
+        </div>
+        <div class="mt-3 pt-3 border-top">
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="btn-nb btn-nb-danger w-100">
+                    <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                    <span>Keluar Master Console</span>
+                </button>
+            </form>
+        </div>
+    </div>
 
     @stack('scripts')
 </body>

@@ -1,0 +1,596 @@
+/* ==========================================================================
+   SEO TRACKER — REVISION 2: Commercial SaaS Design System & Master Admin Theme
+   Clean, modern, minimalist SaaS surface language + distinct Dark-Slate Console
+   ========================================================================== */
+
+:root {
+    --nb-bg: #F8FAFC;
+    --nb-surface: #FFFFFF;
+    --nb-surface-muted: #F1F5F9;
+    --nb-border: #E2E8F0;
+    --nb-border-strong: #CBD5E1;
+    --nb-border-width: 1px;
+
+    --nb-accent-primary: #2563EB;
+    --nb-accent-primary-hover: #1D4ED8;
+    --nb-accent-secondary: #0F172A;
+    --nb-accent-support: #EFF6FF;
+
+    --nb-text: #0F172A;
+    --nb-text-muted: #475569;
+
+    --nb-pass-bg: #ECFDF5;
+    --nb-pass-text: #065F46;
+    --nb-warn-bg: #FFFBEB;
+    --nb-warn-text: #92400E;
+    --nb-fail-bg: #FEF2F2;
+    --nb-fail-text: #991B1B;
+    --nb-info-bg: #EFF6FF;
+    --nb-info-text: #1E40AF;
+    --nb-neutral-bg: #F1F5F9;
+    --nb-neutral-text: #334155;
+
+    --nb-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --nb-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --nb-shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
+
+    --nb-radius: 10px;
+    --nb-radius-sm: 8px;
+    --nb-sidebar-width: 256px;
+    --nb-topbar-height: 64px;
+
+    --bs-body-bg: var(--nb-bg);
+    --bs-body-color: var(--nb-text);
+    --bs-border-color: var(--nb-border);
+    --bs-link-color: #2563EB;
+    --bs-link-hover-color: #1D4ED8;
+}
+
+/* Focus visibility — crisp SaaS ring */
+:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16);
+}
+
+/* ==========================================================================
+   Customer Application Shell — Clean SaaS Surfaces
+   ========================================================================== */
+
+.nb-sidebar {
+    background-color: #FFFFFF;
+    border-right: 1px solid var(--nb-border);
+    box-shadow: none;
+}
+
+.nb-sidebar-header {
+    border-bottom: 1px solid var(--nb-border);
+    min-height: var(--nb-topbar-height);
+}
+
+.nb-brand-mark {
+    border: 1px solid var(--nb-border);
+    box-shadow: var(--nb-shadow-sm);
+    border-radius: 8px;
+}
+
+.nb-nav-heading {
+    color: #64748B;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.nb-nav-section + .nb-nav-section {
+    border-top: 1px solid #F1F5F9;
+}
+
+.nb-nav-link {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #334155;
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 0.54rem 0.75rem;
+    box-shadow: none;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.nb-nav-link:hover {
+    background-color: #F1F5F9;
+    color: #0F172A;
+    border-color: transparent;
+    transform: none;
+    box-shadow: none;
+}
+
+.nb-nav-link.is-active {
+    background-color: #EFF6FF;
+    color: #1D4ED8;
+    border-color: #BFDBFE;
+    box-shadow: none;
+    font-weight: 700;
+}
+
+.nb-nav-link.is-active i {
+    color: #2563EB;
+}
+
+.nb-sidebar-footer {
+    border-top: 1px solid var(--nb-border);
+    background-color: #F8FAFC;
+    padding: 0.85rem 1rem;
+}
+
+.nb-topbar {
+    background-color: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--nb-border);
+    box-shadow: none;
+}
+
+.nb-content-inner {
+    max-width: 1360px;
+    margin-inline: auto;
+}
+
+/* ==========================================================================
+   Cards, Headers, Metrics, Tables, Badges, Buttons & Inputs
+   ========================================================================== */
+
+.nb-card {
+    background-color: #FFFFFF;
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius);
+    box-shadow: var(--nb-shadow);
+}
+
+.nb-card-header {
+    background-color: #FFFFFF;
+    border-bottom: 1px solid var(--nb-border);
+    padding: 0.95rem 1.2rem;
+}
+
+.nb-card-header-accent {
+    background-color: #F8FAFC;
+    border-bottom: 1px solid var(--nb-border);
+}
+
+.nb-card-accent {
+    border-color: #BFDBFE;
+    background-color: #F8FAFC;
+}
+
+.nb-card-body {
+    padding: 1.2rem;
+}
+
+.nb-page-header {
+    background-color: #FFFFFF;
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius);
+    box-shadow: var(--nb-shadow);
+    padding: 1.25rem 1.4rem;
+}
+
+.nb-page-header-accent {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+    border-left: 4px solid #2563EB;
+}
+
+.nb-metric-card {
+    background-color: #FFFFFF;
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius);
+    box-shadow: var(--nb-shadow);
+    padding: 1.05rem 1.15rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nb-metric-card:hover {
+    border-color: var(--nb-border-strong);
+    box-shadow: var(--nb-shadow-lg);
+    transform: none;
+}
+
+/* Buttons — Clean Commercial SaaS Hierarchy */
+.btn-nb {
+    border: 1px solid var(--nb-border-strong);
+    border-radius: var(--nb-radius-sm);
+    background-color: #FFFFFF;
+    color: #0F172A;
+    font-weight: 600;
+    font-size: 0.875rem;
+    box-shadow: var(--nb-shadow-sm);
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.btn-nb:hover {
+    background-color: #F8FAFC;
+    border-color: #94A3B8;
+    color: #0F172A;
+    transform: none;
+    box-shadow: var(--nb-shadow);
+}
+
+.btn-nb:active {
+    transform: translateY(1px);
+    box-shadow: none;
+}
+
+.btn-nb-primary {
+    background-color: #2563EB;
+    border-color: #2563EB;
+    color: #FFFFFF;
+}
+
+.btn-nb-primary:hover {
+    background-color: #1D4ED8;
+    border-color: #1D4ED8;
+    color: #FFFFFF;
+}
+
+.btn-nb-secondary {
+    background-color: #F1F5F9;
+    border-color: #CBD5E1;
+    color: #0F172A;
+}
+
+.btn-nb-secondary:hover {
+    background-color: #E2E8F0;
+    border-color: #94A3B8;
+    color: #0F172A;
+}
+
+.btn-nb-support {
+    background-color: #EFF6FF;
+    border-color: #BFDBFE;
+    color: #1E40AF;
+}
+
+.btn-nb-support:hover {
+    background-color: #DBEAFE;
+    border-color: #93C5FD;
+    color: #1E3A8A;
+}
+
+.btn-nb-danger {
+    background-color: #DC2626;
+    border-color: #DC2626;
+    color: #FFFFFF;
+}
+
+.btn-nb-danger:hover {
+    background-color: #B91C1C;
+    border-color: #B91C1C;
+    color: #FFFFFF;
+}
+
+/* Badges — Soft semantic pills, never clipped */
+.nb-badge {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.74rem;
+    padding: 0.24rem 0.62rem;
+    box-shadow: none;
+    white-space: nowrap;
+}
+
+.nb-badge-primary {
+    background-color: #EFF6FF;
+    border-color: #BFDBFE;
+    color: #1D4ED8;
+}
+
+.nb-badge-pass {
+    background-color: var(--nb-pass-bg);
+    border-color: #A7F3D0;
+    color: var(--nb-pass-text);
+}
+
+.nb-badge-warning {
+    background-color: var(--nb-warn-bg);
+    border-color: #FDE68A;
+    color: var(--nb-warn-text);
+}
+
+.nb-badge-fail {
+    background-color: var(--nb-fail-bg);
+    border-color: #FECACA;
+    color: var(--nb-fail-text);
+}
+
+.nb-badge-info {
+    background-color: var(--nb-info-bg);
+    border-color: #BFDBFE;
+    color: var(--nb-info-text);
+}
+
+.nb-badge-neutral {
+    background-color: var(--nb-neutral-bg);
+    border-color: #E2E8F0;
+    color: var(--nb-neutral-text);
+}
+
+/* Alerts */
+.nb-alert {
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+    box-shadow: none;
+}
+
+.nb-alert-pass { background-color: var(--nb-pass-bg); border-color: #A7F3D0; color: var(--nb-pass-text); }
+.nb-alert-warning { background-color: var(--nb-warn-bg); border-color: #FDE68A; color: var(--nb-warn-text); }
+.nb-alert-fail { background-color: var(--nb-fail-bg); border-color: #FECACA; color: var(--nb-fail-text); }
+.nb-alert-info { background-color: var(--nb-info-bg); border-color: #BFDBFE; color: var(--nb-info-text); }
+
+/* Inputs & Selects */
+.nb-input,
+.form-control.nb-input,
+.form-select.nb-input {
+    border: 1px solid var(--nb-border-strong);
+    border-radius: var(--nb-radius-sm);
+    background-color: #FFFFFF;
+    color: #0F172A;
+    box-shadow: none;
+    transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.nb-input:focus,
+.form-control.nb-input:focus,
+.form-select.nb-input:focus {
+    border-color: #2563EB;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+/* Tables */
+.nb-table-wrap {
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+    box-shadow: none;
+}
+
+.nb-table thead th {
+    background-color: #F8FAFC;
+    color: #475569;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border-bottom: 1px solid var(--nb-border);
+}
+
+.nb-table tbody td {
+    border-bottom: 1px solid #F1F5F9;
+    vertical-align: middle;
+}
+
+.nb-table tbody tr:hover {
+    background-color: #F8FAFC;
+}
+
+.nb-dropdown {
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius);
+    box-shadow: var(--nb-shadow-lg);
+}
+
+/* Action Checklist Card ("Yang Perlu Dilakukan") */
+.saas-action-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius-sm);
+    background-color: #FFFFFF;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.saas-action-item:hover {
+    border-color: #BFDBFE;
+    background-color: #F8FAFC;
+}
+
+.saas-action-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    background-color: #EFF6FF;
+    color: #2563EB;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 1rem;
+}
+
+.saas-action-icon.is-high {
+    background-color: #FEF2F2;
+    color: #DC2626;
+}
+
+/* Period pills */
+.nb-period-pill {
+    border: 1px solid var(--nb-border-strong);
+    border-radius: 8px;
+    background-color: #FFFFFF;
+    color: #334155;
+    box-shadow: none;
+}
+
+.nb-period-pill.is-active {
+    background-color: #2563EB;
+    border-color: #2563EB;
+    color: #FFFFFF;
+    box-shadow: none;
+}
+
+/* Mobile bottom nav & sheet — clean SaaS style with iOS safe-area */
+.nb-mobile-nav {
+    background-color: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--nb-border);
+    box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.05);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.nb-mobile-nav-item.is-active {
+    color: #2563EB;
+    background-color: #EFF6FF;
+    border-color: transparent;
+}
+
+.nb-bottom-sheet {
+    border-top: 1px solid var(--nb-border);
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.14);
+}
+
+.nb-sheet-link {
+    border: 1px solid var(--nb-border);
+    box-shadow: none;
+    border-radius: var(--nb-radius-sm);
+}
+
+/* ==========================================================================
+   MASTER ADMIN CONSOLE — Distinct Dark-Slate Platform Control Plane
+   ========================================================================== */
+
+.ma-body {
+    background-color: #F1F5F9;
+}
+
+.ma-sidebar {
+    background-color: #0F172A;
+    border-right: 1px solid #1E293B;
+    color: #E2E8F0;
+}
+
+.ma-sidebar-header {
+    border-bottom: 1px solid #1E293B;
+}
+
+.ma-sidebar .nb-sidebar-brand,
+.ma-sidebar .nb-brand-title {
+    color: #F8FAFC;
+}
+
+.ma-console-tag {
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #FBBF24;
+}
+
+.ma-sidebar .nb-nav-heading {
+    color: #94A3B8;
+}
+
+.ma-sidebar .nb-nav-section + .nb-nav-section {
+    border-top: 1px solid #1E293B;
+}
+
+.ma-sidebar .nb-nav-link {
+    color: #CBD5E1;
+}
+
+.ma-sidebar .nb-nav-link:hover {
+    background-color: #1E293B;
+    color: #FFFFFF;
+}
+
+.ma-sidebar .nb-nav-link.is-active {
+    background-color: #2563EB;
+    border-color: #3B82F6;
+    color: #FFFFFF;
+}
+
+.ma-sidebar .nb-nav-link.is-active i {
+    color: #FFFFFF;
+}
+
+.ma-sidebar-footer {
+    background-color: #020617;
+    border-top: 1px solid #1E293B;
+    color: #F8FAFC;
+}
+
+.ma-muted {
+    color: #94A3B8;
+}
+
+.ma-topbar {
+    background-color: #FFFFFF;
+    border-bottom: 1px solid #CBD5E1;
+}
+
+.ma-pill-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background-color: #0F172A;
+    color: #FBBF24;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+}
+
+.ma-mobile-nav {
+    background-color: #0F172A;
+    border-top: 1px solid #1E293B;
+}
+
+.ma-mobile-nav .nb-mobile-nav-item {
+    color: #94A3B8;
+}
+
+.ma-mobile-nav .nb-mobile-nav-item.is-active {
+    background-color: #1E293B;
+    color: #FBBF24;
+}
+
+/* Controlled Support Access Banner (Customer App when inspected by Master Admin) */
+.ma-support-banner {
+    background-color: #FFFBEB;
+    border: 1px solid #F59E0B;
+    border-left: 4px solid #D97706;
+    border-radius: var(--nb-radius-sm);
+    padding: 0.75rem 1rem;
+    color: #78350F;
+}
+
+/* ==========================================================================
+   Public Commercial Landing Page
+   ========================================================================== */
+
+.saas-landing-nav {
+    background-color: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--nb-border);
+}
+
+.saas-hero {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+    border-bottom: 1px solid var(--nb-border);
+}
+
+/* ==========================================================================
+   Responsive Safeguards (Tablet & Mobile)
+   ========================================================================== */
+
+@media (max-width: 767.98px) {
+    .saas-action-item {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .saas-action-item .btn-nb {
+        width: 100%;
+        justify-content: center;
+    }
+}

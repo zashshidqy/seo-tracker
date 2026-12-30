@@ -22,6 +22,15 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
+        $user = $request->user();
+        if ($user?->isMasterAdmin()) {
+            return redirect()->intended(route('master-admin.dashboard'));
+        }
+
+        if ($user !== null && ! $user->hasVerifiedEmail()) {
+            return redirect()->route('verification.otp.show');
+        }
+
         return redirect()->intended(route('dashboard'));
     }
 

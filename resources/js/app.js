@@ -12,20 +12,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const shell = document.querySelector('.nb-shell');
     const collapseBtn = document.getElementById('nbSidebarCollapse');
 
-    // Desktop sidebar scroll position preservation across full-page navigation
-    const sidebarScroll = document.getElementById('nbSidebarScroll');
-    const sidebarScrollKey = 'nb-sidebar-scroll-top';
-    if (sidebarScroll) {
+    // Desktop sidebar scroll position preservation across full-page navigation (both Customer & Master Admin)
+    document.querySelectorAll('[data-sidebar-scroll]').forEach((sidebarScroll) => {
+        const storageKey = `nb-sidebar-scroll-top:${sidebarScroll.id || 'default'}`;
         const persistSidebarScroll = () => {
             try {
-                window.sessionStorage.setItem(sidebarScrollKey, String(Math.max(0, Math.round(sidebarScroll.scrollTop))));
+                window.sessionStorage.setItem(storageKey, String(Math.max(0, Math.round(sidebarScroll.scrollTop))));
             } catch {
                 // Ignore storage restrictions
             }
         };
 
         try {
-            const savedRaw = window.sessionStorage.getItem(sidebarScrollKey);
+            const savedRaw = window.sessionStorage.getItem(storageKey);
             if (savedRaw !== null && /^\d+$/.test(savedRaw)) {
                 sidebarScroll.scrollTop = Number(savedRaw);
             }
@@ -33,7 +32,6 @@ document.addEventListener('DOMContentLoaded', () => {
             // Ignore storage restrictions
         }
 
-        // Only scroll active item into view if it is currently outside the sidebar scroll viewport
         const activeNavLink = sidebarScroll.querySelector('.nb-nav-link.is-active');
         if (activeNavLink) {
             const containerRect = sidebarScroll.getBoundingClientRect();
@@ -53,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
         window.addEventListener('pagehide', persistSidebarScroll);
-    }
+    });
 
     // Desktop collapsible sidebar persisted in localStorage
     const collapseStorageKey = 'nb-sidebar-collapsed';
@@ -159,16 +157,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Prevent accidental double submission on forms marked with data-submit-lock
+    // Prevent accidental double submission on forms marked with data-submit-lock (and safely reset on bfcache back)
     document.querySelectorAll('form[data-submit-lock]').forEach((form) => {
         form.addEventListener('submit', () => {
             const submitButton = form.querySelector('button[type="submit"]');
             if (submitButton && !submitButton.disabled) {
+                submitButton.dataset.originalHtml = submitButton.innerHTML;
                 submitButton.disabled = true;
                 const loadingText = submitButton.getAttribute('data-loading-text');
                 if (loadingText) {
                     submitButton.textContent = loadingText;
                 }
+            }
+        });
+    });
+
+    window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) {
+            return;
+        }
+        document.querySelectorAll('form[data-submit-lock] button[type="submit"]').forEach((btn) => {
+            if (btn.dataset.originalHtml) {
+                btn.innerHTML = btn.dataset.originalHtml;
+                btn.disabled = false;
             }
         });
     });

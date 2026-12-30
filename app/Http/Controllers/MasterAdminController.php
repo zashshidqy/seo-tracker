@@ -21,6 +21,7 @@ use App\Services\Monitoring\SystemHealthService;
 use App\Services\Subscriptions\CompanyEntitlementService;
 use App\Services\Subscriptions\PaymentGatewayInterface;
 use App\Services\Subscriptions\SubscriptionSettingsService;
+use App\Services\Tenancy\TenantContextService;
 use Database\Seeders\SaasCatalogSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,6 +40,7 @@ class MasterAdminController extends Controller
         private readonly SystemHealthService $healthService,
         private readonly PaymentGatewayInterface $paymentGateway,
         private readonly ActivityLogger $activityLogger,
+        private readonly TenantContextService $tenantContext,
     ) {}
 
     public function dashboard(): View
@@ -474,5 +476,113 @@ class MasterAdminController extends Controller
                 ->latest('id')
                 ->paginate(30),
         ]);
+    }
+
+    public function directory(Request $request): View
+    {
+        $tab = in_array((string) $request->query('tab', 'users'), ['users', 'websites'], true)
+            ? (string) $request->query('tab', 'users')
+            : 'users';
+        $search = trim((string) $request->query('q', ''));
+
+        $users = User::query()
+            ->with(['companyMemberships.company:id,name'])
+            ->when($search !== '', function ($q) use ($search): void {
+                $q->where(function ($sub) use ($search): void {
+                    $sub->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                });
+            })
+            ->latest('id')
+            ->paginate(20, ['*'], 'users_page')
+            ->withQueryString();
+
+        $websites = Website::query()
+            ->with(['company:id,name'])
+            ->withCount(['articles as active_articles_count' => fn ($q) => $q->where('is_active', true)])
+            ->when($search !== '', function ($q) use ($search): void {
+                $q->where(function ($sub) use ($search): void {
+                    $sub->where('name', 'like', "%{$search}%")
+                        ->orWhere('domain', 'like', "%{$search}%");
+                });
+            })
+            ->latest('id')
+            ->paginate(20, ['*'], 'websites_page')
+            ->withQueryString();
+
+        return view('master-admin.directory', [
+            'tab' => $tab,
+            'search' => $search,
+            'users' => $users,
+            'websites' => $websites,
+        ]);
+    }
+
+    public function platform(): View
+    {
+        return view('master-admin.platform', [
+            'emailConfig' => $this->emailConfig->publicConfig(),
+            'subscriptionMode' => $this->subscriptionSettings->mode(),
+            'paymentGateway' => $this->paymentGateway,
+            'features' => [
+                'ai_assistant' => (bool) config('seo.features.ai_assistant', false),
+                'ranking_monitor_beta' => (bool) config('seo.features.ranking_monitor_beta', true),
+                'keyword_monitor' => (bool) config('seo.features.keyword_monitor', false),
+                'article_performance' => (bool) config('seo.features.article_performance', false),
+            ],
+        ]);
+    }
+
+    public function system(): View
+    {
+        return view('master-admin.system', [
+            'health' => $this->healthService->snapshot(),
+            'pendingJobs' => DB::table('jobs')->count(),
+            'failedJobs' => DB::table('failed_jobs')->count(),
+            'recentFailedJobs' => DB::table('failed_jobs')->orderByDesc('id')->limit(10)->get(),
+        ]);
+    }
+
+    public function account(Request $request): View
+    {
+        return view('master-admin.account', [
+            'user' => $request->user(),
+            'recentMasterLogs' => ActivityLog::query()
+                ->where('user_id', $request->user()->id)
+                ->where('is_platform_event', true)
+                ->latest('id')
+                ->limit(15)
+                ->get(),
+        ]);
+    }
+
+    public function enterSupportMode(Request $request, Company $company): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:300'],
+        ], [
+            'reason.required' => 'Alasan akses support wajib diisi untuk audit trail.',
+            'reason.min' => 'Alasan akses support minimal 5 karakter.',
+        ]);
+
+        $this->tenantContext->enterSupportMode(
+            masterAdmin: $request->user(),
+            company: $company,
+            reason: (string) $validated['reason'],
+            request: $request,
+        );
+
+        return redirect()
+            ->route('dashboard')
+            ->with('status', "Mode Support Master Admin aktif untuk {$company->name}. Seluruh aktivitas tercatat pada Platform Audit Logs.");
+    }
+
+    public function exitSupportMode(Request $request): RedirectResponse
+    {
+        $companyId = $this->tenantContext->exitSupportMode($request->user(), $request);
+
+        return redirect()
+            ->route($companyId ? 'master-admin.companies.show' : 'master-admin.dashboard', $companyId ? ['company' => $companyId] : [])
+            ->with('status', 'Anda telah keluar dari Mode Support dan kembali ke Master Admin Console.');
     }
 }

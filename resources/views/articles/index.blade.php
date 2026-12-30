@@ -82,47 +82,60 @@
 
     @can('create', App\Models\Article::class)
         <div class="nb-action-bar justify-content-start justify-content-md-end mb-3">
+            <x-nb.button :href="route('articles.create')" variant="primary" size="sm" icon="bi-plus-lg">
+                Tambah Artikel
+            </x-nb.button>
             <form method="POST" action="{{ route('articles.sync-wordpress-posts') }}" data-submit-lock>
                 @csrf
-                <x-nb.button type="submit" variant="primary" size="sm" icon="bi-wordpress" loading-text="Sinkronisasi Posts...">
+                <x-nb.button type="submit" size="sm" icon="bi-wordpress" loading-text="Sinkronisasi Posts...">
                     Sync WordPress Posts
                 </x-nb.button>
             </form>
-            <x-nb.button :href="route('articles.create')" size="sm" icon="bi-plus-lg">
-                Tambah Artikel
-            </x-nb.button>
-            <x-nb.button
-                variant="secondary"
-                size="sm"
-                icon="bi-filetype-csv"
-                data-bs-toggle="modal"
-                data-bs-target="#importCsvModal"
-            >
-                Import CSV
-            </x-nb.button>
-            <x-nb.button
-                variant="support"
-                size="sm"
-                icon="bi-diagram-3-fill"
-                data-bs-toggle="modal"
-                data-bs-target="#importSitemapModal"
-            >
-                Import Sitemap
-            </x-nb.button>
-            @if (($untitledCount ?? 0) > 0)
-                <form method="POST" action="{{ route('articles.backfill-titles') }}" data-submit-lock>
-                    @csrf
-                    <x-nb.button type="submit" size="sm" icon="bi-card-heading" data-loading-text="Mengambil Judul...">
-                        Ambil Judul Kosong ({{ $untitledCount }})
-                    </x-nb.button>
-                </form>
-            @endif
-            <form method="POST" action="{{ route('articles.sync-yoast-keywords') }}" data-submit-lock>
-                @csrf
-                <x-nb.button type="submit" size="sm" icon="bi-key-fill" loading-text="Sinkronisasi Yoast...">
-                    Sync Yoast Keyword{{ ($missingKeywordCount ?? 0) > 0 ? ' ('.$missingKeywordCount.' kosong)' : '' }}
-                </x-nb.button>
-            </form>
+            <div class="dropdown">
+                <button
+                    class="btn-nb btn-nb-sm dropdown-toggle"
+                    type="button"
+                    id="nbArticleBulkActions"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                >
+                    <i class="bi bi-sliders2" aria-hidden="true"></i>
+                    <span>Import &amp; Sinkronisasi</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end nb-dropdown p-2" aria-labelledby="nbArticleBulkActions" style="min-width: 240px;">
+                    <li>
+                        <button type="button" class="dropdown-item rounded" data-bs-toggle="modal" data-bs-target="#importCsvModal">
+                            <i class="bi bi-filetype-csv me-2" aria-hidden="true"></i>Import CSV
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="dropdown-item rounded" data-bs-toggle="modal" data-bs-target="#importSitemapModal">
+                            <i class="bi bi-diagram-3-fill me-2" aria-hidden="true"></i>Import Sitemap
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <form method="POST" action="{{ route('articles.sync-yoast-keywords') }}" data-submit-lock>
+                            @csrf
+                            <button type="submit" class="dropdown-item rounded" data-loading-text="Sinkronisasi Yoast...">
+                                <i class="bi bi-key-fill me-2" aria-hidden="true"></i>
+                                Sync Yoast Keyword{{ ($missingKeywordCount ?? 0) > 0 ? ' ('.$missingKeywordCount.' kosong)' : '' }}
+                            </button>
+                        </form>
+                    </li>
+                    @if (($untitledCount ?? 0) > 0)
+                        <li>
+                            <form method="POST" action="{{ route('articles.backfill-titles') }}" data-submit-lock>
+                                @csrf
+                                <button type="submit" class="dropdown-item rounded" data-loading-text="Mengambil Judul...">
+                                    <i class="bi bi-card-heading me-2" aria-hidden="true"></i>
+                                    Ambil Judul Kosong ({{ $untitledCount }})
+                                </button>
+                            </form>
+                        </li>
+                    @endif
+                </ul>
+            </div>
         </div>
     @endcan
 

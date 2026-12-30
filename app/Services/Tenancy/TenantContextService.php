@@ -17,18 +17,108 @@ class TenantContextService
 {
     public const SESSION_KEY = 'active_company_id';
 
+    public const SUPPORT_COMPANY_SESSION_KEY = 'master_support_company_id';
+
+    public const SUPPORT_REASON_SESSION_KEY = 'master_support_reason';
+
     public function __construct(
         private readonly ActivityLogger $activityLogger,
     ) {}
 
     /**
-     * Resolve the active company strictly from the user's verified active memberships.
+     * Return active Controlled Support Mode metadata when a Master Admin is inspecting a tenant.
+     *
+     * @return array{company: Company, reason: string}|null
+     */
+    public function supportContext(?User $user, ?Request $request = null): ?array
+    {
+        if ($user === null || ! $user->isMasterAdmin() || $request === null || ! $request->hasSession()) {
+            return null;
+        }
+
+        $companyId = $request->session()->get(self::SUPPORT_COMPANY_SESSION_KEY);
+        if (! is_numeric($companyId) || (int) $companyId <= 0) {
+            return null;
+        }
+
+        $company = Company::query()->find((int) $companyId);
+        if ($company === null) {
+            $request->session()->forget([self::SUPPORT_COMPANY_SESSION_KEY, self::SUPPORT_REASON_SESSION_KEY]);
+
+            return null;
+        }
+
+        return [
+            'company' => $company,
+            'reason' => (string) $request->session()->get(self::SUPPORT_REASON_SESSION_KEY, 'Support'),
+        ];
+    }
+
+    public function enterSupportMode(User $masterAdmin, Company $company, string $reason, Request $request): void
+    {
+        abort_unless($masterAdmin->isMasterAdmin(), 403);
+
+        $cleanReason = trim($reason);
+        $request->session()->put(self::SUPPORT_COMPANY_SESSION_KEY, $company->id);
+        $request->session()->put(self::SUPPORT_REASON_SESSION_KEY, $cleanReason);
+        $request->session()->forget(WebsiteAccessService::SESSION_KEY);
+
+        $this->activityLogger->log(
+            action: 'master_admin.support_access_started',
+            actor: $masterAdmin,
+            subject: $company,
+            metadata: [
+                'company_id' => $company->id,
+                'company_slug' => $company->slug,
+                'reason' => $cleanReason,
+            ],
+            ipAddress: $request->ip(),
+            companyId: $company->id,
+            isPlatformEvent: true,
+        );
+    }
+
+    public function exitSupportMode(User $masterAdmin, Request $request): ?int
+    {
+        abort_unless($masterAdmin->isMasterAdmin(), 403);
+
+        $companyId = $request->session()->get(self::SUPPORT_COMPANY_SESSION_KEY);
+        $request->session()->forget([
+            self::SUPPORT_COMPANY_SESSION_KEY,
+            self::SUPPORT_REASON_SESSION_KEY,
+            WebsiteAccessService::SESSION_KEY,
+        ]);
+
+        if (is_numeric($companyId) && (int) $companyId > 0) {
+            $this->activityLogger->log(
+                action: 'master_admin.support_access_ended',
+                actor: $masterAdmin,
+                metadata: ['company_id' => (int) $companyId],
+                ipAddress: $request->ip(),
+                companyId: (int) $companyId,
+                isPlatformEvent: true,
+            );
+
+            return (int) $companyId;
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve the active company strictly from the user's verified active memberships
+     * (or explicit Master Admin Controlled Support Mode session).
      * Frontend-supplied company IDs are NEVER trusted without membership validation.
      */
     public function resolveActiveCompany(?User $user, ?Request $request = null): ?Company
     {
         if ($user === null) {
             return null;
+        }
+
+        $support = $this->supportContext($user, $request);
+        if ($support !== null) {
+            return $support['company'];
         }
 
         $candidateIds = array_filter([

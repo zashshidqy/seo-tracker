@@ -90,6 +90,34 @@
         </div>
     </div>
 
+    {{-- Clear Two-Part Architecture Guide: Website Connection vs Google Search Console --}}
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-md-6">
+            <div class="nb-card p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                    <span class="fw-bold small"><i class="bi bi-globe2 text-primary me-1" aria-hidden="true"></i>Bagian A — Website Connection</span>
+                    <x-nb.badge :variant="$website->verification_status->badgeVariant()">{{ $website->verification_status->label() }}</x-nb.badge>
+                </div>
+                <p class="small text-muted mb-0">
+                    Untuk membaca &amp; menganalisis halaman website Anda (Domain, Platform, Verifikasi Kepemilikan, Sitemap, Crawler, dan Penemuan Artikel).
+                </p>
+            </div>
+        </div>
+        <div class="col-12 col-md-6">
+            <div class="nb-card p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                    <span class="fw-bold small"><i class="bi bi-google text-primary me-1" aria-hidden="true"></i>Bagian B — Google Search Console</span>
+                    <x-nb.badge :variant="$website->isGscConnected() ? 'pass' : ($website->gsc_connection_status === 'manual_csv' ? 'warning' : 'neutral')">
+                        {{ $website->isGscConnected() ? 'Terhubung' : ($website->gsc_connection_status === 'manual_csv' ? 'CSV Import' : 'Belum Terhubung') }}
+                    </x-nb.badge>
+                </div>
+                <p class="small text-muted mb-0">
+                    Untuk membaca performa pencarian Google (Clicks, Impressions, CTR, Average Position) melalui Service Account, OAuth, atau Import CSV gratis.
+                </p>
+            </div>
+        </div>
+    </div>
+
     @if ($website->platform->requiresJsRenderingNote())
         <x-nb.alert variant="info" title="Catatan Crawler untuk {{ $website->platform->label() }}" class="mb-4">
             Generic Website Connector membaca HTML publik yang dikirim server (SSR/SSG). Jika konten hanya dirender oleh JavaScript di browser (CSR murni), sebagian metadata mungkin tidak terbaca oleh crawler HTML standar.

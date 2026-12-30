@@ -23,11 +23,14 @@ class FoundationTest extends TestCase
         $this->assertSame([80, 443], config('seo.crawler.allowed_ports'));
     }
 
-    public function test_home_redirects_guest_to_login(): void
+    public function test_home_renders_commercial_landing_page_for_guests(): void
     {
         $response = $this->get('/');
 
-        $response->assertRedirect(route('login'));
+        $response->assertOk();
+        $response->assertSee('SEO TRACKER');
+        $response->assertSee(route('login'));
+        $response->assertSee(route('register'));
     }
 
     public function test_home_redirects_authenticated_user_to_dashboard(): void

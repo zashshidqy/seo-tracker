@@ -28,15 +28,20 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RankingMonitorController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeoIssueController;
+use App\Http\Controllers\SeoToolsController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WebsiteConnectionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return auth()->check()
-        ? redirect()->route('dashboard')
-        : redirect()->route('login');
+    if (auth()->check()) {
+        return auth()->user()?->isMasterAdmin()
+            ? redirect()->route('master-admin.dashboard')
+            : redirect()->route('dashboard');
+    }
+
+    return view('landing');
 })->name('home');
 
 Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
@@ -159,9 +164,21 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
         Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
+        Route::get('/directory', [MasterAdminController::class, 'directory'])->name('directory.index');
+        Route::get('/platform', [MasterAdminController::class, 'platform'])->name('platform.index');
+        Route::get('/system', [MasterAdminController::class, 'system'])->name('system.index');
+        Route::get('/account', [MasterAdminController::class, 'account'])->name('account.index');
+
+        // Controlled Support Access Mode (mandatory reason + immutable audit log + explicit exit)
+        Route::post('/companies/{company}/support-enter', [MasterAdminController::class, 'enterSupportMode'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('companies.support-enter');
+        Route::post('/support-exit', [MasterAdminController::class, 'exitSupportMode'])
+            ->name('support-exit');
     });
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/seo-tools', [SeoToolsController::class, 'index'])->name('seo-tools.index');
     Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
     Route::get('/jobs/status', [JobStatusController::class, 'index'])->name('jobs.status');
 
