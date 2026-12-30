@@ -78,6 +78,7 @@ class PasswordOtpResetController extends Controller
 
         return view('auth.forgot-password-verify', [
             'email' => $email,
+            'maskedEmail' => RegisteredUserController::maskEmail($email),
         ]);
     }
 

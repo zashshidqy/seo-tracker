@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\EmailDeliveryLog;
 use App\Models\EmailOtp;
 use App\Models\User;
 use App\Services\ActivityLogger;
@@ -68,14 +69,22 @@ class RegisteredUserController extends Controller
                 bypassCooldown: true,
             );
 
-            $statusMessage = $issued['delivery']->status === 'sent'
-                ? 'Akun berhasil dibuat. Kode OTP verifikasi 6 digit telah dikirim ke email Anda.'
-                : 'Akun berhasil dibuat, namun pengiriman email OTP mengalami kendala provider. Anda dapat mencoba kirim ulang OTP setelah konfigurasi email siap.';
-        } catch (RuntimeException $e) {
-            $statusMessage = $e->getMessage();
-        }
+            $deliveryStatus = $issued['delivery']->status;
+            if ($deliveryStatus === TransactionalEmailService::STATUS_SENT_TO_PROVIDER) {
+                return redirect()->route('verification.otp.show')
+                    ->with('status', 'Akun berhasil dibuat. Kode OTP 6 digit telah diterima mail provider untuk dikirim ke email Anda. Periksa kotak masuk atau folder spam.');
+            }
 
-        return redirect()->route('verification.otp.show')->with('status', $statusMessage);
+            if ($deliveryStatus === TransactionalEmailService::STATUS_LOG_ONLY) {
+                return redirect()->route('verification.otp.show')
+                    ->with('error', 'Akun berhasil dibuat, namun Email Provider server masih pada mode LOG (belum dikonfigurasi ke SMTP/Resend/Brevo) sehingga email tidak terkirim ke Gmail. Hubungi Master Admin untuk mengaktifkan Email Configuration.');
+            }
+
+            return redirect()->route('verification.otp.show')
+                ->with('error', 'Akun berhasil dibuat, namun pengiriman email OTP gagal pada provider: '.($issued['delivery']->error_message ?: 'Periksa konfigurasi email server.'));
+        } catch (RuntimeException $e) {
+            return redirect()->route('verification.otp.show')->with('error', $e->getMessage());
+        }
     }
 
     public function showVerification(Request $request): View|RedirectResponse
@@ -89,9 +98,17 @@ class RegisteredUserController extends Controller
             return redirect()->route($user->active_company_id ? 'dashboard' : 'onboarding.index');
         }
 
+        $latestDelivery = EmailDeliveryLog::query()
+            ->where('recipient_email', $user->email)
+            ->where('template_key', 'email_verification_otp')
+            ->latest('id')
+            ->first();
+
         return view('auth.verify-email-otp', [
             'email' => $user->email,
+            'maskedEmail' => self::maskEmail($user->email),
             'cooldown' => $this->otpService->remainingCooldownSeconds($user->email, EmailOtp::PURPOSE_EMAIL_VERIFICATION),
+            'latestDelivery' => $latestDelivery,
         ]);
     }
 
@@ -156,13 +173,32 @@ class RegisteredUserController extends Controller
                 ipAddress: $request->ip(),
             );
 
-            if ($issued['delivery']->status !== 'sent') {
-                return back()->with('error', 'Pengiriman email OTP gagal pada provider email. Silakan coba lagi beberapa saat lagi.');
+            if ($issued['delivery']->status === TransactionalEmailService::STATUS_LOG_ONLY) {
+                return back()->with('error', 'Email Provider masih pada mode LOG sehingga OTP belum dapat dikirim ke Gmail. Minta Master Admin mengonfigurasi SMTP/Resend/Brevo.');
             }
 
-            return back()->with('status', 'Kode OTP verifikasi baru telah dikirim ke email Anda. Kode lama kini tidak berlaku.');
+            if ($issued['delivery']->status !== TransactionalEmailService::STATUS_SENT_TO_PROVIDER) {
+                return back()->with('error', 'Pengiriman email OTP gagal pada provider email: '.($issued['delivery']->error_message ?: 'Silakan coba lagi beberapa saat lagi.'));
+            }
+
+            return back()->with('status', 'Kode OTP verifikasi baru telah diterima provider untuk dikirim ke email Anda. Kode lama kini tidak berlaku.');
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
+    }
+
+    public static function maskEmail(string $email): string
+    {
+        if (! str_contains($email, '@')) {
+            return $email;
+        }
+
+        [$local, $domain] = explode('@', $email, 2);
+        $len = strlen($local);
+        if ($len <= 2) {
+            return substr($local, 0, 1).'***@'.$domain;
+        }
+
+        return substr($local, 0, 2).str_repeat('*', min(5, max(2, $len - 3))).substr($local, -1).'@'.$domain;
     }
 }

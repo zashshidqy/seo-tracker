@@ -17,7 +17,7 @@
 
             <div class="nb-card-body">
                 <p class="small text-muted mb-4">
-                    Sistem internal perusahaan. Masuk menggunakan akun yang didaftarkan oleh Administrator.
+                    Masuk ke workspace {{ config('app.name', 'SEO TRACKER') }} untuk mengelola audit SEO, website, dan performa Google Search Console.
                 </p>
 
                 @if (! empty($maintenanceStatus['enabled']))
@@ -69,15 +69,26 @@
                             <label for="password" class="nb-label mb-0">Password</label>
                             <a href="{{ route('password.request') }}" class="small fw-semibold text-decoration-underline">Lupa password?</a>
                         </div>
-                        <input
-                            id="password"
-                            type="password"
-                            name="password"
-                            class="form-control nb-input @error('password') is-invalid @enderror"
-                            required
-                            autocomplete="current-password"
-                            placeholder="Masukkan password akun"
-                        >
+                        <div class="input-group">
+                            <input
+                                id="password"
+                                type="password"
+                                name="password"
+                                class="form-control nb-input @error('password') is-invalid @enderror"
+                                required
+                                autocomplete="current-password"
+                                placeholder="Masukkan password akun"
+                            >
+                            <button
+                                type="button"
+                                class="btn-nb btn-nb-sm"
+                                data-password-toggle="password"
+                                aria-label="Tampilkan atau sembunyikan password"
+                                aria-pressed="false"
+                            >
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
                         @error('password')
                             <div class="nb-error-text" role="alert">{{ $message }}</div>
                         @enderror

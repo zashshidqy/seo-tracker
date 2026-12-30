@@ -24,7 +24,7 @@
                 @endif
 
                 <p class="small text-muted mb-3">
-                    Masukkan kode OTP 6 digit yang dikirim ke <strong>{{ $email }}</strong>. Maksimal 5 percobaan per kode.
+                    Masukkan kode OTP 6 digit yang dikirim ke <strong>{{ $maskedEmail ?? $email }}</strong>. Maksimal 5 percobaan per kode.
                 </p>
 
                 <form method="POST" action="{{ route('password.otp.verify') }}" data-submit-lock novalidate>
@@ -40,6 +40,7 @@
                             pattern="[0-9]{6}"
                             maxlength="6"
                             autocomplete="one-time-code"
+                            data-otp-input
                             class="form-control nb-input text-center fw-bold fs-4 @error('otp') is-invalid @enderror"
                             style="letter-spacing: 0.45em;"
                             required

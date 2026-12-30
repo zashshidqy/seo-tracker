@@ -184,6 +184,60 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Password visibility toggle buttons (Auth forms)
+    document.querySelectorAll('[data-password-toggle]').forEach((toggleBtn) => {
+        toggleBtn.addEventListener('click', () => {
+            const targetId = toggleBtn.getAttribute('data-password-toggle');
+            const input = targetId ? document.getElementById(targetId) : null;
+            if (!input) {
+                return;
+            }
+            const show = input.getAttribute('type') === 'password';
+            input.setAttribute('type', show ? 'text' : 'password');
+            toggleBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+            const icon = toggleBtn.querySelector('i');
+            if (icon) {
+                icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+            }
+        });
+    });
+
+    // 6-digit OTP numeric-only input & paste sanitizer (smooth mobile & desktop UX)
+    document.querySelectorAll('[data-otp-input]').forEach((otpInput) => {
+        const sanitize = () => {
+            const digits = (otpInput.value || '').replace(/\D/g, '').slice(0, 6);
+            if (otpInput.value !== digits) {
+                otpInput.value = digits;
+            }
+        };
+        otpInput.addEventListener('input', sanitize);
+        otpInput.addEventListener('paste', () => {
+            window.setTimeout(sanitize, 0);
+        });
+    });
+
+    // Live 60s resend OTP countdown timer
+    document.querySelectorAll('[data-resend-countdown]').forEach((resendBtn) => {
+        let remaining = Number.parseInt(resendBtn.getAttribute('data-resend-countdown') || '0', 10);
+        if (!Number.isFinite(remaining) || remaining <= 0) {
+            return;
+        }
+        const label = resendBtn.querySelector('[data-resend-label]');
+        resendBtn.disabled = true;
+        const timer = window.setInterval(() => {
+            remaining -= 1;
+            if (remaining <= 0) {
+                window.clearInterval(timer);
+                resendBtn.disabled = false;
+                if (label) {
+                    label.textContent = 'Kirim Ulang Kode OTP';
+                }
+            } else if (label) {
+                label.textContent = `Kirim ulang (${remaining}d)`;
+            }
+        }, 1000);
+    });
+
     // Copy-to-clipboard buttons for AI recommendations & meta tags
     document.querySelectorAll('[data-copy-text]').forEach((button) => {
         button.addEventListener('click', async () => {

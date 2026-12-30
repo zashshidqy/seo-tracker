@@ -10,15 +10,25 @@
                     <x-nb.brand-logo size="lg" />
                     <div class="min-w-0">
                         <h1 class="nb-card-title fs-5 mb-0">Verifikasi Email Anda</h1>
-                        <div class="small fw-semibold">Masukkan Kode OTP 6 Digit</div>
+                        <div class="small text-muted">Masukkan Kode OTP 6 Digit</div>
                     </div>
                 </div>
             </div>
 
             <div class="nb-card-body">
                 <p class="small text-muted mb-3">
-                    Kami telah mengirimkan kode verifikasi 6 digit ke <strong>{{ $email }}</strong>. Kode berlaku selama 10 menit dan hanya dapat digunakan sekali.
+                    Masukkan kode verifikasi 6 digit yang dikirim ke <strong>{{ $maskedEmail ?? $email }}</strong>. Kode berlaku 10 menit dan hanya dapat digunakan sekali.
                 </p>
+
+                @if (isset($latestDelivery) && $latestDelivery && in_array($latestDelivery->status, ['log_only', 'failed'], true))
+                    <div class="nb-alert nb-alert-warning mb-3" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill flex-shrink-0" aria-hidden="true"></i>
+                        <div class="small">
+                            <strong>Status Pengiriman Email: {{ $latestDelivery->status === 'log_only' ? 'Mode Lokal (Belum Terkirim ke Gmail)' : 'Gagal di Provider' }}</strong><br>
+                            {{ $latestDelivery->error_message ?: 'Pengiriman email mengalami kendala. Silakan coba kirim ulang setelah provider aktif.' }}
+                        </div>
+                    </div>
+                @endif
 
                 @if (session('status'))
                     <div class="nb-alert nb-alert-pass mb-3" role="status">
@@ -47,12 +57,14 @@
                             pattern="[0-9]{6}"
                             maxlength="6"
                             autocomplete="one-time-code"
+                            data-otp-input
                             class="form-control nb-input text-center fw-bold fs-4 @error('otp') is-invalid @enderror"
                             style="letter-spacing: 0.45em;"
                             required
                             autofocus
                             placeholder="000000"
                         >
+                        <div class="small text-muted mt-1">Anda dapat menempel (paste) langsung 6 digit kode dari email.</div>
                         @error('otp')
                             <div class="nb-error-text" role="alert">{{ $message }}</div>
                         @enderror
@@ -64,12 +76,17 @@
                     </button>
                 </form>
 
-                <div class="mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top border-dark">
-                    <form method="POST" action="{{ route('verification.otp.resend') }}">
+                <div class="mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top">
+                    <form method="POST" action="{{ route('verification.otp.resend') }}" data-submit-lock>
                         @csrf
-                        <button type="submit" class="btn-nb btn-nb-sm" @disabled($cooldown > 0)>
+                        <button
+                            type="submit"
+                            class="btn-nb btn-nb-sm"
+                            data-resend-countdown="{{ (int) $cooldown }}"
+                            @disabled($cooldown > 0)
+                        >
                             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-                            <span>{{ $cooldown > 0 ? "Kirim ulang ({$cooldown}d)" : 'Kirim Ulang Kode OTP' }}</span>
+                            <span data-resend-label>{{ $cooldown > 0 ? "Kirim ulang ({$cooldown}d)" : 'Kirim Ulang Kode OTP' }}</span>
                         </button>
                     </form>
 
@@ -77,7 +94,7 @@
                         @csrf
                         <button type="submit" class="btn-nb btn-nb-sm">
                             <i class="bi bi-box-arrow-left" aria-hidden="true"></i>
-                            <span>Keluar</span>
+                            <span>Ganti Akun / Keluar</span>
                         </button>
                     </form>
                 </div>
