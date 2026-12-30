@@ -8,12 +8,13 @@
         'dashboard' => request()->routeIs('dashboard', 'monitoring.index'),
         'articles' => request()->routeIs('articles.*'),
         'seo_tools' => request()->routeIs(
+            'seo-analysis.*',
             'audits.*',
             'seo-issues.*',
             'ranking-monitor.*',
             'ai.*'
         ),
-        'performance' => request()->routeIs('performance.index', 'google.sync-runs.index', 'keyword-inventory.*'),
+        'performance' => request()->routeIs('performance.index', 'google.sync-runs.index', 'keyword-inventory.*', 'competitors.*'),
         'more' => request()->routeIs(
             'reports.*',
             'websites.*',
@@ -104,6 +105,13 @@
             </button>
         </div>
         <div class="nb-sheet-grid">
+            <a href="{{ route('seo-analysis.index') }}" class="nb-sheet-link {{ request()->routeIs('seo-analysis.*') ? 'is-active' : '' }}">
+                <i class="bi bi-speedometer2" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">SEO Analysis Hub</div>
+                    <div class="small text-muted">5 pilar kesehatan &amp; halaman</div>
+                </div>
+            </a>
             <a href="{{ route('audits.index') }}" class="nb-sheet-link {{ request()->routeIs('audits.index', 'audits.show') ? 'is-active' : '' }}">
                 <i class="bi bi-search" aria-hidden="true"></i>
                 <div>
@@ -190,6 +198,13 @@
                 <div>
                     <div class="fw-bold">Keyword Inventory</div>
                     <div class="small text-muted">Inventaris keyword website</div>
+                </div>
+            </a>
+            <a href="{{ route('competitors.index') }}" class="nb-sheet-link {{ request()->routeIs('competitors.*') ? 'is-active' : '' }}">
+                <i class="bi bi-binoculars" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">Competitor Analysis</div>
+                    <div class="small text-muted">Kompetitor &amp; compare page</div>
                 </div>
             </a>
             <a href="{{ route('reports.index') }}" class="nb-sheet-link {{ request()->routeIs('reports.*') ? 'is-active' : '' }}">

@@ -122,9 +122,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Collapsible sidebar navigation groups (e.g. SEO Tools for Staff & Management)
+    // Collapsible sidebar navigation groups (strictly independent of top-level items & active route state)
     document.querySelectorAll('[data-nav-accordion]').forEach((toggle) => {
-        toggle.addEventListener('click', () => {
+        toggle.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+
             const targetId = toggle.getAttribute('data-nav-accordion');
             if (!targetId) {
                 return;
@@ -137,6 +140,13 @@ document.addEventListener('DOMContentLoaded', () => {
             submenu.classList.toggle('d-none', !willOpen);
             toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
             toggle.closest('.nb-nav-group')?.classList.toggle('is-open', willOpen);
+        });
+    });
+
+    // Prevent submenu link clicks from bubbling to parent accordion toggles
+    document.querySelectorAll('.nb-nav-submenu a.nb-nav-link').forEach((sublink) => {
+        sublink.addEventListener('click', (event) => {
+            event.stopPropagation();
         });
     });
 

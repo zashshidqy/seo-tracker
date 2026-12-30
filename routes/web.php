@@ -14,6 +14,7 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\CompanyInvitationController;
 use App\Http\Controllers\CompanyVerificationController;
 use App\Http\Controllers\CompanyWorkspaceController;
+use App\Http\Controllers\CompetitorIntelligenceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GscPerformanceController;
@@ -30,6 +31,8 @@ use App\Http\Controllers\OperationsMonitorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RankingMonitorController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SeoAnalysisController;
+use App\Http\Controllers\SeoImprovementController;
 use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SeoToolsController;
 use App\Http\Controllers\SettingController;
@@ -246,6 +249,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('/serp-provider', [MasterAdminController::class, 'updateSerpProvider'])
             ->middleware('throttle:sensitive-mutations')
             ->name('serp-provider.update');
+        Route::post('/serp-provider/test', [MasterAdminController::class, 'testSerpProvider'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('serp-provider.test');
 
         Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
         Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
@@ -263,6 +269,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/seo-analysis', [SeoAnalysisController::class, 'index'])->name('seo-analysis.index');
+    Route::get('/competitors', [CompetitorIntelligenceController::class, 'index'])->name('competitors.index');
+    Route::post('/competitors/toggle-domain', [CompetitorIntelligenceController::class, 'toggleDomainStatus'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('competitors.toggle-domain');
     Route::get('/seo-tools', [SeoToolsController::class, 'index'])->name('seo-tools.index');
     Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
     Route::get('/jobs/status', [JobStatusController::class, 'index'])->name('jobs.status');
@@ -372,10 +383,16 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/audits/{audit}/status', [AuditController::class, 'status'])->name('audits.status');
     Route::get('/audits/{audit}', [AuditController::class, 'show'])->name('audits.show');
 
-    // SEO Issues Workflow
+    // SEO Issues Workflow & Improvement Tracking (Before/After Validate Fix)
     Route::get('/seo-issues', [SeoIssueController::class, 'index'])->name('seo-issues.index');
     Route::get('/seo-issues/{issue}', [SeoIssueController::class, 'show'])->name('seo-issues.show');
     Route::patch('/seo-issues/{issue}', [SeoIssueController::class, 'update'])->name('seo-issues.update');
+    Route::post('/articles/{article}/improvements', [SeoImprovementController::class, 'store'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('articles.improvements.store');
+    Route::post('/improvements/{improvementLog}/validate-fix', [SeoImprovementController::class, 'validateFix'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('improvements.validate-fix');
 
     // GSC Performance & Sync
     Route::get('/performance', [GscPerformanceController::class, 'index'])->name('performance.index');

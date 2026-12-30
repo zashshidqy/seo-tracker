@@ -180,4 +180,12 @@ class Article extends Model
     {
         return $this->hasOne(Audit::class)->latestOfMany();
     }
+
+    /**
+     * @return HasMany<SeoImprovementLog, $this>
+     */
+    public function improvementLogs(): HasMany
+    {
+        return $this->hasMany(SeoImprovementLog::class);
+    }
 }

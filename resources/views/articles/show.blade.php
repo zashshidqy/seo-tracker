@@ -256,4 +256,154 @@
             </tr>
         @endforelse
     </x-nb.table>
+
+    {{-- Native SEO Intelligence Findings (Critical / Needs Improvement / Opportunities / Passed) --}}
+    @if (! empty($findings) && ($article->latestAudit !== null))
+        <div class="mt-4">
+            <x-nb.card title="Temuan Audit SEO Mandiri (Snapshot #{{ $article->latestAudit->id }})" subtitle="Analisis berbasis bukti HTML teraudit — independen dari plugin Yoast SEO / Rank Math.">
+                @if (! empty($findings['pillars']))
+                    <div class="row g-2 mb-4">
+                        @foreach ($findings['pillars'] as $p)
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 border rounded bg-light h-100">
+                                    <div class="small text-muted">{{ $p['label'] }}</div>
+                                    <div class="fw-bold fs-5 tabular-nums">{{ $p['score'] !== null ? number_format((float) $p['score'], 1).'/100' : '—' }}</div>
+                                    <x-nb.badge :variant="$p['variant']">{{ $p['status'] }}</x-nb.badge>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+
+                <div class="row g-3">
+                    @php
+                        $findingBuckets = [
+                            ['key' => 'critical', 'label' => 'Critical', 'variant' => 'fail', 'icon' => 'bi-x-octagon-fill'],
+                            ['key' => 'needs_improvement', 'label' => 'Needs Improvement', 'variant' => 'warning', 'icon' => 'bi-exclamation-triangle-fill'],
+                            ['key' => 'optimization_opportunities', 'label' => 'Optimization Opportunities', 'variant' => 'info', 'icon' => 'bi-lightbulb-fill'],
+                            ['key' => 'passed', 'label' => 'Passed', 'variant' => 'pass', 'icon' => 'bi-check-circle-fill'],
+                        ];
+                    @endphp
+                    @foreach ($findingBuckets as $bucket)
+                        @php $items = $findings[$bucket['key']] ?? []; @endphp
+                        <div class="col-12 col-lg-6">
+                            <div class="border rounded p-3 h-100 bg-white">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                    <span class="fw-bold small">
+                                        <i class="bi {{ $bucket['icon'] }} me-1" aria-hidden="true"></i>{{ $bucket['label'] }}
+                                    </span>
+                                    <x-nb.badge :variant="$bucket['variant']">{{ count($items) }}</x-nb.badge>
+                                </div>
+                                @if (empty($items))
+                                    <p class="small text-muted mb-0">Tidak ada item pada kategori ini.</p>
+                                @else
+                                    <ul class="list-unstyled mb-0 d-flex flex-column gap-2 small">
+                                        @foreach (array_slice($items, 0, 6) as $f)
+                                            <li class="pb-2 border-bottom">
+                                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-1">
+                                                    <span class="fw-semibold">{{ $f['check_key'] }}</span>
+                                                    <x-nb.badge variant="neutral">{{ $f['evidence_type'] }}</x-nb.badge>
+                                                </div>
+                                                <div class="text-dark">{{ $f['message'] }}</div>
+                                                @if (! empty($f['recommendation']) && $bucket['key'] !== 'passed')
+                                                    <div class="text-muted mt-1"><i class="bi bi-arrow-return-right me-1" aria-hidden="true"></i>{{ $f['recommendation'] }}</div>
+                                                @endif
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </x-nb.card>
+        </div>
+    @endif
+
+    {{-- SEO Improvement Tracking (Before & After Workflow + Validate Fix) --}}
+    <div class="mt-4">
+        <x-nb.card title="SEO Improvement Tracking (Before & After)" subtitle="Catat perubahan yang sudah Anda terapkan di website, lalu jalankan Validate Fix (Re-crawl) untuk memverifikasi dampaknya secara objektif.">
+            @can('update', $article)
+                <form method="POST" action="{{ route('articles.improvements.store', $article) }}" class="row g-2 align-items-end mb-4" data-submit-lock>
+                    @csrf
+                    <div class="col-12 col-md-5">
+                        <label for="imp_action" class="nb-label">Perubahan yang Diterapkan</label>
+                        <input id="imp_action" type="text" name="action_taken" class="form-control nb-input" required maxlength="255" placeholder="Contoh: Menambahkan meta description 150 karakter & memperbaiki H2">
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label for="imp_issue" class="nb-label">Terkait Issue (Opsional)</label>
+                        <select id="imp_issue" name="seo_issue_id" class="form-select nb-input">
+                            <option value="">Umum / Multi-perbaikan</option>
+                            @foreach ($openIssues ?? [] as $iss)
+                                <option value="{{ $iss->id }}">[{{ strtoupper((string) $iss->severity?->value) }}] {{ $iss->issue_key }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <button type="submit" class="btn-nb btn-nb-primary w-100" data-loading-text="Menyimpan...">
+                            <i class="bi bi-journal-plus" aria-hidden="true"></i>
+                            <span>Catat Perbaikan</span>
+                        </button>
+                    </div>
+                </form>
+            @endcan
+
+            @if (($improvementLogs ?? collect())->isEmpty())
+                <x-nb.state
+                    variant="empty"
+                    icon="bi-arrow-left-right"
+                    title="Belum ada catatan perbaikan untuk halaman ini"
+                    description="Catat perbaikan SEO yang Anda lakukan agar sistem dapat membandingkan snapshot sebelum dan sesudah re-crawl."
+                />
+            @else
+                <div class="table-responsive">
+                    <table class="table nb-table mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th>Tindakan Perbaikan</th>
+                                <th class="text-end">Before → After</th>
+                                <th>Observasi</th>
+                                <th class="text-end">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($improvementLogs as $log)
+                                @php
+                                    $bScore = $log->before_snapshot['seo_score'] ?? null;
+                                    $aScore = $log->after_snapshot['seo_score'] ?? null;
+                                @endphp
+                                <tr>
+                                    <td class="text-nowrap text-muted">{{ $log->implemented_at?->format('d M Y H:i') }}</td>
+                                    <td>
+                                        <div class="fw-bold">{{ $log->action_taken }}</div>
+                                        @if ($log->outcome_summary)
+                                            <div class="text-muted mt-1">{{ $log->outcome_summary }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="text-end text-nowrap tabular-nums fw-semibold">
+                                        {{ $bScore !== null ? number_format((float) $bScore, 1) : '—' }}
+                                        &rarr;
+                                        {{ $aScore !== null ? number_format((float) $aScore, 1) : 'Menunggu' }}
+                                    </td>
+                                    <td><x-nb.badge :variant="$log->outcomeBadgeVariant()">{{ $log->outcomeLabel() }}</x-nb.badge></td>
+                                    <td class="text-end text-nowrap">
+                                        @can('audit', $article)
+                                            <form method="POST" action="{{ route('improvements.validate-fix', $log) }}" data-submit-lock>
+                                                @csrf
+                                                <button type="submit" class="btn-nb btn-nb-sm btn-nb-outline" data-loading-text="Re-crawling...">
+                                                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                                                    <span>Validate Fix</span>
+                                                </button>
+                                            </form>
+                                        @endcan
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </x-nb.card>
+    </div>
 @endsection

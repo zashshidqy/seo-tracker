@@ -22,6 +22,8 @@
             'articles.import.csv',
             'articles.import.sitemap'
         ),
+        'seo_analysis' => request()->routeIs('seo-analysis.*'),
+        'competitors' => request()->routeIs('competitors.*'),
         'seo_tools_hub' => request()->routeIs('seo-tools.index'),
         'seo_checker' => request()->routeIs('audits.index', 'audits.show'),
         'audit_history' => request()->routeIs('audits.compare'),
@@ -57,6 +59,8 @@
     ];
 
     $seoToolsGroupActive = $navActive['seo_tools_hub']
+        || $navActive['seo_analysis']
+        || $navActive['competitors']
         || $navActive['seo_checker']
         || $navActive['audit_history']
         || $navActive['seo_issues']
@@ -64,10 +68,10 @@
         || ($featureRankingBeta && $navActive['ranking_monitor'])
         || ($featureAiAssistant && ($navActive['ai_assistant'] || $navActive['ai_usage']));
 
-    $adminConfigGroupActive = $navActive['websites']
-        || $navActive['google_connection']
+    // ONLY items rendered inside #nbAdminSettingsSubmenu may auto-open System & Settings.
+    // Top-level links like Website Connections and User Management MUST NOT open System & Settings!
+    $adminConfigGroupActive = $navActive['google_connection']
         || $navActive['settings']
-        || $navActive['users']
         || $navActive['monitoring']
         || $navActive['operations']
         || $navActive['data_management']
@@ -129,6 +133,11 @@
                         </button>
                         <ul id="nbAdminSeoToolsSubmenu" class="nb-nav-submenu {{ $seoToolsGroupActive ? '' : 'd-none' }}" aria-label="Submenu SEO Tools">
                             <li>
+                                <a href="{{ route('seo-analysis.index') }}" class="nb-nav-link{{ $navActive['seo_analysis'] ? ' is-active' : '' }}" @if($navActive['seo_analysis']) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left"><i class="bi bi-speedometer2" aria-hidden="true"></i><span class="nb-sidebar-text">SEO Analysis Hub</span></span>
+                                </a>
+                            </li>
+                            <li>
                                 <a href="{{ route('audits.index') }}" class="nb-nav-link{{ $navActive['seo_checker'] ? ' is-active' : '' }}" @if($navActive['seo_checker']) aria-current="page" @endif>
                                     <span class="nb-nav-link-left"><i class="bi bi-search" aria-hidden="true"></i><span class="nb-sidebar-text">SEO Checker</span></span>
                                 </a>
@@ -146,6 +155,11 @@
                             <li>
                                 <a href="{{ route('keyword-inventory.index') }}" class="nb-nav-link{{ $navActive['keyword_inventory'] ? ' is-active' : '' }}" @if($navActive['keyword_inventory']) aria-current="page" @endif>
                                     <span class="nb-nav-link-left"><i class="bi bi-key-fill" aria-hidden="true"></i><span class="nb-sidebar-text">Keyword Inventory</span></span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="{{ route('competitors.index') }}" class="nb-nav-link{{ $navActive['competitors'] ? ' is-active' : '' }}" @if($navActive['competitors']) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left"><i class="bi bi-binoculars" aria-hidden="true"></i><span class="nb-sidebar-text">Competitor Analysis</span></span>
                                 </a>
                             </li>
                             @if($featureRankingBeta)
@@ -350,6 +364,18 @@
                             </li>
                             <li>
                                 <a
+                                    href="{{ route('seo-analysis.index') }}"
+                                    class="nb-nav-link nb-nav-sublink {{ $navActive['seo_analysis'] ? 'is-active' : '' }}"
+                                    @if($navActive['seo_analysis']) aria-current="page" @endif
+                                >
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-speedometer2" aria-hidden="true"></i>
+                                        <span class="nb-sidebar-text">SEO Analysis Hub</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a
                                     href="{{ route('audits.index') }}"
                                     class="nb-nav-link nb-nav-sublink {{ $navActive['seo_checker'] ? 'is-active' : '' }}"
                                     @if($navActive['seo_checker']) aria-current="page" @endif
@@ -393,6 +419,18 @@
                                     <span class="nb-nav-link-left">
                                         <i class="bi bi-key-fill" aria-hidden="true"></i>
                                         <span class="nb-sidebar-text">Keyword Inventory</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a
+                                    href="{{ route('competitors.index') }}"
+                                    class="nb-nav-link nb-nav-sublink {{ $navActive['competitors'] ? 'is-active' : '' }}"
+                                    @if($navActive['competitors']) aria-current="page" @endif
+                                >
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-binoculars" aria-hidden="true"></i>
+                                        <span class="nb-sidebar-text">Competitor Analysis</span>
                                     </span>
                                 </a>
                             </li>

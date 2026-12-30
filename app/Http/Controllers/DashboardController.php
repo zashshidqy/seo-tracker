@@ -83,14 +83,52 @@ class DashboardController extends Controller
             ->whereIn('severity', [IssueSeverity::Critical->value, IssueSeverity::High->value])
             ->count();
 
+        $missingMetaIssues = SeoIssue::query()
+            ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
+            ->where('status', IssueStatus::Open->value)
+            ->where('issue_key', 'like', '%meta_description%')
+            ->count();
+
+        $brokenOrLinkIssues = SeoIssue::query()
+            ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
+            ->where('status', IssueStatus::Open->value)
+            ->where(function ($q): void {
+                $q->where('issue_key', 'like', '%link%')
+                    ->orWhere('issue_key', 'like', '%http_status%')
+                    ->orWhere('issue_key', 'like', '%canonical%');
+            })
+            ->count();
+
         if ($articlesCount === 0) {
             $actionItems[] = [
                 'priority' => 'medium',
                 'icon' => 'bi-file-earmark-plus',
-                'title' => 'Tambahkan atau sinkronkan artikel',
-                'description' => 'Impor artikel dari WordPress, Sitemap, atau CSV untuk mulai menjalankan audit SEO on-page.',
-                'cta_label' => 'Kelola Artikel',
+                'title' => 'Tambahkan atau sinkronkan halaman website',
+                'description' => 'Impor halaman dari Sitemap, WordPress, atau CSV untuk mulai menjalankan audit SEO mandiri.',
+                'cta_label' => 'Kelola Halaman',
                 'cta_url' => route('articles.index'),
+            ];
+        }
+
+        if ($missingMetaIssues > 0) {
+            $actionItems[] = [
+                'priority' => 'high',
+                'icon' => 'bi-card-text',
+                'title' => number_format($missingMetaIssues).' halaman perlu perbaikan meta description',
+                'description' => 'Fakta terdeteksi dari audit HTML: meta description kosong atau tidak optimal memengaruhi CTR di Google.',
+                'cta_label' => 'Perbaiki Meta',
+                'cta_url' => route('seo-issues.index', ['status' => 'open']),
+            ];
+        }
+
+        if ($brokenOrLinkIssues > 0) {
+            $actionItems[] = [
+                'priority' => 'high',
+                'icon' => 'bi-link-45deg',
+                'title' => number_format($brokenOrLinkIssues).' temuan internal link, canonical, atau status HTTP',
+                'description' => 'Periksa struktur link dan kesehatan teknis halaman agar crawler dapat mengindeks dengan baik.',
+                'cta_label' => 'Tinjau Teknis',
+                'cta_url' => route('seo-issues.index', ['status' => 'open']),
             ];
         }
 
@@ -99,7 +137,7 @@ class DashboardController extends Controller
                 'priority' => 'high',
                 'icon' => 'bi-exclamation-triangle-fill',
                 'title' => number_format($criticalOpenIssues).' masalah SEO prioritas tinggi terbuka',
-                'description' => 'Tinjau daftar issue kritikal & tinggi yang paling berdampak pada kualitas SEO artikel Anda.',
+                'description' => 'Tinjau daftar issue kritikal & tinggi yang paling berdampak pada kualitas SEO halaman Anda.',
                 'cta_label' => 'Tangani SEO Issues',
                 'cta_url' => route('seo-issues.index'),
             ];

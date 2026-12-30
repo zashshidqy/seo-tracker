@@ -16,6 +16,7 @@ use App\Services\Articles\ArticleTitleBackfillService;
 use App\Services\Articles\CsvArticleImporter;
 use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\FocusKeywordSyncService;
+use App\Services\Seo\NativeSeoIntelligenceService;
 use App\Services\Settings\ApplicationSettingsService;
 use App\Services\Sitemap\SitemapImporter;
 use App\Services\Tenancy\TenantContextService;
@@ -105,20 +106,31 @@ class ArticleController extends Controller
         ]);
     }
 
-    public function show(Request $request, Article $article): View
+    public function show(Request $request, Article $article, NativeSeoIntelligenceService $intelligence): View
     {
         Gate::authorize('view', $article);
         $this->tenantContext->assertBelongsToActiveCompany($request->user(), $article->company_id, $request);
 
-        $article->load(['creator:id,name', 'latestAudit']);
+        $article->load(['creator:id,name', 'latestAudit.checks', 'latestAudit.issues']);
         $recentAudits = $article->audits()
             ->latest('id')
             ->limit(10)
             ->get();
 
+        $findings = $intelligence->categorizeAuditFindings($article->latestAudit);
+        $improvementLogs = $article->improvementLogs()
+            ->with(['baselineAudit:id,seo_score', 'validatedAudit:id,seo_score', 'seoIssue:id,issue_key,title', 'user:id,name'])
+            ->latest('id')
+            ->limit(10)
+            ->get();
+        $openIssues = $article->latestAudit?->issues->where('status.value', 'open')->values() ?? collect();
+
         return view('articles.show', [
             'article' => $article,
             'recentAudits' => $recentAudits,
+            'findings' => $findings,
+            'improvementLogs' => $improvementLogs,
+            'openIssues' => $openIssues,
         ]);
     }
 
