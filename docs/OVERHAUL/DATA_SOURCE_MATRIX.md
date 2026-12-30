@@ -1,0 +1,13 @@
+# Data Source & Honesty Matrix — SEO TRACKER
+
+| Informasi yang Ditampilkan | Sumber Data Aktual | Status Ketersediaan | Aturan Kejujuran yang Ditegakkan |
+|---|---|---|---|
+| **Technical & On-Page SEO Checks (21 Rules)** | Native HTML Crawler (`SafeHttpFetcher` + `HtmlDocumentParser`) | Selalu tersedia untuk halaman publik (Own & Competitor) | Berjalan tanpa wajib Yoast/Rank Math; setiap temuan wajib memuat bukti HTML. |
+| **5-Pillar Native SEO Indicators** | Agregasi terversi (`native-seo-v2.0`) dari `audit_checks` + GSC 30 hari | Tersedia setelah minimal 1 halaman teraudit | Diberi disclaimer eksplisit: **bukan Google Ranking Score**. |
+| **Indexability Signal** | HTTP status, header `X-Robots-Tag`, `<meta name="robots">`, & `robots.txt` | Tersedia per halaman teraudit | Dilabeli `Crawlable (Google Index Status Unknown)`, `Blocked by Robots`, `Noindex Detected`, atau `Indexability Concern` — tidak pernah mengklaim status indeks Google pasti dari crawler saja. |
+| **Page Performance (Response Time, HTML Size, Scripts/Images)** | HTTP timing & ukuran payload crawler (`Crawler Observation`) | Tersedia untuk Own & Competitor | Dilabeli tegas `Crawler Observation`; CrUX Field Data ditandai `Not Available`. |
+| **Clicks, Impressions, CTR, GSC Average Position (Own Website)** | Google Search Console API (`GscSearchAnalyticsClient`) atau CSV Import resmi | Tersedia bila properti GSC terhubung | GSC Average Position dipertahankan dalam desimal asli dan **tidak pernah** dicampur dengan posisi SERP organik; perbandingan 7/28 hari memperhitungkan jeda 2–3 hari GSC. |
+| **Competitor GSC Clicks / Impressions / Traffic** | Tidak ada akses properti privat kompetitor | Tidak tersedia | Selalu menampilkan **`Private Search Performance Data — Not Available`** (tanpa angka estimasi traffic palsu). |
+| **Autonomous Competitor Discovery** | Topik konten sendiri + GSC queries → `SearxngDiscoveryProvider` / `DuckDuckGoDiscoveryProvider` / observasi tersimpan | Gratis & otomatis | Hasil discovery **tidak pernah** diklaim sebagai posisi ranking Google; confidence `High` minimal membutuhkan ≥ 3 keyword overlap. |
+| **Competitor Weekly Changes** | Perbandingan faktual `page_metrics` antar snapshot crawl (`WebsiteChangeLog`) | Otomatis mingguan (100% gratis) | Perubahan HTML/konten dipisahkan tegas dari perubahan ranking. |
+| **Organic SERP Position (`#1..#30` / `Not Found in Top N`)** | Manual/CSV SERP Import atau adapter SERP terverifikasi bila dikonfigurasi | Opsional (`Requires Configuration` untuk API) | Tidak menggunakan posisi `0`; perbandingan mingguan wajib pada konteks (`country/language/device/provider`) yang identik. |

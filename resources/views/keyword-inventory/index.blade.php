@@ -48,25 +48,19 @@
             @endif
         </x-nb.state>
     @else
-        {{-- Real Keyword Overview Metrics --}}
+        {{-- Real Keyword Overview Metrics (Max 4 Clean Summary Cards) --}}
         <div class="row g-3 mb-4">
-            <div class="col-6 col-md-4 col-xl-2">
+            <div class="col-6 col-xl-3">
                 <x-nb.metric-card label="Total Keyword" :value="number_format($overview['total'])" icon="bi-key-fill" accent="primary" />
             </div>
-            <div class="col-6 col-md-4 col-xl-2">
-                <x-nb.metric-card label="Dengan Clicks" :value="number_format($overview['with_clicks'])" icon="bi-cursor-fill" accent="support" />
+            <div class="col-6 col-xl-3">
+                <x-nb.metric-card label="Dengan Clicks (GSC)" :value="number_format($overview['with_clicks'])" icon="bi-cursor-fill" :meta="number_format($overview['with_impressions']).' dengan impressions'" />
             </div>
-            <div class="col-6 col-md-4 col-xl-2">
-                <x-nb.metric-card label="Dengan Impressions" :value="number_format($overview['with_impressions'])" icon="bi-eye-fill" accent="secondary" />
+            <div class="col-6 col-xl-3">
+                <x-nb.metric-card label="Tren Meningkat" :value="number_format($overview['rising'])" icon="bi-graph-up-arrow" meta="vs periode sebelumnya" />
             </div>
-            <div class="col-6 col-md-4 col-xl-2">
-                <x-nb.metric-card label="Meningkat" :value="number_format($overview['rising'])" icon="bi-graph-up-arrow" meta="vs sync sebelumnya" />
-            </div>
-            <div class="col-6 col-md-4 col-xl-2">
-                <x-nb.metric-card label="Menurun" :value="number_format($overview['declining'])" icon="bi-graph-down-arrow" meta="vs sync sebelumnya" />
-            </div>
-            <div class="col-6 col-md-4 col-xl-2">
-                <x-nb.metric-card label="Belum Ada Data" :value="number_format($overview['without_fresh_data'])" icon="bi-clock-history" meta="Belum tersinkron" />
+            <div class="col-6 col-xl-3">
+                <x-nb.metric-card label="Tren Menurun" :value="number_format($overview['declining'])" icon="bi-graph-down-arrow" :meta="number_format($overview['without_fresh_data']).' belum tersinkron'" />
             </div>
         </div>
 

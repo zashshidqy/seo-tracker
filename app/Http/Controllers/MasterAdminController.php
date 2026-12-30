@@ -17,6 +17,8 @@ use App\Models\User;
 use App\Models\Website;
 use App\Models\WizardDraft;
 use App\Services\ActivityLogger;
+use App\Services\Discovery\FreeDiscoveryConfigService;
+use App\Services\Discovery\FreeSearchDiscoveryManager;
 use App\Services\Email\EmailProviderConfigService;
 use App\Services\Email\TransactionalEmailService;
 use App\Services\Google\OAuth\GoogleIntegrationConfigService;
@@ -1008,8 +1010,8 @@ class MasterAdminController extends Controller
             'summary' => $this->serpConfig->summary(),
             'providers' => $this->serpConfig->all(),
             'adapters' => app(SerpProviderRegistry::class)->all(),
-            'providers' => $this->serpConfig->all(),
-            'adapters' => app(SerpProviderRegistry::class)->all(),
+            'freeDiscovery' => app(FreeDiscoveryConfigService::class)->summary(),
+            'freeDiscoveryStatuses' => app(FreeSearchDiscoveryManager::class)->providerStatuses(),
         ]);
     }
 

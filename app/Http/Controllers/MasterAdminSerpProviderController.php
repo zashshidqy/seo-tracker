@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\SerpProviderConfig;
 use App\Services\ActivityLogger;
+use App\Services\Discovery\FreeDiscoveryConfigService;
+use App\Services\Discovery\FreeSearchDiscoveryManager;
 use App\Services\Serp\SerpConnectionTester;
 use App\Services\Serp\SerpCredentialManager;
 use App\Services\Serp\SerpProviderConfigService;
@@ -135,6 +137,46 @@ class MasterAdminSerpProviderController extends Controller
         }
 
         return $this->back('Provider dihapus. Snapshot historis tetap menyimpan identitas provider-nya.');
+    }
+
+    public function updateFreeDiscovery(Request $request, FreeDiscoveryConfigService $freeConfig): RedirectResponse
+    {
+        $validated = $request->validate([
+            'searxng_url' => ['nullable', 'string', 'max:500'],
+            'duckduckgo_enabled' => ['nullable', 'boolean'],
+        ]);
+
+        try {
+            $freeConfig->save(
+                searxngUrl: $validated['searxng_url'] ?? null,
+                duckDuckGoEnabled: $request->boolean('duckduckgo_enabled'),
+                actor: $request->user(),
+                ipAddress: $request->ip(),
+            );
+        } catch (\InvalidArgumentException $e) {
+            return $this->back($e->getMessage(), false);
+        }
+
+        return $this->back('Konfigurasi Free Search Discovery berhasil disimpan.');
+    }
+
+    public function testFreeDiscovery(Request $request, FreeSearchDiscoveryManager $manager): RedirectResponse
+    {
+        $res = $manager->discover('seo audit tools', 'id', 5);
+
+        $this->activityLogger->log(
+            action: 'master_admin.free_discovery.tested',
+            actor: $request->user(),
+            metadata: ['ok' => $res['ok'], 'source' => $res['source'], 'count' => count($res['results'])],
+            ipAddress: $request->ip(),
+            isPlatformEvent: true,
+        );
+
+        if ($res['ok']) {
+            return $this->back("Free Discovery berhasil via {$res['source']} (".count($res['results']).' hasil publik diterima).');
+        }
+
+        return $this->back('Sumber Free Discovery belum mengembalikan hasil. Periksa URL SearXNG atau koneksi jaringan.', false);
     }
 
     private function back(string $message, bool $ok = true): RedirectResponse

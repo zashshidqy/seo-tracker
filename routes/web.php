@@ -254,6 +254,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->middleware('throttle:sensitive-mutations')
             ->name('serp-provider.test');
         Route::middleware('throttle:sensitive-mutations')->prefix('serp-providers')->name('serp-providers.')->group(function () {
+            Route::put('/free-discovery', [MasterAdminSerpProviderController::class, 'updateFreeDiscovery'])->name('free-discovery.update');
+            Route::post('/free-discovery/test', [MasterAdminSerpProviderController::class, 'testFreeDiscovery'])->name('free-discovery.test');
             Route::post('/', [MasterAdminSerpProviderController::class, 'store'])->name('store');
             Route::put('/{serpProvider}', [MasterAdminSerpProviderController::class, 'update'])->name('update');
             Route::post('/{serpProvider}/test', [MasterAdminSerpProviderController::class, 'test'])->name('test');

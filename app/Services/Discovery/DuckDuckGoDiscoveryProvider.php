@@ -13,6 +13,8 @@ class DuckDuckGoDiscoveryProvider implements FreeSearchDiscoveryInterface
 {
     public const ENDPOINT = 'https://api.duckduckgo.com/';
 
+    public function __construct(private readonly FreeDiscoveryConfigService $configService) {}
+
     public function key(): string
     {
         return 'duckduckgo_instant';
@@ -25,6 +27,10 @@ class DuckDuckGoDiscoveryProvider implements FreeSearchDiscoveryInterface
 
     public function isAvailable(): bool
     {
+        if ($this->configService !== null) {
+            return $this->configService->isDuckDuckGoEnabled();
+        }
+
         return (bool) config('seo.discovery.duckduckgo_enabled', true);
     }
 

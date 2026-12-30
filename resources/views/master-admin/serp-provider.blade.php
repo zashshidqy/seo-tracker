@@ -27,6 +27,40 @@
         </div>
     </div>
 
+    <x-nb.card title="Free Search Discovery (100% Gratis — Autonomous Competitor Discovery)" subtitle="Sumber discovery gratis untuk menemukan kompetitor tanpa paid SERP API dan tanpa Google scraping." class="mb-4">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            @foreach ($freeDiscoveryStatuses ?? [] as $fds)
+                <x-nb.badge :variant="$fds['available'] ? 'pass' : 'neutral'">
+                    {{ $fds['label'] }}: {{ $fds['available'] ? 'Siap' : 'Belum Diatur' }}
+                </x-nb.badge>
+            @endforeach
+        </div>
+        <form method="POST" action="{{ route('master-admin.serp-providers.free-discovery.update') }}" class="row g-3 align-items-end" data-submit-lock>
+            @csrf
+            @method('PUT')
+            <div class="col-12 col-md-6">
+                <label class="nb-label" for="searxng_url">Self-Hosted SearXNG Base URL (Opsional)</label>
+                <input id="searxng_url" type="url" name="searxng_url" value="{{ old('searxng_url', $freeDiscovery['searxng_url'] ?? '') }}" class="form-control nb-input" placeholder="https://searx.perusahaan-anda.id">
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="form-check mb-2">
+                    <input id="duckduckgo_enabled" type="checkbox" name="duckduckgo_enabled" value="1" class="form-check-input nb-checkbox" @checked($freeDiscovery['duckduckgo_enabled'] ?? true)>
+                    <label for="duckduckgo_enabled" class="form-check-label small fw-semibold">Aktifkan DuckDuckGo Instant Fallback (Gratis)</label>
+                </div>
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn-nb btn-nb-primary btn-nb-sm w-100" data-loading-text="Menyimpan...">Simpan</button>
+            </div>
+        </form>
+        <div class="mt-3 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span class="small text-muted">Uji ketersediaan sumber Free Discovery tanpa biaya request.</span>
+            <form method="POST" action="{{ route('master-admin.serp-providers.free-discovery.test') }}" data-submit-lock>
+                @csrf
+                <button type="submit" class="btn-nb btn-nb-sm btn-nb-outline" data-loading-text="Menguji...">Test Free Discovery</button>
+            </form>
+        </div>
+    </x-nb.card>
+
     <x-nb.card title="Provider Terkonfigurasi" subtitle="Status 'Connected' hanya muncul setelah Test Connection nyata berhasil.">
         @if ($providers->isEmpty())
             <x-nb.state variant="empty" icon="bi-plug" title="Belum ada provider" description="Tambahkan provider di bagian bawah. Tanpa provider, fitur GSC dan Manual SERP Import tetap berjalan." />

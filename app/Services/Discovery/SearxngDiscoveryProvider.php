@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Http;
  */
 class SearxngDiscoveryProvider implements FreeSearchDiscoveryInterface
 {
+    public function __construct(private readonly FreeDiscoveryConfigService $configService) {}
+
     public function key(): string
     {
         return 'searxng';
@@ -23,6 +25,10 @@ class SearxngDiscoveryProvider implements FreeSearchDiscoveryInterface
 
     public function baseUrl(): string
     {
+        if ($this->configService !== null) {
+            return $this->configService->searxngBaseUrl();
+        }
+
         return rtrim(trim((string) config('seo.discovery.searxng_url', env('SEARXNG_BASE_URL', ''))), '/');
     }
 

@@ -61,6 +61,28 @@
         </x-nb.alert>
     @endif
 
+    {{-- 6 Structured Report Presets (Phase 9 Reporting Reconstruction) --}}
+    <div class="d-flex flex-wrap gap-2 mb-4" role="navigation" aria-label="Jenis Laporan Cepat">
+        <a href="{{ route('reports.index', ['scope' => 'combined', 'period_type' => 'monthly']) }}" class="btn-nb btn-nb-sm {{ $scope === 'combined' && $activePeriodType->value === 'monthly' ? 'btn-nb-primary' : 'btn-nb-outline' }}">
+            <i class="bi bi-heart-pulse" aria-hidden="true"></i><span>Website Health Report</span>
+        </a>
+        <a href="{{ route('reports.index', ['scope' => 'seo_audit', 'period_type' => $activePeriodType->value]) }}" class="btn-nb btn-nb-sm {{ $scope === 'seo_audit' ? 'btn-nb-primary' : 'btn-nb-outline' }}">
+            <i class="bi bi-clipboard-check" aria-hidden="true"></i><span>Technical Audit Report</span>
+        </a>
+        <a href="{{ route('reports.index', ['scope' => 'seo_issues', 'period_type' => $activePeriodType->value]) }}" class="btn-nb btn-nb-sm {{ $scope === 'seo_issues' ? 'btn-nb-primary' : 'btn-nb-outline' }}">
+            <i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Article &amp; Issues Report</span>
+        </a>
+        <a href="{{ route('reports.index', ['scope' => 'gsc_performance', 'period_type' => $activePeriodType->value]) }}" class="btn-nb btn-nb-sm {{ $scope === 'gsc_performance' ? 'btn-nb-primary' : 'btn-nb-outline' }}">
+            <i class="bi bi-key" aria-hidden="true"></i><span>Keyword &amp; Search Report</span>
+        </a>
+        <a href="{{ route('reports.index', ['scope' => 'combined', 'period_type' => 'weekly']) }}" class="btn-nb btn-nb-sm {{ $scope === 'combined' && $activePeriodType->value === 'weekly' ? 'btn-nb-primary' : 'btn-nb-outline' }}">
+            <i class="bi bi-calendar-week" aria-hidden="true"></i><span>Weekly SEO Progress</span>
+        </a>
+        <a href="{{ route('competitors.index', ['tab' => 'compare']) }}" class="btn-nb btn-nb-sm btn-nb-outline">
+            <i class="bi bi-binoculars" aria-hidden="true"></i><span>Competitor Comparison Report</span>
+        </a>
+    </div>
+
     {{-- Period & Filter Controls --}}
     <x-nb.card class="mb-4" title="Periode & Filter Laporan">
         {{-- Period Type Tabs: Mingguan, Bulanan, Tahunan, Kustom --}}
