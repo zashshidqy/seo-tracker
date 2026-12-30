@@ -9,14 +9,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
+    'company_id',
     'user_id',
     'subscription_plan_id',
     'status',
+    'billing_cycle',
     'is_internal_exempt',
     'trial_starts_at',
     'trial_ends_at',
     'starts_at',
     'ends_at',
+    'grace_ends_at',
+    'cancelled_at',
+    'suspended_at',
+    'auto_renew',
     'custom_limits',
     'notes',
     'assigned_by',
@@ -31,10 +37,14 @@ class Subscription extends Model
         return [
             'status' => SubscriptionStatus::class,
             'is_internal_exempt' => 'boolean',
+            'auto_renew' => 'boolean',
             'trial_starts_at' => 'datetime',
             'trial_ends_at' => 'datetime',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'grace_ends_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'suspended_at' => 'datetime',
             'custom_limits' => 'array',
         ];
     }
@@ -63,6 +73,14 @@ class Subscription extends Model
         $planValue = $this->plan?->{$limitKey};
 
         return $planValue !== null ? (int) $planValue : null;
+    }
+
+    /**
+     * @return BelongsTo<Company, $this>
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
     }
 
     /**

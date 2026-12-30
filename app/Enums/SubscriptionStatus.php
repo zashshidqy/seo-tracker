@@ -7,6 +7,7 @@ enum SubscriptionStatus: string
     case Trial = 'trial';
     case Active = 'active';
     case PastDue = 'past_due';
+    case GracePeriod = 'grace_period';
     case Expired = 'expired';
     case Suspended = 'suspended';
     case Cancelled = 'cancelled';
@@ -18,6 +19,7 @@ enum SubscriptionStatus: string
             self::Trial => 'Trial',
             self::Active => 'Active',
             self::PastDue => 'Past Due',
+            self::GracePeriod => 'Grace Period',
             self::Expired => 'Expired',
             self::Suspended => 'Suspended',
             self::Cancelled => 'Cancelled',
@@ -30,14 +32,14 @@ enum SubscriptionStatus: string
         return match ($this) {
             self::Active, self::Internal => 'pass',
             self::Trial => 'info',
-            self::PastDue => 'warning',
+            self::PastDue, self::GracePeriod => 'warning',
             self::Expired, self::Suspended, self::Cancelled => 'fail',
         };
     }
 
     public function grantsAccess(): bool
     {
-        return in_array($this, [self::Trial, self::Active, self::Internal], true);
+        return in_array($this, [self::Trial, self::Active, self::GracePeriod, self::Internal], true);
     }
 
     /**
