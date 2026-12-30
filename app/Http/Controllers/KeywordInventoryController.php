@@ -311,6 +311,13 @@ class KeywordInventoryController extends Controller
 
         $competitorLookup = $this->competitorProvider->fetchCompetitors($keywordItem->keyword);
         $multiPropertyComparisons = $this->inventoryService->multiPropertyComparison($request->user(), $keywordItem);
+        $weeklyMovement = $this->serpSnapshotService->compareWeeklyMovement(
+            item: $keywordItem,
+            country: (string) ($latestSnapshot?->country ?: 'ID'),
+            language: (string) ($latestSnapshot?->language ?: 'id'),
+            device: (string) ($latestSnapshot?->device ?: 'desktop'),
+            location: $latestSnapshot?->location,
+        );
 
         return view('keyword-inventory.show', [
             'item' => $keywordItem,
@@ -327,6 +334,7 @@ class KeywordInventoryController extends Controller
             'competitorCandidates' => $competitorCandidates,
             'manualCompetitorUrls' => $manualCompetitorUrls,
             'multiPropertyComparisons' => $multiPropertyComparisons,
+            'weeklyMovement' => $weeklyMovement,
             'canMutate' => $this->canMutate($request->user()),
         ]);
     }

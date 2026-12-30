@@ -22,6 +22,7 @@ use App\Services\Email\TransactionalEmailService;
 use App\Services\Google\OAuth\GoogleIntegrationConfigService;
 use App\Services\Monitoring\SystemHealthService;
 use App\Services\Serp\SerpProviderConfigService;
+use App\Services\Serp\SerpSnapshotService;
 use App\Services\Subscriptions\CompanyEntitlementService;
 use App\Services\Subscriptions\PaymentGatewayInterface;
 use App\Services\Subscriptions\SubscriptionSettingsService;
@@ -1038,6 +1039,26 @@ class MasterAdminController extends Controller
         return redirect()
             ->route('master-admin.serp-provider.index')
             ->with('status', 'Konfigurasi SERP Provider berhasil diperbarui.');
+    }
+
+    public function testSerpProvider(Request $request, SerpSnapshotService $snapshotService): RedirectResponse
+    {
+        $result = $snapshotService->testActiveProviderConnection();
+
+        $this->activityLogger->log(
+            action: 'master_admin.serp_provider.tested',
+            actor: $request->user(),
+            metadata: [
+                'provider' => $result['provider'],
+                'ok' => $result['ok'],
+                'results_count' => $result['results_count'],
+            ],
+            ipAddress: $request->ip(),
+        );
+
+        return redirect()
+            ->route('master-admin.serp-provider.index')
+            ->with($result['ok'] ? 'status' : 'error', $result['message']);
     }
 
     public function emailProvider(): View

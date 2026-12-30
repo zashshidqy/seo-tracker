@@ -81,8 +81,11 @@ class GscPerformanceController extends Controller
             liveFetchOnExactRange: $useExactPeriod,
         );
 
+        $weeklyComparison = $this->queryService->buildWeeklyComparison($connection, $reportType);
+
         return view('performance.index', [
             'report' => $report,
+            'weeklyComparison' => $weeklyComparison,
             'periodRange' => $periodRange,
             'preset' => $preset,
             'reportType' => $reportType,

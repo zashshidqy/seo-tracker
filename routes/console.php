@@ -21,3 +21,9 @@ if ((bool) config('seo.features.keyword_monitor', false)) {
         ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
         ->withoutOverlapping();
 }
+
+// Weekly SERP Intelligence Engine tracking (strictly no-op unless Master Admin enabled SERP provider)
+Schedule::command('app:run-weekly-serp-tracking --limit=50')
+    ->weeklyOn(1, '04:00')
+    ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();

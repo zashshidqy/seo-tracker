@@ -736,6 +736,120 @@ class GscPerformanceQueryService
     }
 
     /**
+     * Build honest GSC Weekly & Monthly Complete-Days comparisons:
+     * - Previous 7 Complete Days vs Latest 7 Complete Days
+     * - Previous 28 Complete Days vs Latest 28 Complete Days
+     *
+     * Accounts for GSC's 2–3 day finalization lag (latest complete day = today - 3 days)
+     * and explicitly warns whenever synced coverage is incomplete.
+     *
+     * @return array{
+     *     available: bool,
+     *     lag_note: string,
+     *     windows: array<string, array<string, mixed>>
+     * }
+     */
+    public function buildWeeklyComparison(?GscConnection $connection, GscReportType $reportType = GscReportType::Web): array
+    {
+        $lagNote = 'Google Search Console memiliki jeda finalisasi data 2–3 hari. Perbandingan menggunakan hari lengkap terakhir agar tidak bias oleh hari parsial.';
+
+        if ($connection === null || ! $connection->isConnected() || blank($connection->property_url)) {
+            return [
+                'available' => false,
+                'lag_note' => $lagNote,
+                'windows' => [],
+            ];
+        }
+
+        $propertyHash = GscPerformanceRow::hashProperty((string) $connection->property_url);
+        $latestCompleteEnd = now()->subDays(3)->startOfDay();
+
+        $buildWindow = function (int $days, string $label) use ($connection, $propertyHash, $reportType, $latestCompleteEnd): array {
+            $currentEnd = $latestCompleteEnd->copy();
+            $currentStart = $currentEnd->copy()->subDays($days - 1);
+            $prevEnd = $currentStart->copy()->subDay();
+            $prevStart = $prevEnd->copy()->subDays($days - 1);
+
+            $rows = GscPerformanceRow::query()
+                ->where('connection_id', $connection->id)
+                ->where('property_hash', $propertyHash)
+                ->where('report_type', $reportType->value)
+                ->where('end_date', '>=', $prevStart->toDateString())
+                ->where('start_date', '<=', $currentEnd->toDateString())
+                ->get(['id', 'dimension_schema', 'dimensions', 'clicks', 'impressions', 'position'])
+                ->filter(static fn (GscPerformanceRow $r): bool => $r->dimension_schema === ['date']
+                    && is_string($r->dimensions['date'] ?? null)
+                    && $r->dimensions['date'] >= $prevStart->toDateString()
+                    && $r->dimensions['date'] <= $currentEnd->toDateString()
+                );
+
+            $aggregate = static function (Collection $slice): array {
+                $byDate = $slice->groupBy(static fn (GscPerformanceRow $r): string => (string) ($r->dimensions['date'] ?? ''));
+                $clicks = 0;
+                $impressions = 0;
+                $weightedPosSum = 0.0;
+
+                foreach ($byDate as $dateRows) {
+                    /** @var GscPerformanceRow $latest */
+                    $latest = $dateRows->sortByDesc('id')->first();
+                    $c = (int) $latest->clicks;
+                    $imp = (int) $latest->impressions;
+                    $clicks += $c;
+                    $impressions += $imp;
+                    $weightedPosSum += ((float) $latest->position) * max(0, $imp);
+                }
+
+                return [
+                    'days_present' => $byDate->count(),
+                    'clicks' => $clicks,
+                    'impressions' => $impressions,
+                    'ctr_pct' => $impressions > 0 ? round(($clicks / $impressions) * 100, 2) : null,
+                    'avg_position' => $impressions > 0 ? round($weightedPosSum / $impressions, 2) : null,
+                ];
+            };
+
+            $currentMetrics = $aggregate($rows->filter(
+                static fn (GscPerformanceRow $r): bool => ($r->dimensions['date'] ?? '') >= $currentStart->toDateString()
+                    && ($r->dimensions['date'] ?? '') <= $currentEnd->toDateString()
+            ));
+
+            $previousMetrics = $aggregate($rows->filter(
+                static fn (GscPerformanceRow $r): bool => ($r->dimensions['date'] ?? '') >= $prevStart->toDateString()
+                    && ($r->dimensions['date'] ?? '') <= $prevEnd->toDateString()
+            ));
+
+            $isIncomplete = $currentMetrics['days_present'] < $days || $previousMetrics['days_present'] < $days;
+
+            return [
+                'label' => $label,
+                'days' => $days,
+                'current_range' => $currentStart->format('d M').' – '.$currentEnd->format('d M Y'),
+                'previous_range' => $prevStart->format('d M').' – '.$prevEnd->format('d M Y'),
+                'current' => $currentMetrics,
+                'previous' => $previousMetrics,
+                'clicks_delta' => $currentMetrics['clicks'] - $previousMetrics['clicks'],
+                'impressions_delta' => $currentMetrics['impressions'] - $previousMetrics['impressions'],
+                'position_delta' => ($currentMetrics['avg_position'] !== null && $previousMetrics['avg_position'] !== null)
+                    ? round($previousMetrics['avg_position'] - $currentMetrics['avg_position'], 2)
+                    : null,
+                'is_incomplete' => $isIncomplete,
+                'incomplete_warning' => $isIncomplete
+                    ? "Periode belum lengkap ({$currentMetrics['days_present']}/{$days} hari terbaru, {$previousMetrics['days_present']}/{$days} hari pembanding tersinkron)."
+                    : null,
+            ];
+        };
+
+        return [
+            'available' => true,
+            'lag_note' => $lagNote,
+            'windows' => [
+                '7d' => $buildWindow(7, '7 Hari Lengkap Terakhir vs 7 Hari Sebelumnya'),
+                '28d' => $buildWindow(28, '28 Hari Lengkap Terakhir vs 28 Hari Sebelumnya'),
+            ],
+        ];
+    }
+
+    /**
      * @param  Collection<int, GscPerformanceRow>  $items
      */
     private function paginateCollection(Collection $items, int $perPage): ConcretePaginator

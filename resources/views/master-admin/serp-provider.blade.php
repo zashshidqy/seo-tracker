@@ -83,9 +83,28 @@
                 </div>
             </div>
 
-            <div class="d-flex justify-content-end mt-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4">
+                <div class="small text-muted">
+                    Jadwal mingguan otomatis (<code>app:run-weekly-serp-tracking</code>) hanya berjalan jika provider aktif &amp; kuota tersedia.
+                </div>
                 <button type="submit" class="btn-nb btn-nb-primary" data-loading-text="Menyimpan...">Simpan Konfigurasi SERP</button>
             </div>
         </form>
+
+        <hr class="my-4">
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="fw-bold small">Uji Koneksi SERP Provider</div>
+                <div class="small text-muted">Mengirim 1 query uji ringan (<code>seo audit checklist</code>, ID/id, Desktop) untuk memastikan kredensial dan kuota valid.</div>
+            </div>
+            <form method="POST" action="{{ route('master-admin.serp-provider.test') }}" data-submit-lock>
+                @csrf
+                <button type="submit" class="btn-nb btn-nb-outline btn-nb-sm" data-loading-text="Menguji koneksi..." @disabled(! $summary['enabled'])>
+                    <i class="bi bi-plug" aria-hidden="true"></i>
+                    <span>Test Connection</span>
+                </button>
+            </form>
+        </div>
     </x-nb.card>
 @endsection

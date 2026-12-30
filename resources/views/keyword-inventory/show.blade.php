@@ -104,6 +104,33 @@
                         @endforeach
                     </div>
 
+                    @if (! empty($weeklyMovement) && ($weeklyMovement['status'] ?? '') !== 'no_snapshot')
+                        <div class="p-3 mb-3 rounded border bg-light">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <span class="small fw-bold">Perbandingan Konteks Sama ({{ $weeklyMovement['context_label'] }})</span>
+                                <x-nb.badge :variant="$weeklyMovement['movement_variant']">{{ $weeklyMovement['movement_label'] }}</x-nb.badge>
+                            </div>
+                            <div class="row g-2 small">
+                                <div class="col-4">
+                                    <div class="text-muted">Previous</div>
+                                    <div class="fw-bold tabular-nums">
+                                        {{ $weeklyMovement['previous_position'] !== null ? '#'.$weeklyMovement['previous_position'] : ($weeklyMovement['previous_checked_at'] ? 'Not Found in Top '.$weeklyMovement['results_limit'] : '—') }}
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="text-muted">Current</div>
+                                    <div class="fw-bold tabular-nums">
+                                        {{ $weeklyMovement['current_position'] !== null ? '#'.$weeklyMovement['current_position'] : 'Not Found in Top '.$weeklyMovement['results_limit'] }}
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="text-muted">Movement</div>
+                                    <div class="fw-bold">{{ $weeklyMovement['movement_label'] }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
                     @if ($serpHistory->isEmpty())
                         <x-nb.state
                             variant="empty"

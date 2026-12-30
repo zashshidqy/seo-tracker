@@ -204,6 +204,58 @@
         </form>
     </x-nb.card>
 
+    @if (! empty($weeklyComparison['available']) && ! empty($weeklyComparison['windows']))
+        <x-nb.card title="Perbandingan Periode Lengkap (GSC)" :subtitle="$weeklyComparison['lag_note']" class="mb-4">
+            <div class="row g-3">
+                @foreach ($weeklyComparison['windows'] as $winKey => $win)
+                    <div class="col-12 col-lg-6">
+                        <div class="p-3 border rounded h-100 bg-white">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <span class="fw-bold small">{{ $win['label'] }}</span>
+                                <x-nb.badge :variant="$win['is_incomplete'] ? 'warning' : 'pass'">
+                                    {{ $win['is_incomplete'] ? 'Data Parsial' : 'Lengkap' }}
+                                </x-nb.badge>
+                            </div>
+                            <div class="small text-muted mb-2">
+                                Terbaru: <strong class="text-dark">{{ $win['current_range'] }}</strong> vs Pembanding: <strong class="text-dark">{{ $win['previous_range'] }}</strong>
+                            </div>
+                            <div class="row g-2 small">
+                                <div class="col-4">
+                                    <div class="text-muted">Clicks</div>
+                                    <div class="fw-bold tabular-nums">{{ number_format($win['current']['clicks']) }}</div>
+                                    <div class="{{ $win['clicks_delta'] > 0 ? 'text-success' : ($win['clicks_delta'] < 0 ? 'text-danger' : 'text-muted') }}">
+                                        {{ $win['clicks_delta'] > 0 ? '+' : '' }}{{ number_format($win['clicks_delta']) }}
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="text-muted">Impressions</div>
+                                    <div class="fw-bold tabular-nums">{{ number_format($win['current']['impressions']) }}</div>
+                                    <div class="{{ $win['impressions_delta'] > 0 ? 'text-success' : ($win['impressions_delta'] < 0 ? 'text-danger' : 'text-muted') }}">
+                                        {{ $win['impressions_delta'] > 0 ? '+' : '' }}{{ number_format($win['impressions_delta']) }}
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="text-muted">Avg Position</div>
+                                    <div class="fw-bold tabular-nums">{{ $win['current']['avg_position'] !== null ? number_format($win['current']['avg_position'], 2) : '—' }}</div>
+                                    @if ($win['position_delta'] !== null)
+                                        <div class="{{ $win['position_delta'] > 0 ? 'text-success' : ($win['position_delta'] < 0 ? 'text-danger' : 'text-muted') }}">
+                                            {{ $win['position_delta'] > 0 ? 'Naik '.number_format($win['position_delta'], 2) : ($win['position_delta'] < 0 ? 'Turun '.number_format(abs($win['position_delta']), 2) : 'Tetap') }}
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                            @if ($win['incomplete_warning'])
+                                <div class="small text-warning-emphasis mt-2 pt-2 border-top">
+                                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ $win['incomplete_warning'] }}
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </x-nb.card>
+    @endif
+
     {{-- Non-blocking notice when a newer sync run is queued on top of existing completed data --}}
     @if ($pendingRun !== null && in_array($state, ['available', 'partial', 'empty'], true))
         <x-nb.alert
