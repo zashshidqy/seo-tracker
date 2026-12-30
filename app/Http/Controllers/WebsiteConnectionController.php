@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CompanyVerificationStatus;
 use App\Enums\WebsitePlatform;
 use App\Enums\WebsiteVerificationMethod;
 use App\Enums\WebsiteVerificationStatus;
@@ -12,6 +13,7 @@ use App\Services\Articles\DomainAllowlistService;
 use App\Services\Articles\UrlNormalizer;
 use App\Services\Google\OAuth\GoogleServiceAccountService;
 use App\Services\Google\SearchConsole\GscCsvImportService;
+use App\Services\Identity\CompanyIdentityProtectionService;
 use App\Services\Platforms\WebsiteConnectorFactory;
 use App\Services\Queue\JobProgressTracker;
 use App\Services\Subscriptions\CompanyEntitlementService;
@@ -41,6 +43,7 @@ class WebsiteConnectionController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly TenantContextService $tenantContext,
         private readonly CompanyEntitlementService $companyEntitlements,
+        private readonly CompanyIdentityProtectionService $identityProtection,
     ) {}
 
     public function index(Request $request): View
@@ -108,8 +111,12 @@ class WebsiteConnectionController extends Controller
         }
 
         $domain = $sanitizedHosts[0];
-        if (Website::query()->withTrashed()->where('domain', $domain)->exists()) {
-            return back()->withInput()->withErrors(['base_url' => "Domain {$domain} sudah terdaftar di Website Connections."]);
+        $domainConflict = $this->identityProtection->checkDomainConflict($domain, $activeCompany);
+        if ($domainConflict['status'] !== 'available') {
+            return back()
+                ->withInput()
+                ->with('domain_conflict_domain', $domainConflict['status'] === 'claimed_by_another_tenant' ? $domain : null)
+                ->withErrors(['base_url' => (string) $domainConflict['message']]);
         }
 
         $scheme = strtolower((string) (parse_url($normalized, PHP_URL_SCHEME) ?: 'https'));
@@ -310,6 +317,14 @@ class WebsiteConnectionController extends Controller
         }
 
         $result = $this->verificationService->verify($website, $method);
+
+        // Technical domain control proves WebsiteVerified only — NEVER auto-grants legal CompanyVerified!
+        if (($result['verified'] || $result['detected']) && $website->company !== null) {
+            $currentCompanyStatus = $website->company->effectiveVerificationStatus();
+            if (in_array($currentCompanyStatus, [CompanyVerificationStatus::Unverified, CompanyVerificationStatus::EmailVerified], true)) {
+                $website->company->update(['verification_status' => CompanyVerificationStatus::WebsiteVerified]);
+            }
+        }
 
         $this->activityLogger->log(
             action: 'website.verification_checked',

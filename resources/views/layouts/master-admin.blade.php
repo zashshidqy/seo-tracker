@@ -62,6 +62,16 @@
                                 </span>
                             </a>
                         </li>
+                        <li>
+                            <a href="{{ route('master-admin.disputes.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.disputes.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.disputes.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                                    <span>Verification &amp; Disputes</span>
+                                </span>
+                            </a>
+                        </li>
                     </ul>
                 </nav>
 

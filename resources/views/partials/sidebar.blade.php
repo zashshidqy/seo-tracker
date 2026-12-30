@@ -52,6 +52,7 @@
         'company_team' => request()->routeIs('company.team.*'),
         'company_subscription' => request()->routeIs('company.subscription.*'),
         'company_settings' => request()->routeIs('company.settings.*'),
+        'company_verification' => request()->routeIs('company.verification.*'),
         'profile' => request()->routeIs('profile.show'),
     ];
 
@@ -691,6 +692,19 @@
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-building-gear" aria-hidden="true"></i>
                                     <span class="nb-sidebar-text">Company Settings</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a
+                                href="{{ route('company.verification.index') }}"
+                                class="nb-nav-link {{ $navActive['company_verification'] ? 'is-active' : '' }}"
+                                title="Company Verification"
+                                @if($navActive['company_verification']) aria-current="page" @endif
+                            >
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-patch-check" aria-hidden="true"></i>
+                                    <span class="nb-sidebar-text">Company Verification</span>
                                 </span>
                             </a>
                         </li>

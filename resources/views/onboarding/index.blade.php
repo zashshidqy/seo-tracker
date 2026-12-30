@@ -9,6 +9,21 @@
             <p class="small text-muted mb-0">Selesaikan 4 langkah cepat berikut agar website perusahaan Anda siap dipantau.</p>
         </div>
 
+        @if (session('duplicate_company_warning'))
+            <x-nb.alert variant="warning" title="Perhatian: Kemungkinan Nama Perusahaan Serupa" class="mb-4">
+                <p class="small mb-2">{{ session('duplicate_company_warning') }}</p>
+                <a href="{{ route('company.verification.index') }}" class="btn-nb btn-nb-sm">Ajukan Verifikasi Perusahaan / Klaim Identitas</a>
+            </x-nb.alert>
+        @endif
+
+        @if (session('domain_conflict_domain'))
+            <x-nb.alert variant="warning" title="Domain Sudah Terdaftar di Workspace Lain" class="mb-4">
+                <p class="small mb-2">Domain <code>{{ session('domain_conflict_domain') }}</code> tidak dipindahkan otomatis. Jika perusahaan Anda pemilik resmi domain tersebut, ajukan klaim kepemilikan untuk ditinjau Master Admin.</p>
+                <a href="{{ route('company.verification.index', ['claim_type' => 'website_claim', 'claim_domain' => session('domain_conflict_domain')]) }}" class="btn-nb btn-nb-sm btn-nb-primary">Ajukan Klaim Website</a>
+                <a href="{{ route('company.verification.index', ['claim_type' => 'access_request', 'claim_domain' => session('domain_conflict_domain')]) }}" class="btn-nb btn-nb-sm ms-1">Minta Akses</a>
+            </x-nb.alert>
+        @endif
+
         <div class="row g-2 mb-4">
             @php
                 $steps = [

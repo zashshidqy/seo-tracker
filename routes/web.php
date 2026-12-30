@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\PasswordOtpResetController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\CompanyInvitationController;
+use App\Http\Controllers\CompanyVerificationController;
 use App\Http\Controllers\CompanyWorkspaceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleConnectionController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\KeywordInventoryController;
 use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MasterAdminController;
+use App\Http\Controllers\MasterAdminDisputeController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OperationsMonitorController;
@@ -126,6 +128,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/settings/export', [CompanyWorkspaceController::class, 'exportCompanyData'])
             ->middleware('throttle:report-exports')
             ->name('settings.export');
+
+        Route::get('/verification', [CompanyVerificationController::class, 'index'])->name('verification.index');
+        Route::post('/verification', [CompanyVerificationController::class, 'store'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('verification.store');
     });
 
     // Master Admin Panel (Platform Owner ONLY — completely separated from customer workspaces)
@@ -145,6 +152,26 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/companies/{company}/payments', [MasterAdminController::class, 'recordManualPayment'])
             ->middleware('throttle:sensitive-mutations')
             ->name('companies.payments');
+
+        // Company Identity Verification, Duplicate Disputes & Website Ownership Transfers
+        Route::get('/verification-disputes', [MasterAdminDisputeController::class, 'index'])->name('disputes.index');
+        Route::get('/verification-disputes/{claim}', [MasterAdminDisputeController::class, 'show'])->name('disputes.show');
+        Route::get('/verification-disputes/{claim}/document', [MasterAdminDisputeController::class, 'downloadDocument'])->name('disputes.document');
+        Route::post('/verification-disputes/{claim}/request-evidence', [MasterAdminDisputeController::class, 'requestEvidence'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('disputes.request-evidence');
+        Route::post('/verification-disputes/{claim}/approve', [MasterAdminDisputeController::class, 'approve'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('disputes.approve');
+        Route::post('/verification-disputes/{claim}/reject', [MasterAdminDisputeController::class, 'reject'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('disputes.reject');
+        Route::post('/verification-disputes/{claim}/suspend-workspace', [MasterAdminDisputeController::class, 'suspendWorkspace'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('disputes.suspend-workspace');
+        Route::post('/verification-disputes/{claim}/transfer-ownership', [MasterAdminDisputeController::class, 'transferOwnership'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('disputes.transfer-ownership');
 
         Route::get('/plans', [MasterAdminController::class, 'plans'])->name('plans.index');
         Route::put('/plans/{plan}', [MasterAdminController::class, 'updatePlan'])->name('plans.update');

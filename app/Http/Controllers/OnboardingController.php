@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CompanyVerificationStatus;
 use App\Enums\SubscriptionStatus;
 use App\Enums\WebsitePlatform;
 use App\Enums\WebsiteVerificationMethod;
@@ -9,6 +10,7 @@ use App\Enums\WebsiteVerificationStatus;
 use App\Models\SubscriptionPlan;
 use App\Models\Website;
 use App\Services\Email\TransactionalEmailService;
+use App\Services\Identity\CompanyIdentityProtectionService;
 use App\Services\Subscriptions\CompanyEntitlementService;
 use App\Services\Tenancy\TenantContextService;
 use App\Services\Websites\WebsiteAccessService;
@@ -25,6 +27,7 @@ class OnboardingController extends Controller
         private readonly CompanyEntitlementService $entitlements,
         private readonly WebsiteAccessService $websiteAccess,
         private readonly TransactionalEmailService $mailer,
+        private readonly CompanyIdentityProtectionService $identityProtection,
     ) {}
 
     public function index(Request $request): View|RedirectResponse
@@ -78,6 +81,8 @@ class OnboardingController extends Controller
             'timezone' => ['nullable', 'timezone'],
         ]);
 
+        $possibleDuplicate = $this->identityProtection->hasPossibleDuplicateCompanyName((string) $validated['company_name']);
+
         $company = $this->tenantContext->createCompanyForUser(
             creator: $user,
             name: (string) $validated['company_name'],
@@ -86,10 +91,25 @@ class OnboardingController extends Controller
             ipAddress: $request->ip(),
         );
 
+        // Email verification is strictly distinct from legal company verification: mark at most EmailVerified
+        if ($user->hasVerifiedEmail() && $company->verification_status === CompanyVerificationStatus::Unverified) {
+            $company->update(['verification_status' => CompanyVerificationStatus::EmailVerified]);
+        }
+
         $request->session()->put(TenantContextService::SESSION_KEY, $company->id);
 
-        return redirect()->route('onboarding.index')
-            ->with('status', "Workspace perusahaan '{$company->name}' berhasil dibuat. Lanjutkan memilih Free Trial atau paket.");
+        $redirect = redirect()->route('onboarding.index')
+            ->with('status', "Workspace '{$company->name}' berhasil dibuat (status: belum terverifikasi secara legal). Lanjutkan memilih Free Trial atau paket.");
+
+        if ($possibleDuplicate) {
+            // Non-leaking duplicate warning: never exposes other tenant's data!
+            $redirect->with(
+                'duplicate_company_warning',
+                'Terdapat kemungkinan workspace lain menggunakan nama perusahaan serupa. Workspace Anda tetap dapat digunakan secara terisolasi. Jika Anda perwakilan resmi perusahaan tersebut, Anda dapat mengajukan Verifikasi Perusahaan atau Permintaan Akses di menu Company Verification.'
+            );
+        }
+
+        return $redirect;
     }
 
     public function selectPlan(Request $request): RedirectResponse
@@ -170,8 +190,12 @@ class OnboardingController extends Controller
         }
 
         $baseUrl = rtrim($validated['base_url'], '/');
-        if (Website::withTrashed()->where('domain', $parsedHost)->exists()) {
-            return back()->withErrors(['base_url' => "Domain {$parsedHost} sudah terdaftar di sistem."])->withInput();
+        $domainConflict = $this->identityProtection->checkDomainConflict($parsedHost, $company);
+        if ($domainConflict['status'] !== 'available') {
+            return back()
+                ->withErrors(['base_url' => (string) $domainConflict['message']])
+                ->with('domain_conflict_domain', $parsedHost)
+                ->withInput();
         }
 
         $website = Website::query()->create([

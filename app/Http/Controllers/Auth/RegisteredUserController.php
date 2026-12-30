@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\CompanyVerificationStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\EmailDeliveryLog;
@@ -131,6 +132,13 @@ class RegisteredUserController extends Controller
         }
 
         $user->forceFill(['email_verified_at' => now()])->save();
+
+        // Email verification updates unverified company to EmailVerified ONLY (never legal CompanyVerified)
+        if ($user->active_company_id !== null) {
+            $user->activeCompany()
+                ->where('verification_status', CompanyVerificationStatus::Unverified->value)
+                ->update(['verification_status' => CompanyVerificationStatus::EmailVerified->value]);
+        }
 
         $this->activityLogger->log(
             action: 'auth.email_verified',

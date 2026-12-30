@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'user_id',
     'role',
     'is_active',
+    'is_initial_workspace_owner',
+    'is_verified_representative',
     'invited_by',
     'joined_at',
 ])]
@@ -25,6 +27,8 @@ class CompanyMembership extends Model
         return [
             'role' => CompanyRole::class,
             'is_active' => 'boolean',
+            'is_initial_workspace_owner' => 'boolean',
+            'is_verified_representative' => 'boolean',
             'joined_at' => 'datetime',
         ];
     }

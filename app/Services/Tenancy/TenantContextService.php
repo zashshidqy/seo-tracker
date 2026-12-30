@@ -3,12 +3,15 @@
 namespace App\Services\Tenancy;
 
 use App\Enums\CompanyRole;
+use App\Enums\CompanyVerificationStatus;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Identity\CompanyIdentityProtectionService;
 use App\Services\Websites\WebsiteAccessService;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -218,7 +221,8 @@ class TenantContextService
     }
 
     /**
-     * Create a new company workspace and bind creator as Company Admin.
+     * Create a new company workspace and bind creator as Initial Workspace Owner (NOT automatically a verified legal rep).
+     * Non-monopolizing: duplicate company names are allowed and generate concurrency-safe unique slugs.
      */
     public function createCompanyForUser(
         User $creator,
@@ -228,55 +232,75 @@ class TenantContextService
         bool $isInternal = false,
         ?string $ipAddress = null,
     ): Company {
-        return DB::transaction(function () use ($creator, $name, $billingEmail, $timezone, $isInternal, $ipAddress): Company {
-            $baseSlug = Str::slug($name);
-            if ($baseSlug === '') {
-                $baseSlug = 'company';
+        $normalizedName = CompanyIdentityProtectionService::normalizeCompanyName($name);
+        $baseSlug = Str::slug($name) ?: 'workspace';
+
+        // Concurrency-safe retry loop on slug unique constraint collision
+        for ($attempt = 0; $attempt < 6; $attempt++) {
+            try {
+                return DB::transaction(function () use ($creator, $name, $normalizedName, $baseSlug, $attempt, $billingEmail, $timezone, $isInternal, $ipAddress): Company {
+                    $slug = $attempt === 0 ? $baseSlug : $baseSlug.'-'.strtolower(Str::random(5));
+                    $suffix = 1;
+                    while (Company::withTrashed()->where('slug', $slug)->exists()) {
+                        $suffix++;
+                        $slug = $baseSlug.'-'.$suffix.($attempt > 0 ? '-'.strtolower(Str::random(3)) : '');
+                    }
+
+                    $initialVerification = $isInternal
+                        ? CompanyVerificationStatus::CompanyVerified
+                        : CompanyVerificationStatus::Unverified;
+
+                    $company = Company::query()->create([
+                        'name' => trim($name),
+                        'normalized_name' => $normalizedName,
+                        'slug' => $slug,
+                        'status' => 'active',
+                        'verification_status' => $initialVerification,
+                        'is_initial_owner_verified_rep' => $isInternal,
+                        'is_internal' => $isInternal,
+                        'billing_email' => $billingEmail ?: $creator->email,
+                        'timezone' => $timezone ?: (string) config('app.timezone', 'Asia/Jakarta'),
+                        'created_by' => $creator->id,
+                    ]);
+
+                    CompanyMembership::query()->create([
+                        'company_id' => $company->id,
+                        'user_id' => $creator->id,
+                        'role' => CompanyRole::CompanyAdmin,
+                        'is_active' => true,
+                        'is_initial_workspace_owner' => true,
+                        'is_verified_representative' => $isInternal,
+                        'invited_by' => $creator->id,
+                        'joined_at' => now(),
+                    ]);
+
+                    $creator->forceFill(['active_company_id' => $company->id])->save();
+
+                    $this->activityLogger->log(
+                        action: 'company.created',
+                        actor: $creator,
+                        subject: $company,
+                        metadata: [
+                            'company_id' => $company->id,
+                            'company_slug' => $company->slug,
+                            'verification_status' => $initialVerification->value,
+                            'is_internal' => $isInternal,
+                        ],
+                        ipAddress: $ipAddress,
+                        companyId: $company->id,
+                        isPlatformEvent: true,
+                    );
+
+                    return $company;
+                });
+            } catch (QueryException $e) {
+                if ($attempt === 5) {
+                    throw $e;
+                }
             }
-            $slug = $baseSlug;
-            $suffix = 1;
-            while (Company::withTrashed()->where('slug', $slug)->exists()) {
-                $suffix++;
-                $slug = $baseSlug.'-'.$suffix;
-            }
+        }
 
-            $company = Company::query()->create([
-                'name' => trim($name),
-                'slug' => $slug,
-                'status' => 'active',
-                'is_internal' => $isInternal,
-                'billing_email' => $billingEmail ?: $creator->email,
-                'timezone' => $timezone ?: (string) config('app.timezone', 'Asia/Jakarta'),
-                'created_by' => $creator->id,
-            ]);
-
-            CompanyMembership::query()->create([
-                'company_id' => $company->id,
-                'user_id' => $creator->id,
-                'role' => CompanyRole::CompanyAdmin,
-                'is_active' => true,
-                'invited_by' => $creator->id,
-                'joined_at' => now(),
-            ]);
-
-            $creator->forceFill(['active_company_id' => $company->id])->save();
-
-            $this->activityLogger->log(
-                action: 'company.created',
-                actor: $creator,
-                subject: $company,
-                metadata: [
-                    'company_id' => $company->id,
-                    'company_slug' => $company->slug,
-                    'is_internal' => $isInternal,
-                ],
-                ipAddress: $ipAddress,
-                companyId: $company->id,
-                isPlatformEvent: true,
-            );
-
-            return $company;
-        });
+        throw new \RuntimeException('Gagal membuat workspace unik. Silakan coba kembali.');
     }
 
     public function canManageCompany(User $user, ?Company $company): bool

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CompanyVerificationStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,8 +13,15 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'name',
+    'normalized_name',
+    'legal_name',
+    'legal_identifier_hash',
     'slug',
     'status',
+    'verification_status',
+    'verified_at',
+    'verified_by',
+    'is_initial_owner_verified_rep',
     'is_internal',
     'billing_email',
     'timezone',
@@ -33,11 +41,36 @@ class Company extends Model
     protected function casts(): array
     {
         return [
+            'verification_status' => CompanyVerificationStatus::class,
+            'verified_at' => 'datetime',
+            'is_initial_owner_verified_rep' => 'boolean',
             'is_internal' => 'boolean',
             'settings' => 'array',
             'onboarding_completed_at' => 'datetime',
             'suspended_at' => 'datetime',
         ];
+    }
+
+    public function effectiveVerificationStatus(): CompanyVerificationStatus
+    {
+        if ($this->isSuspended()) {
+            return CompanyVerificationStatus::Suspended;
+        }
+
+        return $this->verification_status ?? CompanyVerificationStatus::Unverified;
+    }
+
+    public function isLegallyVerified(): bool
+    {
+        return $this->effectiveVerificationStatus() === CompanyVerificationStatus::CompanyVerified;
+    }
+
+    /**
+     * @return HasMany<CompanyVerificationClaim, $this>
+     */
+    public function verificationClaims(): HasMany
+    {
+        return $this->hasMany(CompanyVerificationClaim::class, 'requester_company_id');
     }
 
     public function isActive(): bool
