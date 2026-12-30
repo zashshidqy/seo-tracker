@@ -153,7 +153,7 @@ class ResponsiveMonitoringUiTest extends TestCase
         $mgmtDashboard->assertSee('nb-health-strip', false);
         $mgmtDashboard->assertDontSee('Google Connection');
         $mgmtDashboard->assertDontSee('User Management');
-        $mgmtDashboard->assertDontSee('Settings');
+        $mgmtDashboard->assertDontSee('<span class="nb-sidebar-text">Settings</span>', false);
         $mgmtDashboard->assertDontSee('Status Konfigurasi Sistem');
         $mgmtDashboard->assertSee('Ringkasan Ranking &amp; Aksi Cepat', false);
 

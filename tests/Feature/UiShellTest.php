@@ -186,7 +186,7 @@ class UiShellTest extends TestCase
         $mgmtResponse->assertOk();
         $mgmtResponse->assertDontSee('Google Connection');
         $mgmtResponse->assertDontSee('User Management');
-        $mgmtResponse->assertDontSee('Settings');
+        $mgmtResponse->assertDontSee('<span class="nb-sidebar-text">Settings</span>', false);
     }
 
     public function test_sidebar_and_login_display_official_brand_logo_instead_of_st_placeholder(): void
@@ -228,20 +228,20 @@ class UiShellTest extends TestCase
 
         $routeExpectations = [
             route('dashboard') => 'Dashboard',
-            route('articles.index') => 'Article Management',
-            route('articles.create') => 'Article Management',
-            route('articles.show', $article) => 'Article Management',
-            route('articles.edit', $article) => 'Article Management',
-            route('audits.index') => 'SEO Checker',
-            route('audits.show', $audit) => 'SEO Checker',
-            route('audits.compare') => 'Audit History',
+            route('articles.index') => 'Pages &amp; Content',
+            route('articles.create') => 'Pages &amp; Content',
+            route('articles.show', $article) => 'Pages &amp; Content',
+            route('articles.edit', $article) => 'Pages &amp; Content',
+            route('audits.index') => 'Site Audit',
+            route('audits.show', $audit) => 'Site Audit',
+            route('audits.compare') => 'Site Audit',
             route('seo-issues.index') => 'SEO Issues',
             route('seo-issues.show', $issue) => 'SEO Issues',
             route('ai.assistant.index') => 'AI SEO Assistant',
             route('ai.usage.index') => 'AI Usage &amp; Credits',
-            route('performance.index') => 'GSC Performance',
-            route('google.sync-runs.index') => 'GSC Performance',
-            route('ranking-monitor.index') => 'Ranking Monitor',
+            route('performance.index') => 'Search Performance',
+            route('google.sync-runs.index') => 'Search Performance',
+            route('ranking-monitor.index') => 'Rank Tracking',
             route('reports.index') => 'Reports',
             route('google.connection.show') => 'Google Connection',
             route('settings.edit') => 'Settings',
@@ -250,7 +250,7 @@ class UiShellTest extends TestCase
             route('operations.index') => 'Operations',
             route('admin.data-management.index') => 'Data Management',
             route('ai.usage.admin') => 'AI Admin &amp; Quotas',
-            route('profile.show') => 'Profil Saya',
+            route('profile.show') => 'Profile',
         ];
 
         foreach ($routeExpectations as $url => $expectedLabel) {

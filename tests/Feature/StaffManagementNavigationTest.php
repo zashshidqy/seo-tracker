@@ -27,18 +27,20 @@ class StaffManagementNavigationTest extends TestCase
             // 6 primary menu items present
             $dashboard->assertSee('data-staff-nav', false);
             $dashboard->assertSee('Dashboard');
-            $dashboard->assertSee('Article Management');
-            $dashboard->assertSee('SEO Tools');
+            $dashboard->assertSee('Pages & Content');
+            $dashboard->assertSee('SEO Analysis');
+            $dashboard->assertSee('Search Intelligence');
+            $dashboard->assertSee('Team & Settings');
             $dashboard->assertSee('Search Performance');
             $dashboard->assertSee('Reports');
             $dashboard->assertSee('Profile');
 
             // SEO Tools collapsible submenu exists and contains permitted tools
-            $dashboard->assertSee('id="nbSeoToolsSubmenu"', false);
-            $dashboard->assertSee('SEO Checker');
-            $dashboard->assertSee('Audit History');
+            $dashboard->assertSee('id="nbGroupSeoAnalysis"', false);
+            $dashboard->assertSee('Site Audit');
+            $dashboard->assertSee('Competitor Analysis');
             $dashboard->assertSee('SEO Issues');
-            $dashboard->assertSee('Ranking Monitor');
+            $dashboard->assertSee('Rank Tracking');
             $dashboard->assertSee('AI SEO Assistant');
 
             // Admin-only navigation MUST NEVER appear for Staff or Management

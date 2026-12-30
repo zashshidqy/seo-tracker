@@ -105,8 +105,8 @@
                     </ul>
                 </nav>
 
-                <nav class="nb-nav-section" aria-label="Configuration">
-                    <p class="nb-nav-heading">Configuration</p>
+                <nav class="nb-nav-section" aria-label="Integrations">
+                    <p class="nb-nav-heading">Integrations</p>
                     <ul class="nb-nav-list">
                         <li>
                             <a href="{{ route('master-admin.google-integration.index') }}"
@@ -124,7 +124,7 @@
                                @if(request()->routeIs('master-admin.serp-provider.*')) aria-current="page" @endif>
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-binoculars" aria-hidden="true"></i>
-                                    <span>SERP Provider</span>
+                                    <span>SERP Providers</span>
                                 </span>
                             </a>
                         </li>

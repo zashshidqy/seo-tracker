@@ -99,7 +99,7 @@
     >
         <div class="nb-sheet-handle" aria-hidden="true"></div>
         <div class="nb-sheet-header">
-            <h2 id="nbMobileSeoToolsTitle" class="nb-sheet-title">SEO Tools</h2>
+            <h2 id="nbMobileSeoToolsTitle" class="nb-sheet-title">SEO Analysis</h2>
             <button type="button" class="btn-nb btn-nb-sm" data-sheet-close aria-label="Tutup menu SEO Tools">
                 <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
@@ -115,8 +115,8 @@
             <a href="{{ route('audits.index') }}" class="nb-sheet-link {{ request()->routeIs('audits.index', 'audits.show') ? 'is-active' : '' }}">
                 <i class="bi bi-search" aria-hidden="true"></i>
                 <div>
-                    <div class="fw-bold">SEO Checker</div>
-                    <div class="small text-muted">Audit SEO artikel</div>
+                    <div class="fw-bold">Site Audit</div>
+                    <div class="small text-muted">Pemeriksaan SEO halaman</div>
                 </div>
             </a>
             <a href="{{ route('audits.compare') }}" class="nb-sheet-link {{ request()->routeIs('audits.compare') ? 'is-active' : '' }}">
@@ -138,7 +138,7 @@
                     <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
                     <div>
                         <div class="fw-bold d-flex align-items-center gap-1">
-                            <span>Ranking Monitor</span>
+                            <span>Rank Tracking</span>
                             <span class="nb-badge nb-badge-warning">BETA</span>
                         </div>
                         <div class="small text-muted">Posisi organik artikel</div>

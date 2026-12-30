@@ -87,9 +87,9 @@ class MasterAdminAndCompanyAdminTest extends TestCase
         // Company Admin dashboard shows Company Management menu and ZERO developer/platform clutter
         $dashboard = $this->actingAs($companyAdmin)->get(route('dashboard'));
         $dashboard->assertOk();
-        $dashboard->assertSee('Company Management');
+        $dashboard->assertSee('Team & Settings');
         $dashboard->assertSee('Team Members');
-        $dashboard->assertSee('My Subscription');
+        $dashboard->assertSee('Subscription');
         $dashboard->assertSee('Company Settings');
         $dashboard->assertDontSee('Master Admin Panel');
         $dashboard->assertDontSee('Operations');

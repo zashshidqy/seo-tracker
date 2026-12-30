@@ -61,35 +61,26 @@ class ProductRestructuringAndNativeSeoTest extends TestCase
         return [$admin, $company, $website];
     }
 
-    public function test_sidebar_clicking_website_connections_or_users_does_not_open_system_and_settings_accordion(): void
+    public function test_sidebar_website_link_never_opens_other_groups_and_group_state_follows_its_own_items(): void
     {
         [$admin] = $this->setupTenantFixture();
 
-        foreach ([route('websites.index') => 'Website Connections', route('users.index') => 'User Management'] as $url => $expectedLabel) {
-            $response = $this->actingAs($admin)->get($url);
-            $response->assertOk();
+        $response = $this->actingAs($admin)->get(route('websites.index'));
+        $response->assertOk();
+        $html = (string) $response->getContent();
+        $this->assertSame(1, substr_count($html, 'aria-current="page"'));
 
-            $html = (string) $response->getContent();
-            $this->assertSame(1, substr_count($html, 'aria-current="page"'), "Expected exactly 1 active link on {$url}");
-            $this->assertStringContainsString($expectedLabel, $html);
-
-            // System & Settings submenu MUST remain collapsed (d-none) and aria-expanded="false"
-            $this->assertMatchesRegularExpression(
-                '/data-nav-accordion="nbAdminSettingsSubmenu"[\s\S]*?aria-expanded="false"/m',
-                $html,
-                "System & Settings must NOT open when visiting {$url}."
-            );
-            $this->assertStringContainsString('id="nbAdminSettingsSubmenu" class="nb-nav-submenu d-none"', $html);
+        // Websites is a top-level link: every accordion group must stay collapsed
+        foreach (['nbGroupSeoAnalysis', 'nbGroupSearchIntel', 'nbAdminSettingsSubmenu'] as $id) {
+            $this->assertMatchesRegularExpression('/data-nav-accordion="'.$id.'"[\s\S]*?aria-expanded="false"/m', $html, "{$id} must be collapsed on /websites");
+            $this->assertStringContainsString('id="'.$id.'" class="nb-nav-submenu d-none"', $html);
         }
 
-        // Visiting an item INSIDE System & Settings (e.g. /settings) SHOULD expand it
-        $settingsResponse = $this->actingAs($admin)->get(route('settings.edit'));
-        $settingsResponse->assertOk();
-        $settingsHtml = (string) $settingsResponse->getContent();
-        $this->assertMatchesRegularExpression(
-            '/data-nav-accordion="nbAdminSettingsSubmenu"[\s\S]*?aria-expanded="true"/m',
-            $settingsHtml
-        );
+        // A child item opens ONLY its own parent group
+        $settings = (string) $this->actingAs($admin)->get(route('settings.edit'))->getContent();
+        $this->assertStringContainsString('id="nbAdminSettingsSubmenu" class="nb-nav-submenu "', $settings);
+        $this->assertStringContainsString('id="nbGroupSeoAnalysis" class="nb-nav-submenu d-none"', $settings);
+        $this->assertStringContainsString('id="nbGroupSearchIntel" class="nb-nav-submenu d-none"', $settings);
     }
 
     public function test_native_seo_intelligence_engine_classifies_universal_pages_and_renders_five_pillars_without_yoast(): void
