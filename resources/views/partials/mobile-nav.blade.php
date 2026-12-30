@@ -203,8 +203,8 @@
             <a href="{{ route('competitors.index') }}" class="nb-sheet-link {{ request()->routeIs('competitors.*') ? 'is-active' : '' }}">
                 <i class="bi bi-binoculars" aria-hidden="true"></i>
                 <div>
-                    <div class="fw-bold">Competitor Analysis</div>
-                    <div class="small text-muted">Kompetitor &amp; compare page</div>
+                    <div class="fw-bold">Competitor Intelligence</div>
+                    <div class="small text-muted">Discovery &amp; analisis kompetitor</div>
                 </div>
             </a>
             <a href="{{ route('reports.index') }}" class="nb-sheet-link {{ request()->routeIs('reports.*') ? 'is-active' : '' }}">

@@ -1347,6 +1347,73 @@
 .seo-pillar-bar-fill.is-fail { background: #DC2626; }
 
 /* ==========================================================================
+   Global Card & Button Overflow Prevention (All Viewports 360px - 1920px)
+   ========================================================================== */
+
+.nb-card,
+.nb-metric-card,
+.nb-page-header,
+.saas-entity-card,
+.seo-pillar-card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.nb-card-header,
+.nb-card-body,
+.nb-page-header,
+.nb-metric-card,
+.seo-pillar-card {
+    min-width: 0;
+}
+
+.nb-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+}
+
+.nb-card-header > *,
+.nb-page-header > *,
+.saas-action-item > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.nb-card-title,
+.nb-page-title,
+.saas-entity-card-title {
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+.nb-url-break,
+.text-break {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.nb-page-actions,
+.saas-entity-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    max-width: 100%;
+}
+
+@media (max-width: 575.98px) {
+    .nb-page-actions > .btn-nb,
+    .nb-page-actions > form,
+    .nb-page-actions > form > .btn-nb {
+        width: 100%;
+    }
+}
+
+/* ==========================================================================
    Responsive Safeguards (Tablet & Mobile)
    ========================================================================== */
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\UserRole;
 use App\Models\Article;
 use App\Models\Audit;
+use App\Models\CompetitorDiscoveryRun;
 use App\Models\KeywordCompetitor;
 use App\Models\KeywordInventoryItem;
 use App\Models\KeywordSerpResult;
@@ -13,6 +14,8 @@ use App\Models\User;
 use App\Models\Website;
 use App\Models\WebsiteChangeLog;
 use App\Services\Competitors\UnifiedCompetitorAnalysisService;
+use App\Services\Discovery\AutonomousCompetitorDiscoveryService;
+use App\Services\Discovery\FreeSearchDiscoveryManager;
 use App\Services\Seo\NativeSeoIntelligenceService;
 use App\Services\Serp\SerpProviderManager;
 use App\Services\Tenancy\TenantContextService;
@@ -32,6 +35,8 @@ class CompetitorIntelligenceController extends Controller
         private readonly SerpProviderManager $serpProviderManager,
         private readonly UnifiedCompetitorAnalysisService $competitorEngine,
         private readonly NativeSeoIntelligenceService $intelligence,
+        private readonly AutonomousCompetitorDiscoveryService $discoveryService,
+        private readonly FreeSearchDiscoveryManager $discoveryManager,
     ) {}
 
     public function index(Request $request): View
@@ -41,11 +46,16 @@ class CompetitorIntelligenceController extends Controller
         $activeWebsite = $this->websiteAccess->resolveSelectedWebsite($request);
         $showIgnored = $request->boolean('show_ignored', false);
         $search = trim((string) $request->query('q', ''));
+        $activeTab = (string) $request->query('tab', 'overview');
+        if (! in_array($activeTab, ['overview', 'competitors', 'pages', 'keywords', 'changes', 'compare'], true)) {
+            $activeTab = 'overview';
+        }
 
-        // 1. Managed Competitor Websites (Full Feature Parity via Unified Engine)
+        // 1. Auto-discovered & Managed Competitor Websites (Unified Engine)
         $managedCompetitors = Website::query()
             ->competitors()
             ->when($activeCompany !== null, fn ($q) => $q->where('company_id', $activeCompany->id))
+            ->when(! $showIgnored, fn ($q) => $q->where('is_excluded', false))
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('name', 'like', "%{$search}%")
@@ -53,8 +63,38 @@ class CompetitorIntelligenceController extends Controller
                 });
             })
             ->withCount(['changeLogs'])
+            ->orderByDesc('discovery_overlap_count')
             ->latest('id')
             ->get();
+
+        $competitorIds = $managedCompetitors->where('is_excluded', false)->pluck('id')->all();
+
+        $competitorPages = $competitorIds !== []
+            ? Article::query()
+                ->whereIn('website_id', $competitorIds)
+                ->where('is_active', true)
+                ->with(['latestAudit', 'website:id,name,domain'])
+                ->latest('id')
+                ->limit(60)
+                ->get()
+            : collect();
+
+        $recentChanges = $competitorIds !== []
+            ? WebsiteChangeLog::query()
+                ->whereIn('website_id', $competitorIds)
+                ->with('website:id,name,domain')
+                ->latest('detected_at')
+                ->limit(40)
+                ->get()
+            : collect();
+
+        $seedKeywords = $activeWebsite !== null
+            ? $this->discoveryService->extractSeedKeywords($activeWebsite, 12)
+            : [];
+
+        $latestDiscoveryRun = $activeWebsite !== null
+            ? CompetitorDiscoveryRun::query()->where('website_id', $activeWebsite->id)->latest('id')->first()
+            : null;
 
         // 2. SERP-Discovered Competitor Domains from real stored snapshots (backward-compatible)
         $competitorRows = collect();
@@ -170,7 +210,13 @@ class CompetitorIntelligenceController extends Controller
 
         return view('competitors.index', [
             'activeWebsite' => $activeWebsite,
+            'activeTab' => $activeTab,
             'managedCompetitors' => $managedCompetitors,
+            'competitorPages' => $competitorPages,
+            'recentChanges' => $recentChanges,
+            'seedKeywords' => $seedKeywords,
+            'latestDiscoveryRun' => $latestDiscoveryRun,
+            'discoveryProviders' => $this->discoveryManager->providerStatuses(),
             'competitors' => $competitorRows,
             'totalSnapshots' => $totalSnapshots,
             'serpConfig' => $this->serpProviderManager->configSummary(),
@@ -178,6 +224,59 @@ class CompetitorIntelligenceController extends Controller
             'search' => $search,
             'canMutate' => $this->canMutate($user),
         ]);
+    }
+
+    public function discover(Request $request): RedirectResponse
+    {
+        abort_unless($this->canMutate($request->user()), 403);
+
+        $activeWebsite = $this->websiteAccess->resolveSelectedWebsite($request);
+        if ($activeWebsite === null) {
+            return redirect()
+                ->route('competitors.index')
+                ->with('error', 'Hubungkan website milik sendiri terlebih dahulu sebelum menjalankan Discover Competitors.');
+        }
+
+        $runSync = $request->input('run_mode', 'sync') === 'sync';
+        $run = $this->discoveryService->triggerDiscovery(
+            ownWebsite: $activeWebsite,
+            actor: $request->user(),
+            runSync: $runSync,
+            ipAddress: $request->ip(),
+        );
+
+        if (! $runSync) {
+            return redirect()
+                ->route('competitors.index')
+                ->with('status', 'Competitor discovery masuk antrean latar belakang (Run #'.$run->id.').');
+        }
+
+        $msg = $run->candidates_found > 0
+            ? "Discovery selesai: {$run->candidates_found} domain kompetitor ditemukan dari {$run->keywords_analyzed} keyword ({$run->competitors_created} profil baru)."
+            : ($run->error_message ?: 'Discovery selesai, namun belum ada kandidat kompetitor baru ditemukan dari sumber gratis saat ini.');
+
+        return redirect()
+            ->route('competitors.index', ['tab' => 'competitors'])
+            ->with($run->candidates_found > 0 ? 'status' : 'error', $msg);
+    }
+
+    public function toggleExclusion(Request $request, Website $website): RedirectResponse
+    {
+        abort_unless($website->isCompetitor(), 404);
+        abort_unless($this->canMutate($request->user()), 403);
+        abort_unless($this->websiteAccess->canAccess($request->user(), $website), 403);
+
+        $nextExcluded = ! $website->is_excluded;
+        $website->update([
+            'is_excluded' => $nextExcluded,
+            'discovery_classification' => $nextExcluded ? 'irrelevant' : ($website->discovery_classification === 'irrelevant' ? 'possible_competitor' : $website->discovery_classification),
+        ]);
+
+        return redirect()
+            ->route('competitors.index', ['tab' => 'competitors'])
+            ->with('status', $nextExcluded
+                ? "Domain {$website->domain} dikecualikan (Excluded)."
+                : "Domain {$website->domain} diaktifkan kembali (Included).");
     }
 
     public function store(Request $request): RedirectResponse

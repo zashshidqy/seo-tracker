@@ -281,6 +281,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/seo-analysis', [SeoAnalysisController::class, 'index'])->name('seo-analysis.index');
     Route::get('/competitors', [CompetitorIntelligenceController::class, 'index'])->name('competitors.index');
+    Route::post('/competitors/discover', [CompetitorIntelligenceController::class, 'discover'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('competitors.discover');
     Route::post('/competitors', [CompetitorIntelligenceController::class, 'store'])
         ->middleware('throttle:sensitive-mutations')
         ->name('competitors.store');
@@ -288,6 +291,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('throttle:sensitive-mutations')
         ->name('competitors.toggle-domain');
     Route::get('/competitors/{website}', [CompetitorIntelligenceController::class, 'show'])->name('competitors.show');
+    Route::post('/competitors/{website}/toggle-exclusion', [CompetitorIntelligenceController::class, 'toggleExclusion'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('competitors.toggle-exclusion');
     Route::put('/competitors/{website}', [CompetitorIntelligenceController::class, 'update'])
         ->middleware('throttle:sensitive-mutations')
         ->name('competitors.update');

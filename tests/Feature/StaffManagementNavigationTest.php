@@ -38,7 +38,7 @@ class StaffManagementNavigationTest extends TestCase
             // SEO Tools collapsible submenu exists and contains permitted tools
             $dashboard->assertSee('id="nbGroupSeoAnalysis"', false);
             $dashboard->assertSee('Site Audit');
-            $dashboard->assertSee('Competitor Analysis');
+            $dashboard->assertSee('Competitor Intelligence');
             $dashboard->assertSee('SEO Issues');
             $dashboard->assertSee('Rank Tracking');
             $dashboard->assertSee('AI SEO Assistant');
