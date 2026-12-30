@@ -11,6 +11,8 @@
     $variantClass = match ($variant) {
         'primary' => 'btn-nb-primary',
         'secondary' => 'btn-nb-secondary',
+        'outline' => 'btn-nb-outline',
+        'ghost' => 'btn-nb-ghost',
         'support' => 'btn-nb-support',
         'danger' => 'btn-nb-danger',
         default => '',

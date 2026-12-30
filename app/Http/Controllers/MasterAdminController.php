@@ -269,19 +269,133 @@ class MasterAdminController extends Controller
     {
         app(SaasCatalogSeeder::class)->run();
 
+        $plans = SubscriptionPlan::query()
+            ->withCount(['subscriptions as active_subscriptions_count' => fn ($q) => $q->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::Trial->value, SubscriptionStatus::Internal->value])])
+            ->withCount('subscriptions')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        $addOns = AddOn::query()
+            ->withCount(['companyAddOns as active_tenants_count' => fn ($q) => $q->where('status', 'active')])
+            ->withCount('companyAddOns')
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+
+        $mostPopularPlan = $plans->sortByDesc('active_subscriptions_count')->first();
+
         return view('master-admin.plans', [
-            'plans' => SubscriptionPlan::query()->withCount('subscriptions')->orderBy('sort_order')->orderBy('id')->get(),
-            'addOns' => AddOn::query()->withCount('companyAddOns')->orderBy('category')->orderBy('name')->get(),
+            'plans' => $plans,
+            'addOns' => $addOns,
+            'stats' => [
+                'active_plans' => $plans->where('status', 'active')->count(),
+                'subscribed_companies' => Subscription::query()->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::Internal->value])->distinct('company_id')->count('company_id'),
+                'trial_companies' => Subscription::query()->where('status', SubscriptionStatus::Trial->value)->where('trial_ends_at', '>', now())->distinct('company_id')->count('company_id'),
+                'most_popular_plan' => ($mostPopularPlan && $mostPopularPlan->active_subscriptions_count > 0) ? $mostPopularPlan->name : 'Belum ada',
+            ],
+            'featureCatalog' => self::planFeatureCatalog(),
             'subscriptionMode' => $this->subscriptionSettings->mode(),
             'defaultTrialDays' => $this->subscriptionSettings->defaultTrialDays(),
             'paymentGateway' => $this->paymentGateway,
         ]);
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public static function planFeatureCatalog(): array
+    {
+        return [
+            'seo_checker' => 'SEO Checker & On-Page Audit',
+            'article_management' => 'Article Management',
+            'search_performance' => 'Google Search Console Performance',
+            'ranking_monitor' => 'Ranking Monitor (Beta)',
+            'keyword_inventory' => 'Keyword Inventory',
+            'reports' => 'Reports & PDF/Excel Export',
+            'ai_assistant' => 'AI SEO Assistant (Gemini)',
+            'website_crawler' => 'Website Crawler & Verification',
+            'advanced_analytics' => 'Advanced Analytics & Comparison',
+        ];
+    }
+
+    public function storePlan(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'code' => ['nullable', 'string', 'max:60', 'regex:/^[a-z0-9_\-]+$/i'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'billing_cycle' => ['required', Rule::in(['monthly', 'annual'])],
+            'price_amount' => ['required', 'integer', 'min:0'],
+            'annual_price_amount' => ['nullable', 'integer', 'min:0'],
+            'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
+            'max_websites' => ['nullable', 'integer', 'min:1'],
+            'max_users' => ['nullable', 'integer', 'min:1'],
+            'max_crawls_per_month' => ['nullable', 'integer', 'min:1'],
+            'ai_credits_monthly' => ['nullable', 'integer', 'min:0'],
+            'history_retention_days' => ['nullable', 'integer', 'min:7'],
+            'status' => ['required', Rule::in(['draft', 'active'])],
+            'features' => ['nullable', 'array'],
+        ]);
+
+        if ($validated['status'] === 'active' && (int) $validated['price_amount'] <= 0) {
+            return back()->withInput()->with('error', 'Paket komersial baru tidak dapat langsung diaktifkan dengan harga IDR 0. Simpan sebagai Draft atau isi harga lebih dari 0.');
+        }
+
+        $code = filled($validated['code'] ?? null)
+            ? strtolower(trim((string) $validated['code']))
+            : Str::slug((string) $validated['name'], '_');
+        if ($code === '' || SubscriptionPlan::query()->where('code', $code)->exists()) {
+            $code = ($code ?: 'plan').'_'.strtolower(Str::random(4));
+        }
+
+        $featureMap = [];
+        $submittedFeatures = is_array($validated['features'] ?? null) ? $validated['features'] : [];
+        foreach (array_keys(self::planFeatureCatalog()) as $key) {
+            $featureMap[$key] = in_array($key, $submittedFeatures, true);
+        }
+
+        $plan = SubscriptionPlan::query()->create([
+            'code' => $code,
+            'name' => trim((string) $validated['name']),
+            'description' => $validated['description'] ?? null,
+            'price_amount' => (int) $validated['price_amount'],
+            'annual_price_amount' => (int) ($validated['annual_price_amount'] ?? 0),
+            'currency' => 'IDR',
+            'billing_cycle' => (string) $validated['billing_cycle'],
+            'duration_days' => $validated['billing_cycle'] === 'annual' ? 365 : 30,
+            'trial_days' => (int) $validated['trial_days'],
+            'max_websites' => ($validated['max_websites'] ?? null) !== null && $validated['max_websites'] !== '' ? (int) $validated['max_websites'] : null,
+            'max_users' => ($validated['max_users'] ?? null) !== null && $validated['max_users'] !== '' ? (int) $validated['max_users'] : null,
+            'max_crawls_per_month' => ($validated['max_crawls_per_month'] ?? null) !== null && $validated['max_crawls_per_month'] !== '' ? (int) $validated['max_crawls_per_month'] : null,
+            'ai_credits_monthly' => ($validated['ai_credits_monthly'] ?? null) !== null && $validated['ai_credits_monthly'] !== '' ? (int) $validated['ai_credits_monthly'] : null,
+            'history_retention_days' => ($validated['history_retention_days'] ?? null) !== null && $validated['history_retention_days'] !== '' ? (int) $validated['history_retention_days'] : 90,
+            'features' => $featureMap,
+            'is_internal_plan' => false,
+            'is_trial_plan' => false,
+            'status' => (string) $validated['status'],
+            'is_active' => $validated['status'] === 'active',
+            'sort_order' => (int) SubscriptionPlan::query()->max('sort_order') + 10,
+        ]);
+
+        $this->activityLogger->log(
+            action: 'master_admin.plan_created',
+            actor: $request->user(),
+            subject: $plan,
+            metadata: ['plan_code' => $plan->code, 'price_amount' => $plan->price_amount, 'status' => $plan->status],
+            ipAddress: $request->ip(),
+            isPlatformEvent: true,
+        );
+
+        return back()->with('status', "Paket baru '{$plan->name}' ({$plan->code}) berhasil dibuat.");
+    }
+
     public function updatePlan(Request $request, SubscriptionPlan $plan): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'billing_cycle' => ['nullable', Rule::in(['monthly', 'annual'])],
             'price_amount' => ['required', 'integer', 'min:0'],
             'annual_price_amount' => ['nullable', 'integer', 'min:0'],
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
@@ -291,6 +405,7 @@ class MasterAdminController extends Controller
             'ai_credits_monthly' => ['nullable', 'integer', 'min:0'],
             'history_retention_days' => ['nullable', 'integer', 'min:7'],
             'status' => ['required', Rule::in(['draft', 'active', 'archived'])],
+            'features' => ['nullable', 'array'],
         ]);
 
         // Safety guard: never accidentally publish a paid commercial plan with IDR 0 price
@@ -302,16 +417,32 @@ class MasterAdminController extends Controller
             return back()->with('error', "Paket komersial '{$plan->name}' tidak dapat diaktifkan dengan harga IDR 0. Isi harga bulanan terlebih dahulu.");
         }
 
+        $featureMap = $plan->features ?? [];
+        if ($request->has('features_submitted')) {
+            $submittedFeatures = is_array($validated['features'] ?? null) ? $validated['features'] : [];
+            $featureMap = [];
+            foreach (array_keys(self::planFeatureCatalog()) as $key) {
+                $featureMap[$key] = in_array($key, $submittedFeatures, true);
+            }
+        }
+
+        $activeSubsCount = $plan->subscriptions()
+            ->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::Trial->value, SubscriptionStatus::Internal->value])
+            ->count();
+
         $plan->update([
             'name' => trim($validated['name']),
+            'description' => array_key_exists('description', $validated) ? $validated['description'] : $plan->description,
+            'billing_cycle' => (string) ($validated['billing_cycle'] ?? $plan->billing_cycle ?? 'monthly'),
             'price_amount' => (int) $validated['price_amount'],
-            'annual_price_amount' => (int) ($validated['annual_price_amount'] ?? 0),
+            'annual_price_amount' => (int) ($validated['annual_price_amount'] ?? $plan->annual_price_amount ?? 0),
             'trial_days' => (int) $validated['trial_days'],
             'max_websites' => ($validated['max_websites'] ?? null) !== null && $validated['max_websites'] !== '' ? (int) $validated['max_websites'] : null,
             'max_users' => ($validated['max_users'] ?? null) !== null && $validated['max_users'] !== '' ? (int) $validated['max_users'] : null,
             'max_crawls_per_month' => ($validated['max_crawls_per_month'] ?? null) !== null && $validated['max_crawls_per_month'] !== '' ? (int) $validated['max_crawls_per_month'] : null,
             'ai_credits_monthly' => ($validated['ai_credits_monthly'] ?? null) !== null && $validated['ai_credits_monthly'] !== '' ? (int) $validated['ai_credits_monthly'] : null,
             'history_retention_days' => ($validated['history_retention_days'] ?? null) !== null && $validated['history_retention_days'] !== '' ? (int) $validated['history_retention_days'] : $plan->history_retention_days,
+            'features' => $featureMap,
             'status' => $validated['status'],
             'is_active' => $validated['status'] === 'active',
         ]);
@@ -320,12 +451,163 @@ class MasterAdminController extends Controller
             action: 'master_admin.plan_updated',
             actor: $request->user(),
             subject: $plan,
-            metadata: ['plan_code' => $plan->code, 'price_amount' => $plan->price_amount, 'status' => $plan->status],
+            metadata: ['plan_code' => $plan->code, 'price_amount' => $plan->price_amount, 'status' => $plan->status, 'active_subscriptions_preserved' => $activeSubsCount],
             ipAddress: $request->ip(),
             isPlatformEvent: true,
         );
 
-        return back()->with('status', "Konfigurasi paket {$plan->name} berhasil disimpan.");
+        $preservedNote = $activeSubsCount > 0
+            ? " ({$activeSubsCount} langganan aktif yang sudah berjalan tetap terlindungi oleh snapshot konfigurasi.)"
+            : '';
+
+        return back()->with('status', "Konfigurasi paket {$plan->name} berhasil disimpan.{$preservedNote}");
+    }
+
+    public function duplicatePlan(Request $request, SubscriptionPlan $plan): RedirectResponse
+    {
+        $newCode = $plan->code.'_copy_'.strtolower(Str::random(4));
+        $copy = SubscriptionPlan::query()->create([
+            'code' => $newCode,
+            'name' => $plan->name.' (Copy)',
+            'description' => $plan->description,
+            'price_amount' => $plan->price_amount,
+            'annual_price_amount' => $plan->annual_price_amount,
+            'currency' => $plan->currency,
+            'billing_cycle' => $plan->billing_cycle,
+            'duration_days' => $plan->duration_days,
+            'trial_days' => $plan->trial_days,
+            'max_websites' => $plan->max_websites,
+            'max_users' => $plan->max_users,
+            'max_articles' => $plan->max_articles,
+            'max_audits_per_month' => $plan->max_audits_per_month,
+            'max_crawls_per_month' => $plan->max_crawls_per_month,
+            'max_keywords' => $plan->max_keywords,
+            'ai_credits_daily' => $plan->ai_credits_daily,
+            'ai_credits_monthly' => $plan->ai_credits_monthly,
+            'sync_limit_daily' => $plan->sync_limit_daily,
+            'history_retention_days' => $plan->history_retention_days,
+            'features' => $plan->features,
+            'is_internal_plan' => false,
+            'is_trial_plan' => false,
+            'status' => 'draft',
+            'is_active' => false,
+            'sort_order' => $plan->sort_order + 1,
+        ]);
+
+        $this->activityLogger->log(
+            action: 'master_admin.plan_duplicated',
+            actor: $request->user(),
+            subject: $copy,
+            metadata: ['source_plan_code' => $plan->code, 'new_plan_code' => $copy->code],
+            ipAddress: $request->ip(),
+            isPlatformEvent: true,
+        );
+
+        return back()->with('status', "Paket '{$plan->name}' berhasil diduplikasi sebagai '{$copy->name}' (Draft).");
+    }
+
+    public function togglePlanStatus(Request $request, SubscriptionPlan $plan): RedirectResponse
+    {
+        $willActivate = $plan->status !== 'active';
+
+        if ($willActivate && ! $plan->is_internal_plan && ! $plan->is_trial_plan && (int) $plan->price_amount <= 0) {
+            return back()->with('error', "Paket '{$plan->name}' tidak dapat diaktifkan pada harga IDR 0. Edit harga paket terlebih dahulu.");
+        }
+
+        $newStatus = $willActivate ? 'active' : 'draft';
+        $activeSubs = $plan->subscriptions()->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::Trial->value])->count();
+
+        $plan->update([
+            'status' => $newStatus,
+            'is_active' => $willActivate,
+        ]);
+
+        $this->activityLogger->log(
+            action: 'master_admin.plan_toggled',
+            actor: $request->user(),
+            subject: $plan,
+            metadata: ['plan_code' => $plan->code, 'new_status' => $newStatus, 'grandfathered_subscriptions' => $activeSubs],
+            ipAddress: $request->ip(),
+            isPlatformEvent: true,
+        );
+
+        $msg = $willActivate
+            ? "Paket '{$plan->name}' diaktifkan."
+            : "Paket '{$plan->name}' dinonaktifkan untuk pendaftaran baru.".($activeSubs > 0 ? " {$activeSubs} langganan aktif tetap berjalan tanpa kehilangan data." : '');
+
+        return back()->with('status', $msg);
+    }
+
+    public function archivePlan(Request $request, SubscriptionPlan $plan): RedirectResponse
+    {
+        if ($plan->is_internal_plan) {
+            return back()->with('error', 'Internal Plan tidak dapat diarsipkan karena dibutuhkan untuk Internal Workspace.');
+        }
+
+        $activeSubs = $plan->subscriptions()->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::Trial->value])->count();
+
+        $plan->update([
+            'status' => 'archived',
+            'is_active' => false,
+        ]);
+
+        $this->activityLogger->log(
+            action: 'master_admin.plan_archived',
+            actor: $request->user(),
+            subject: $plan,
+            metadata: ['plan_code' => $plan->code, 'grandfathered_subscriptions' => $activeSubs],
+            ipAddress: $request->ip(),
+            isPlatformEvent: true,
+        );
+
+        return back()->with('status', "Paket '{$plan->name}' diarsipkan dengan aman.".($activeSubs > 0 ? " {$activeSubs} perusahaan yang sedang berlangganan tetap terlindungi oleh snapshot paket." : ''));
+    }
+
+    public function duplicateAddOn(Request $request, AddOn $addOn): RedirectResponse
+    {
+        $copy = AddOn::query()->create([
+            'code' => $addOn->code.'_copy_'.strtolower(Str::random(4)),
+            'name' => $addOn->name.' (Copy)',
+            'category' => $addOn->category,
+            'price_amount' => $addOn->price_amount,
+            'currency' => $addOn->currency,
+            'billing_cycle' => $addOn->billing_cycle,
+            'entitlement_key' => $addOn->entitlement_key,
+            'entitlement_increment' => $addOn->entitlement_increment,
+            'description' => $addOn->description,
+            'status' => 'draft',
+            'is_active' => false,
+        ]);
+
+        return back()->with('status', "Add-on '{$addOn->name}' diduplikasi sebagai '{$copy->name}' (Draft).");
+    }
+
+    public function toggleAddOnStatus(Request $request, AddOn $addOn): RedirectResponse
+    {
+        $willActivate = $addOn->status !== 'active';
+        if ($willActivate && (int) $addOn->price_amount <= 0) {
+            return back()->with('error', "Add-on '{$addOn->name}' tidak dapat diaktifkan pada harga IDR 0.");
+        }
+
+        $activeTenants = $addOn->companyAddOns()->where('status', 'active')->count();
+        $addOn->update([
+            'status' => $willActivate ? 'active' : 'draft',
+            'is_active' => $willActivate,
+        ]);
+
+        $msg = $willActivate
+            ? "Add-on '{$addOn->name}' diaktifkan."
+            : "Add-on '{$addOn->name}' dinonaktifkan untuk pembelian baru.".($activeTenants > 0 ? " {$activeTenants} tenant yang sudah memiliki add-on ini tetap terjaga sampai periode berakhir." : '');
+
+        return back()->with('status', $msg);
+    }
+
+    public function archiveAddOn(Request $request, AddOn $addOn): RedirectResponse
+    {
+        $activeTenants = $addOn->companyAddOns()->where('status', 'active')->count();
+        $addOn->update(['status' => 'archived', 'is_active' => false]);
+
+        return back()->with('status', "Add-on '{$addOn->name}' diarsipkan dengan aman.".($activeTenants > 0 ? " {$activeTenants} penggunaan aktif tetap dipertahankan." : ''));
     }
 
     public function updateAddOn(Request $request, AddOn $addOn): RedirectResponse

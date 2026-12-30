@@ -603,6 +603,96 @@
 }
 
 /* ==========================================================================
+   Standardized Global Cards, Plan/Add-on Cards & Button System (All Menus)
+   ========================================================================== */
+
+.btn-nb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.42rem;
+    min-height: 38px;
+    padding: 0.45rem 0.9rem;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.btn-nb-sm {
+    min-height: 32px;
+    padding: 0.32rem 0.72rem;
+    font-size: 0.8125rem;
+}
+
+.btn-nb i {
+    font-size: 0.95em;
+    line-height: 1;
+}
+
+.btn-nb:disabled,
+.btn-nb.is-loading {
+    opacity: 0.62;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.btn-nb-outline {
+    background-color: transparent;
+    border-color: #CBD5E1;
+    color: #0F172A;
+    box-shadow: none;
+}
+
+.btn-nb-outline:hover {
+    background-color: #F8FAFC;
+    border-color: #94A3B8;
+}
+
+.btn-nb-ghost {
+    background-color: transparent;
+    border-color: transparent;
+    color: #334155;
+    box-shadow: none;
+}
+
+.btn-nb-ghost:hover {
+    background-color: #F1F5F9;
+    color: #0F172A;
+}
+
+.saas-plan-card {
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.saas-plan-card:hover {
+    border-color: #93C5FD;
+    box-shadow: var(--nb-shadow-lg);
+}
+
+.saas-addon-card {
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.saas-addon-card:hover {
+    border-color: #CBD5E1;
+    box-shadow: var(--nb-shadow-lg);
+}
+
+.saas-limit-pill {
+    display: flex;
+    flex-direction: column;
+    padding: 0.48rem 0.65rem;
+    border-radius: 8px;
+    background-color: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    font-size: 0.78rem;
+}
+
+.saas-limit-pill strong {
+    font-size: 0.86rem;
+    color: #0F172A;
+}
+
+/* ==========================================================================
    Responsive Safeguards (Tablet & Mobile)
    ========================================================================== */
 
