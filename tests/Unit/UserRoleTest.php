@@ -10,10 +10,11 @@ class UserRoleTest extends TestCase
 {
     public function test_user_role_enum_exposes_expected_values_and_labels(): void
     {
-        $this->assertSame(['admin', 'seo_staff', 'management'], UserRole::values());
+        $this->assertSame(['admin', 'seo_staff', 'management', 'viewer'], UserRole::values());
         $this->assertSame('Administrator', UserRole::Admin->label());
         $this->assertSame('SEO Staff', UserRole::SeoStaff->label());
         $this->assertSame('Management', UserRole::Management->label());
+        $this->assertSame('Viewer', UserRole::Viewer->label());
     }
 
     public function test_user_role_helpers_work_consistently(): void

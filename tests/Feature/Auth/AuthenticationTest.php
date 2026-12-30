@@ -11,7 +11,7 @@ class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_login_screen_can_be_rendered_without_public_registration(): void
+    public function test_login_screen_renders_with_commercial_registration_and_password_recovery_links(): void
     {
         $response = $this->get(route('login'));
 
@@ -19,8 +19,9 @@ class AuthenticationTest extends TestCase
         $response->assertSee('SEO TRACKER');
         $response->assertSee('images/branding/logo-mark.jpg');
         $response->assertDontSee('>ST<', false);
-        $response->assertDontSee('/register');
-        $this->get('/register')->assertNotFound();
+        $response->assertSee(route('register'));
+        $response->assertSee(route('password.request'));
+        $this->get('/register')->assertOk();
     }
 
     public function test_active_user_can_authenticate_with_valid_credentials(): void
