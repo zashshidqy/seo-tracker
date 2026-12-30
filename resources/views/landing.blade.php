@@ -9,14 +9,17 @@
 <body class="bg-light">
     <header class="saas-landing-nav sticky-top">
         <div class="container py-3 d-flex align-items-center justify-content-between gap-2">
-            <a href="{{ route('home') }}" class="d-flex align-items-center gap-2 text-decoration-none text-dark">
+            <a href="{{ route('home') }}" class="d-flex align-items-center gap-2 text-decoration-none text-dark flex-shrink-0">
                 <x-nb.brand-logo size="sm" />
-                <span class="fw-bold fs-6">{{ config('app.name', 'SEO TRACKER') }}</span>
+                <span class="fw-bold fs-6 text-nowrap">{{ config('app.name', 'SEO TRACKER') }}</span>
             </a>
 
-            <div class="d-flex align-items-center gap-2">
-                <a href="{{ route('login') }}" class="btn-nb btn-nb-sm">Masuk</a>
-                <a href="{{ route('register') }}" class="btn-nb btn-nb-primary btn-nb-sm">Mulai Free Trial</a>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <a href="{{ route('login') }}" class="btn-nb btn-nb-sm text-nowrap">Masuk</a>
+                <a href="{{ route('register') }}" class="btn-nb btn-nb-primary btn-nb-sm text-nowrap">
+                    <span class="d-none d-sm-inline">Mulai Free Trial</span>
+                    <span class="d-inline d-sm-none">Daftar</span>
+                </a>
             </div>
         </div>
     </header>
@@ -72,7 +75,7 @@
                             <div class="saas-action-icon mb-3"><i class="bi bi-buildings" aria-hidden="true"></i></div>
                             <h2 class="h6 fw-bold mb-2">Multi-Perusahaan &amp; Role Tim</h2>
                             <p class="small text-muted mb-0">
-                                Setiap perusahaan memiliki ruang kerja terisolasi, pengelolaan anggota tim (`Company Admin`, `Management`, `SEO Staff`, `Viewer`), serta ekspor laporan PDF &amp; Excel.
+                                Setiap perusahaan memiliki ruang kerja terisolasi, pengelolaan anggota tim (Company Admin, Management, SEO Staff, dan Viewer), serta ekspor laporan PDF &amp; Excel.
                             </p>
                         </div>
                     </div>

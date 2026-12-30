@@ -46,7 +46,7 @@ class EmailOtpAuthTest extends TestCase
 
         $log = EmailDeliveryLog::query()->where('recipient_email', 'budi@company-test.id')->firstOrFail();
         $this->assertSame('email_verification_otp', $log->template_key);
-        $this->assertSame('sent', $log->status);
+        $this->assertSame('sent_to_provider', $log->status);
     }
 
     public function test_email_otp_verification_is_single_use_purpose_bound_and_locks_after_five_failed_attempts(): void

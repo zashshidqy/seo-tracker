@@ -169,13 +169,36 @@
     background-color: #FFFFFF;
     border: 1px solid var(--nb-border);
     border-radius: var(--nb-radius);
-    box-shadow: var(--nb-shadow);
-    padding: 1.25rem 1.4rem;
+    box-shadow: var(--nb-shadow-sm);
+    padding: 1.15rem 1.35rem;
 }
 
 .nb-page-header-accent {
-    background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
-    border-left: 4px solid #2563EB;
+    background-color: #FFFFFF;
+    border-color: var(--nb-border);
+}
+
+/* Harmonize legacy Bootstrap border-dark / border-2 utilities across all views into calm slate borders */
+.nb-card .border-dark,
+.nb-auth-card .border-dark,
+.nb-bottom-sheet .border-dark {
+    border-color: var(--nb-border) !important;
+}
+
+.nb-card .border-2 {
+    border-width: 1px !important;
+}
+
+.nb-auth-wrapper {
+    background-color: #F8FAFC;
+}
+
+.nb-auth-card {
+    max-width: 440px;
+}
+
+.nb-auth-card .nb-card {
+    box-shadow: var(--nb-shadow-lg);
 }
 
 .nb-metric-card {
@@ -575,7 +598,7 @@
 }
 
 .saas-hero {
-    background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+    background-color: #FFFFFF;
     border-bottom: 1px solid var(--nb-border);
 }
 
