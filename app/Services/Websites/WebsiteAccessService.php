@@ -15,10 +15,11 @@ class WebsiteAccessService
     /**
      * @return Collection<int, Website>
      */
-    public function accessibleWebsites(User $user): Collection
+    public function accessibleWebsites(User $user, bool $includeCompetitors = false): Collection
     {
         return Website::query()
             ->accessibleBy($user)
+            ->when(! $includeCompetitors, fn ($q) => $q->own())
             ->orderBy('name')
             ->get();
     }
@@ -90,7 +91,7 @@ class WebsiteAccessService
             }
         }
 
-        return Website::query()->accessibleBy($user)->orderBy('id')->first();
+        return Website::query()->accessibleBy($user)->own()->orderBy('id')->first();
     }
 
     public function switchWebsite(Request $request, Website $website): void

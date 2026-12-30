@@ -27,3 +27,9 @@ Schedule::command('app:run-weekly-serp-tracking --limit=50')
     ->weeklyOn(1, '04:00')
     ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
+
+// Weekly free Competitor Website Change Monitoring (public HTML diff, zero paid API)
+Schedule::command('app:monitor-competitor-changes --max-pages=10')
+    ->weeklyOn(1, '04:30')
+    ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();

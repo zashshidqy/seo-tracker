@@ -281,9 +281,26 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/seo-analysis', [SeoAnalysisController::class, 'index'])->name('seo-analysis.index');
     Route::get('/competitors', [CompetitorIntelligenceController::class, 'index'])->name('competitors.index');
+    Route::post('/competitors', [CompetitorIntelligenceController::class, 'store'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('competitors.store');
     Route::post('/competitors/toggle-domain', [CompetitorIntelligenceController::class, 'toggleDomainStatus'])
         ->middleware('throttle:sensitive-mutations')
         ->name('competitors.toggle-domain');
+    Route::get('/competitors/{website}', [CompetitorIntelligenceController::class, 'show'])->name('competitors.show');
+    Route::put('/competitors/{website}', [CompetitorIntelligenceController::class, 'update'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('competitors.update');
+    Route::delete('/competitors/{website}', [CompetitorIntelligenceController::class, 'destroy'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('competitors.destroy');
+    Route::post('/competitors/{website}/crawl', [CompetitorIntelligenceController::class, 'crawl'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('competitors.crawl');
+    Route::get('/competitors/{website}/compare', [CompetitorIntelligenceController::class, 'compare'])->name('competitors.compare');
+    Route::get('/competitors/{website}/export', [CompetitorIntelligenceController::class, 'export'])
+        ->middleware('throttle:report-exports')
+        ->name('competitors.export');
     Route::get('/seo-tools', [SeoToolsController::class, 'index'])->name('seo-tools.index');
     Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
     Route::get('/jobs/status', [JobStatusController::class, 'index'])->name('jobs.status');

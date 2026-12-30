@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'company_id',
+    'ownership_type',
     'name',
     'domain',
     'base_url',
@@ -40,8 +41,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'gsc_last_synced_at',
     'gsc_last_error',
     'sitemap_url',
+    'robots_status',
+    'weekly_monitoring_enabled',
     'crawl_settings',
     'last_synced_at',
+    'last_crawled_at',
     'last_sync_status',
     'last_sync_error',
     'pages_count',
@@ -66,10 +70,48 @@ class Website extends Model
             'gsc_connected_at' => 'datetime',
             'gsc_last_synced_at' => 'datetime',
             'last_synced_at' => 'datetime',
+            'last_crawled_at' => 'datetime',
+            'weekly_monitoring_enabled' => 'boolean',
             'crawl_settings' => 'array',
             'pages_count' => 'integer',
             'articles_count' => 'integer',
         ];
+    }
+
+    public function isCompetitor(): bool
+    {
+        return ($this->ownership_type ?? 'own') === 'competitor';
+    }
+
+    public function isOwnWebsite(): bool
+    {
+        return ! $this->isCompetitor();
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeOwn(Builder $query): Builder
+    {
+        return $query->where('ownership_type', 'own');
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeCompetitors(Builder $query): Builder
+    {
+        return $query->where('ownership_type', 'competitor');
+    }
+
+    /**
+     * @return HasMany<WebsiteChangeLog, $this>
+     */
+    public function changeLogs(): HasMany
+    {
+        return $this->hasMany(WebsiteChangeLog::class);
     }
 
     public function isVerified(): bool
