@@ -65,7 +65,7 @@ class StaffManagementNavigationTest extends TestCase
 
     public function test_admin_retains_full_administrative_navigation_and_backend_blocks_staff_from_admin_routes(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
         $management = User::factory()->create(['role' => UserRole::Management, 'is_active' => true]);
 

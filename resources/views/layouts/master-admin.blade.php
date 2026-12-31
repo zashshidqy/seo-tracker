@@ -22,9 +22,10 @@
                 </a>
             </div>
 
+            @php $maUser = auth()->user(); @endphp
             <div id="nbMasterSidebarScroll" class="nb-sidebar-scroll" data-sidebar-scroll>
-                <nav class="nb-nav-section" aria-label="Overview">
-                    <p class="nb-nav-heading">Overview</p>
+                <nav class="nb-nav-section" aria-label="Platform Overview">
+                    <p class="nb-nav-heading">Platform Overview</p>
                     <ul class="nb-nav-list">
                         <li>
                             <a href="{{ route('master-admin.dashboard') }}"
@@ -36,105 +37,126 @@
                                 </span>
                             </a>
                         </li>
-                        <li>
-                            <a href="{{ route('master-admin.internal-workspace.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.internal-workspace.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.internal-workspace.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-building-lock" aria-hidden="true"></i>
-                                    <span>Internal Workspace</span>
-                                </span>
-                            </a>
-                        </li>
                     </ul>
                 </nav>
 
-                <nav class="nb-nav-section" aria-label="Tenants & Billing">
-                    <p class="nb-nav-heading">Tenants &amp; Billing</p>
+                @if ($maUser?->hasPlatformCapability('manage_companies') || $maUser?->hasPlatformCapability('manage_users'))
+                <nav class="nb-nav-section" aria-label="Customers">
+                    <p class="nb-nav-heading">Customers</p>
                     <ul class="nb-nav-list">
-                        <li>
-                            <a href="{{ route('master-admin.companies.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.companies.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.companies.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-buildings" aria-hidden="true"></i>
-                                    <span>Companies</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.plans.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.plans.*', 'master-admin.add-ons.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.plans.*', 'master-admin.add-ons.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-layers" aria-hidden="true"></i>
-                                    <span>Plans &amp; Add-ons</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.billing.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.billing.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.billing.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
-                                    <span>Billing &amp; Invoices</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.leads.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.leads.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.leads.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-person-lines-fill" aria-hidden="true"></i>
-                                    <span>Customer Leads</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.tickets.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.tickets.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.tickets.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-life-preserver" aria-hidden="true"></i>
-                                    <span>Support Tickets</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.abuse.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.abuse.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.abuse.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-shield-fill-exclamation" aria-hidden="true"></i>
-                                    <span>Trial &amp; IP Anti-Abuse</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.disputes.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.disputes.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.disputes.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
-                                    <span>Verification &amp; Disputes</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.directory.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.directory.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.directory.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-people" aria-hidden="true"></i>
-                                    <span>Users &amp; Websites</span>
-                                </span>
-                            </a>
-                        </li>
+                        @if ($maUser->hasPlatformCapability('manage_companies'))
+                            <li>
+                                <a href="{{ route('master-admin.companies.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.companies.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.companies.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-buildings" aria-hidden="true"></i>
+                                        <span>Companies</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="{{ route('master-admin.disputes.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.disputes.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.disputes.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                                        <span>Verification &amp; Disputes</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
+                        @if ($maUser->hasPlatformCapability('manage_users'))
+                            <li>
+                                <a href="{{ route('master-admin.directory.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.directory.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.directory.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-people" aria-hidden="true"></i>
+                                        <span>Users &amp; Domains</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="{{ route('master-admin.internal-workspace.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.internal-workspace.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.internal-workspace.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-building-lock" aria-hidden="true"></i>
+                                        <span>Internal Workspace</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
                     </ul>
                 </nav>
+                @endif
 
+                @if ($maUser?->hasPlatformCapability('manage_pricing') || $maUser?->hasPlatformCapability('manage_billing'))
+                <nav class="nb-nav-section" aria-label="Commercial">
+                    <p class="nb-nav-heading">Commercial</p>
+                    <ul class="nb-nav-list">
+                        @if ($maUser->hasPlatformCapability('manage_pricing'))
+                            <li>
+                                <a href="{{ route('master-admin.plans.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.plans.*', 'master-admin.add-ons.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.plans.*', 'master-admin.add-ons.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-layers" aria-hidden="true"></i>
+                                        <span>Plans &amp; Add-ons</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
+                        @if ($maUser->hasPlatformCapability('manage_billing'))
+                            <li>
+                                <a href="{{ route('master-admin.billing.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.billing.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.billing.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
+                                        <span>Billing &amp; Invoices</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
+                    </ul>
+                </nav>
+                @endif
+
+                @if ($maUser?->hasPlatformCapability('manage_support') || $maUser?->hasPlatformCapability('leads'))
+                <nav class="nb-nav-section" aria-label="Customer Operations">
+                    <p class="nb-nav-heading">Customer Operations</p>
+                    <ul class="nb-nav-list">
+                        @if ($maUser->hasPlatformCapability('leads'))
+                            <li>
+                                <a href="{{ route('master-admin.leads.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.leads.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.leads.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-person-lines-fill" aria-hidden="true"></i>
+                                        <span>Customer Leads</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
+                        @if ($maUser->hasPlatformCapability('manage_support'))
+                            <li>
+                                <a href="{{ route('master-admin.tickets.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.tickets.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.tickets.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-life-preserver" aria-hidden="true"></i>
+                                        <span>Support Tickets</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
+                    </ul>
+                </nav>
+                @endif
+
+                @if ($maUser?->hasPlatformCapability('manage_integrations'))
                 <nav class="nb-nav-section" aria-label="Integrations">
                     <p class="nb-nav-heading">Integrations</p>
                     <ul class="nb-nav-list">
@@ -154,7 +176,7 @@
                                @if(request()->routeIs('master-admin.serp-provider.*')) aria-current="page" @endif>
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-binoculars" aria-hidden="true"></i>
-                                    <span>SERP Providers</span>
+                                    <span>SERP &amp; Free Discovery</span>
                                 </span>
                             </a>
                         </li>
@@ -168,49 +190,66 @@
                                 </span>
                             </a>
                         </li>
-                        <li>
-                            <a href="{{ route('master-admin.platform.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.platform.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.platform.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-sliders" aria-hidden="true"></i>
-                                    <span>Platform Settings</span>
-                                </span>
-                            </a>
-                        </li>
                     </ul>
                 </nav>
+                @endif
 
-                <nav class="nb-nav-section" aria-label="System & Security">
-                    <p class="nb-nav-heading">System &amp; Security</p>
+                <nav class="nb-nav-section" aria-label="Platform Operations">
+                    <p class="nb-nav-heading">Platform Operations</p>
                     <ul class="nb-nav-list">
-                        <li>
-                            <a href="{{ route('master-admin.system.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.system.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.system.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-heart-pulse" aria-hidden="true"></i>
-                                    <span>System Health</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('master-admin.audit-logs.index') }}"
-                               class="nb-nav-link {{ request()->routeIs('master-admin.audit-logs.*') ? 'is-active' : '' }}"
-                               @if(request()->routeIs('master-admin.audit-logs.*')) aria-current="page" @endif>
-                                <span class="nb-nav-link-left">
-                                    <i class="bi bi-journal-text" aria-hidden="true"></i>
-                                    <span>Audit Logs</span>
-                                </span>
-                            </a>
-                        </li>
+                        @if ($maUser?->hasPlatformCapability('view_system_health'))
+                            <li>
+                                <a href="{{ route('master-admin.system.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.system.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.system.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-heart-pulse" aria-hidden="true"></i>
+                                        <span>System Health</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
+                        @if ($maUser?->hasPlatformCapability('manage_security'))
+                            <li>
+                                <a href="{{ route('master-admin.abuse.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.abuse.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.abuse.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-shield-fill-exclamation" aria-hidden="true"></i>
+                                        <span>Trial &amp; IP Anti-Abuse</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="{{ route('master-admin.audit-logs.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.audit-logs.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.audit-logs.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-journal-text" aria-hidden="true"></i>
+                                        <span>Audit Logs</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
+                        @if ($maUser?->hasPlatformCapability('manage_platform_settings'))
+                            <li>
+                                <a href="{{ route('master-admin.platform.index') }}"
+                                   class="nb-nav-link {{ request()->routeIs('master-admin.platform.*') ? 'is-active' : '' }}"
+                                   @if(request()->routeIs('master-admin.platform.*')) aria-current="page" @endif>
+                                    <span class="nb-nav-link-left">
+                                        <i class="bi bi-sliders" aria-hidden="true"></i>
+                                        <span>Platform Settings</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endif
                         <li>
                             <a href="{{ route('master-admin.account.index') }}"
                                class="nb-nav-link {{ request()->routeIs('master-admin.account.*') ? 'is-active' : '' }}"
                                @if(request()->routeIs('master-admin.account.*')) aria-current="page" @endif>
                                 <span class="nb-nav-link-left">
                                     <i class="bi bi-shield-lock" aria-hidden="true"></i>
-                                    <span>Account</span>
+                                    <span>Account &amp; MFA</span>
                                 </span>
                             </a>
                         </li>
@@ -305,37 +344,73 @@
             </button>
         </div>
         <div class="nb-sheet-grid">
-            <a href="{{ route('master-admin.internal-workspace.index') }}" class="nb-sheet-link">
-                <i class="bi bi-building-lock" aria-hidden="true"></i>
-                <div><div class="fw-bold">Internal Workspace</div><div class="small text-muted">Support session &amp; recovery akun</div></div>
-            </a>
-            <a href="{{ route('master-admin.disputes.index') }}" class="nb-sheet-link">
-                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
-                <div><div class="fw-bold">Verification &amp; Disputes</div><div class="small text-muted">Klaim perusahaan &amp; domain</div></div>
-            </a>
-            <a href="{{ route('master-admin.directory.index') }}" class="nb-sheet-link">
-                <i class="bi bi-people" aria-hidden="true"></i>
-                <div><div class="fw-bold">Users &amp; Websites</div><div class="small text-muted">Direktori lintas perusahaan</div></div>
-            </a>
-            <a href="{{ route('master-admin.billing.index') }}" class="nb-sheet-link">
-                <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
-                <div><div class="fw-bold">Billing &amp; Invoices</div><div class="small text-muted">Verifikasi pembayaran</div></div>
-            </a>
-            <a href="{{ route('master-admin.email-provider.index') }}" class="nb-sheet-link">
-                <i class="bi bi-envelope-at" aria-hidden="true"></i>
-                <div><div class="fw-bold">Email Configuration</div><div class="small text-muted">SMTP, Resend, Brevo &amp; OTP</div></div>
-            </a>
-            <a href="{{ route('master-admin.platform.index') }}" class="nb-sheet-link">
-                <i class="bi bi-sliders" aria-hidden="true"></i>
-                <div><div class="fw-bold">Platform Settings</div><div class="small text-muted">GSC, AI &amp; Feature Flags</div></div>
-            </a>
-            <a href="{{ route('master-admin.audit-logs.index') }}" class="nb-sheet-link">
-                <i class="bi bi-journal-text" aria-hidden="true"></i>
-                <div><div class="fw-bold">Audit Logs</div><div class="small text-muted">Riwayat keamanan platform</div></div>
-            </a>
+            @if ($maUser?->hasPlatformCapability('manage_support'))
+                <a href="{{ route('master-admin.tickets.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-life-preserver" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Support Tickets</div><div class="small text-muted">Antrean tiket pelanggan</div></div>
+                </a>
+            @endif
+            @if ($maUser?->hasPlatformCapability('leads'))
+                <a href="{{ route('master-admin.leads.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-person-lines-fill" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Customer Leads</div><div class="small text-muted">Prospek pendaftaran &amp; consent</div></div>
+                </a>
+            @endif
+            @if ($maUser?->hasPlatformCapability('manage_security'))
+                <a href="{{ route('master-admin.abuse.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-shield-fill-exclamation" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Trial &amp; IP Anti-Abuse</div><div class="small text-muted">Review risiko &amp; aturan trial</div></div>
+                </a>
+                <a href="{{ route('master-admin.audit-logs.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-journal-text" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Audit Logs</div><div class="small text-muted">Riwayat keamanan platform</div></div>
+                </a>
+            @endif
+            @if ($maUser?->hasPlatformCapability('manage_integrations'))
+                <a href="{{ route('master-admin.google-integration.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-google" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Google Integration</div><div class="small text-muted">OAuth &amp; Search Console</div></div>
+                </a>
+                <a href="{{ route('master-admin.serp-provider.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-binoculars" aria-hidden="true"></i>
+                    <div><div class="fw-bold">SERP &amp; Free Discovery</div><div class="small text-muted">Serper, SerpAPI &amp; SearXNG</div></div>
+                </a>
+                <a href="{{ route('master-admin.email-provider.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-envelope-at" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Email Configuration</div><div class="small text-muted">SMTP, Resend, Brevo &amp; OTP</div></div>
+                </a>
+            @endif
+            @if ($maUser?->hasPlatformCapability('manage_users'))
+                <a href="{{ route('master-admin.internal-workspace.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-building-lock" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Internal Workspace</div><div class="small text-muted">Support session &amp; recovery akun</div></div>
+                </a>
+                <a href="{{ route('master-admin.directory.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-people" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Users &amp; Domains</div><div class="small text-muted">Direktori lintas perusahaan</div></div>
+                </a>
+            @endif
+            @if ($maUser?->hasPlatformCapability('manage_companies'))
+                <a href="{{ route('master-admin.disputes.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Verification &amp; Disputes</div><div class="small text-muted">Klaim perusahaan &amp; domain</div></div>
+                </a>
+            @endif
+            @if ($maUser?->hasPlatformCapability('manage_billing'))
+                <a href="{{ route('master-admin.billing.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Billing &amp; Invoices</div><div class="small text-muted">Verifikasi pembayaran</div></div>
+                </a>
+            @endif
+            @if ($maUser?->hasPlatformCapability('manage_platform_settings'))
+                <a href="{{ route('master-admin.platform.index') }}" class="nb-sheet-link">
+                    <i class="bi bi-sliders" aria-hidden="true"></i>
+                    <div><div class="fw-bold">Platform Settings</div><div class="small text-muted">Audit TTL &amp; Feature Flags</div></div>
+                </a>
+            @endif
             <a href="{{ route('master-admin.account.index') }}" class="nb-sheet-link">
                 <i class="bi bi-shield-lock" aria-hidden="true"></i>
-                <div><div class="fw-bold">Master Account</div><div class="small text-muted">Profil &amp; keamanan</div></div>
+                <div><div class="fw-bold">Account &amp; MFA</div><div class="small text-muted">Profil, TOTP &amp; Sesi Aktif</div></div>
             </a>
         </div>
         <div class="mt-3 pt-3 border-top">

@@ -1,8 +1,8 @@
 @php
     $currentUser = auth()->user();
-    $isAdmin = $currentUser?->isAdmin() ?? false;
     $isMasterAdmin = $currentUser?->isMasterAdmin() ?? false;
-    $isCompanyAdminNav = ! $isAdmin && ($isActiveCompanyAdmin ?? false);
+    $isAdmin = $isMasterAdmin;
+    $isCompanyAdminNav = ! $isMasterAdmin && ($isActiveCompanyAdmin ?? false);
     $featureKeywordMonitor = (bool) config('seo.features.keyword_monitor', false);
     $featureArticlePerformance = (bool) config('seo.features.article_performance', false);
     $featureAiAssistant = (bool) config('seo.features.ai_assistant', false);
@@ -107,18 +107,28 @@
         $settingsItems[] = ['label' => 'Company Settings', 'route' => 'company.settings.edit', 'icon' => 'bi-building-gear', 'active' => $navActive['company_settings']];
         $settingsItems[] = ['label' => 'Company Verification', 'route' => 'company.verification.index', 'icon' => 'bi-patch-check', 'active' => $navActive['company_verification']];
     }
-    if ($isAdmin) {
-        $settingsItems[] = ['label' => 'User Management', 'route' => 'users.index', 'icon' => 'bi-people', 'active' => $navActive['users']];
-        $settingsItems[] = ['label' => 'Google Connection', 'route' => 'google.connection.show', 'icon' => 'bi-google', 'active' => $navActive['google_connection']];
-        $settingsItems[] = ['label' => 'Settings', 'route' => 'settings.edit', 'icon' => 'bi-gear', 'active' => $navActive['settings']];
-        $settingsItems[] = ['label' => 'System Health', 'route' => 'monitoring.index', 'icon' => 'bi-heart-pulse', 'active' => $navActive['monitoring']];
-        $settingsItems[] = ['label' => 'Operations', 'route' => 'operations.index', 'icon' => 'bi-activity', 'active' => $navActive['operations']];
-        $settingsItems[] = ['label' => 'Data Management', 'route' => 'admin.data-management.index', 'icon' => 'bi-database-gear', 'active' => $navActive['data_management']];
-        $settingsItems[] = ['label' => 'Subscriptions', 'route' => 'admin.subscriptions.index', 'icon' => 'bi-credit-card-2-front', 'active' => $navActive['subscriptions']];
+    if ($isMasterAdmin) {
+        if ($currentUser->hasPlatformCapability('manage_users')) {
+            $settingsItems[] = ['label' => 'User Management', 'route' => 'users.index', 'icon' => 'bi-people', 'active' => $navActive['users']];
+        }
+        if ($currentUser->hasPlatformCapability('manage_integrations')) {
+            $settingsItems[] = ['label' => 'Google Connection', 'route' => 'google.connection.show', 'icon' => 'bi-google', 'active' => $navActive['google_connection']];
+        }
+        if ($currentUser->hasPlatformCapability('manage_platform_settings')) {
+            $settingsItems[] = ['label' => 'Settings', 'route' => 'settings.edit', 'icon' => 'bi-gear', 'active' => $navActive['settings']];
+            $settingsItems[] = ['label' => 'Data Management', 'route' => 'admin.data-management.index', 'icon' => 'bi-database-gear', 'active' => $navActive['data_management']];
+        }
+        if ($currentUser->hasPlatformCapability('view_system_health')) {
+            $settingsItems[] = ['label' => 'System Health', 'route' => 'monitoring.index', 'icon' => 'bi-heart-pulse', 'active' => $navActive['monitoring']];
+            $settingsItems[] = ['label' => 'Operations', 'route' => 'operations.index', 'icon' => 'bi-activity', 'active' => $navActive['operations']];
+        }
+        if ($currentUser->hasPlatformCapability('manage_subscriptions') || $currentUser->hasPlatformCapability('manage_pricing')) {
+            $settingsItems[] = ['label' => 'Subscriptions', 'route' => 'admin.subscriptions.index', 'icon' => 'bi-credit-card-2-front', 'active' => $navActive['subscriptions']];
+        }
     }
     if ($featureAiAssistant) {
         $settingsItems[] = ['label' => 'AI Usage &amp; Credits', 'route' => 'ai.usage.index', 'icon' => 'bi-lightning-charge-fill', 'active' => $navActive['ai_usage']];
-        if ($isAdmin) {
+        if ($isMasterAdmin && $currentUser->hasPlatformCapability('manage_integrations')) {
             $settingsItems[] = ['label' => 'AI Admin &amp; Quotas', 'route' => 'ai.usage.admin', 'icon' => 'bi-cpu', 'active' => $navActive['ai_admin']];
         }
     }

@@ -1,6 +1,7 @@
 @php
     $currentUser = auth()->user();
-    $isAdmin = $currentUser?->isAdmin() ?? false;
+    $isMasterAdmin = $currentUser?->isMasterAdmin() ?? false;
+    $isAdmin = $isMasterAdmin;
     $featureAiAssistant = (bool) config('seo.features.ai_assistant', false);
     $featureRankingBeta = (bool) ($rankingBetaEnabled ?? config('seo.features.ranking_monitor_beta', true));
 
@@ -19,6 +20,7 @@
             'reports.*',
             'websites.*',
             'company.*',
+            'support-tickets.*',
             'profile.*',
             'settings.*',
             'users.*',
@@ -212,6 +214,13 @@
                 <div>
                     <div class="fw-bold">Reports</div>
                     <div class="small text-muted">Laporan PDF &amp; Excel</div>
+                </div>
+            </a>
+            <a href="{{ route('support-tickets.index') }}" class="nb-sheet-link {{ request()->routeIs('support-tickets.*') ? 'is-active' : '' }}">
+                <i class="bi bi-life-preserver" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">Support Tickets</div>
+                    <div class="small text-muted">Bantuan &amp; tiket dukungan</div>
                 </div>
             </a>
             <a href="{{ route('profile.show') }}" class="nb-sheet-link {{ request()->routeIs('profile.*') ? 'is-active' : '' }}">
