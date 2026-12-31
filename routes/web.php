@@ -9,6 +9,7 @@ use App\Http\Controllers\ArticlePerformanceController;
 use App\Http\Controllers\ArticleSearchController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\MasterAdminMfaChallengeController;
 use App\Http\Controllers\Auth\PasswordOtpResetController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\CompanyInvitationController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\MasterAdminController;
 use App\Http\Controllers\MasterAdminDisputeController;
 use App\Http\Controllers\MasterAdminInternalWorkspaceController;
 use App\Http\Controllers\MasterAdminOperationsController;
+use App\Http\Controllers\MasterAdminSecurityController;
 use App\Http\Controllers\MasterAdminSerpProviderController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OnboardingController;
@@ -81,6 +83,12 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])
         ->middleware('throttle:15,1')
         ->name('login.store');
+
+    // Master Admin TOTP MFA Challenge
+    Route::get('/login/mfa-challenge', [MasterAdminMfaChallengeController::class, 'show'])->name('mfa.challenge.show');
+    Route::post('/login/mfa-challenge', [MasterAdminMfaChallengeController::class, 'verify'])
+        ->middleware('throttle:otp-verify')
+        ->name('mfa.challenge.verify');
 
     // Public Commercial Registration
     Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
@@ -163,155 +171,202 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->name('verification.store');
     });
 
-    // Master Admin Panel (Platform Owner ONLY — completely separated from customer workspaces)
+    // Master Admin Panel (Platform Owner & Scoped Platform Roles — strictly capability-enforced on backend)
     Route::middleware('master-admin')->prefix('master-admin')->name('master-admin.')->group(function () {
         Route::get('/', [MasterAdminController::class, 'dashboard'])->name('dashboard');
-        Route::get('/companies', [MasterAdminController::class, 'companies'])->name('companies.index');
-        Route::get('/companies/create', [MasterAdminController::class, 'createCompany'])->name('companies.create');
-        Route::post('/companies', [MasterAdminController::class, 'storeCompany'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('companies.store');
-        Route::get('/companies/{company}', [MasterAdminController::class, 'showCompany'])->name('companies.show');
-        Route::post('/companies/{company}/status', [MasterAdminController::class, 'toggleCompanyStatus'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('companies.status');
-        Route::post('/companies/{company}/plan', [MasterAdminController::class, 'assignCompanyPlan'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('companies.plan');
-        Route::post('/companies/{company}/add-ons', [MasterAdminController::class, 'assignCompanyAddOn'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('companies.add-ons');
-        Route::post('/companies/{company}/payments', [MasterAdminController::class, 'recordManualPayment'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('companies.payments');
 
-        // Company Identity Verification, Duplicate Disputes & Website Ownership Transfers
-        Route::get('/verification-disputes', [MasterAdminDisputeController::class, 'index'])->name('disputes.index');
-        Route::get('/verification-disputes/{claim}', [MasterAdminDisputeController::class, 'show'])->name('disputes.show');
-        Route::get('/verification-disputes/{claim}/document', [MasterAdminDisputeController::class, 'downloadDocument'])->name('disputes.document');
-        Route::post('/verification-disputes/{claim}/request-evidence', [MasterAdminDisputeController::class, 'requestEvidence'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('disputes.request-evidence');
-        Route::post('/verification-disputes/{claim}/approve', [MasterAdminDisputeController::class, 'approve'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('disputes.approve');
-        Route::post('/verification-disputes/{claim}/reject', [MasterAdminDisputeController::class, 'reject'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('disputes.reject');
-        Route::post('/verification-disputes/{claim}/suspend-workspace', [MasterAdminDisputeController::class, 'suspendWorkspace'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('disputes.suspend-workspace');
-        Route::post('/verification-disputes/{claim}/transfer-ownership', [MasterAdminDisputeController::class, 'transferOwnership'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('disputes.transfer-ownership');
+        // Companies & Support Access (manage_companies)
+        Route::middleware('platform-capability:manage_companies')->group(function () {
+            Route::get('/companies', [MasterAdminController::class, 'companies'])->name('companies.index');
+            Route::get('/companies/create', [MasterAdminController::class, 'createCompany'])->name('companies.create');
+            Route::post('/companies', [MasterAdminController::class, 'storeCompany'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('companies.store');
+            Route::get('/companies/{company}', [MasterAdminController::class, 'showCompany'])->name('companies.show');
+            Route::post('/companies/{company}/status', [MasterAdminController::class, 'toggleCompanyStatus'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('companies.status');
+            Route::post('/companies/{company}/support-enter', [MasterAdminController::class, 'enterSupportMode'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('companies.support-enter');
 
-        Route::get('/plans', [MasterAdminController::class, 'plans'])->name('plans.index');
-        Route::get('/plans/create', [MasterAdminController::class, 'createPlan'])->name('plans.create');
-        Route::post('/plans', [MasterAdminController::class, 'storePlan'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('plans.store');
-        Route::get('/plans/{plan}/edit', [MasterAdminController::class, 'editPlan'])->name('plans.edit');
-        Route::put('/plans/{plan}', [MasterAdminController::class, 'updatePlan'])->name('plans.update');
-        Route::post('/plans/{plan}/duplicate', [MasterAdminController::class, 'duplicatePlan'])->name('plans.duplicate');
-        Route::patch('/plans/{plan}/toggle', [MasterAdminController::class, 'togglePlanStatus'])->name('plans.toggle');
-        Route::post('/plans/{plan}/archive', [MasterAdminController::class, 'archivePlan'])->name('plans.archive');
-        Route::get('/add-ons/create', [MasterAdminController::class, 'createAddOn'])->name('add-ons.create');
-        Route::post('/add-ons', [MasterAdminController::class, 'storeAddOn'])->name('add-ons.store');
-        Route::get('/add-ons/{addOn}/edit', [MasterAdminController::class, 'editAddOn'])->name('add-ons.edit');
-        Route::put('/add-ons/{addOn}', [MasterAdminController::class, 'updateAddOn'])->name('add-ons.update');
-        Route::post('/add-ons/{addOn}/duplicate', [MasterAdminController::class, 'duplicateAddOn'])->name('add-ons.duplicate');
-        Route::patch('/add-ons/{addOn}/toggle', [MasterAdminController::class, 'toggleAddOnStatus'])->name('add-ons.toggle');
-        Route::post('/add-ons/{addOn}/archive', [MasterAdminController::class, 'archiveAddOn'])->name('add-ons.archive');
-
-        // Master Admin — Internal Workspace Access & Account Recovery
-        Route::get('/internal-workspace', [MasterAdminInternalWorkspaceController::class, 'index'])->name('internal-workspace.index');
-        Route::post('/internal-workspace/provision', [MasterAdminInternalWorkspaceController::class, 'provision'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('internal-workspace.provision');
-        Route::post('/internal-workspace/open', [MasterAdminInternalWorkspaceController::class, 'openWorkspace'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('internal-workspace.open');
-        Route::post('/internal-workspace/users/{user}/password-reset', [MasterAdminInternalWorkspaceController::class, 'sendPasswordReset'])
-            ->middleware('throttle:otp-requests')
-            ->name('internal-workspace.users.password-reset');
-        Route::post('/internal-workspace/users/{user}/resend-verification', [MasterAdminInternalWorkspaceController::class, 'resendVerification'])
-            ->middleware('throttle:otp-requests')
-            ->name('internal-workspace.users.resend-verification');
-        Route::post('/internal-workspace/users/{user}/recovery', [MasterAdminInternalWorkspaceController::class, 'initiateRecovery'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('internal-workspace.users.recovery');
-        Route::post('/internal-workspace/recoveries/{recovery}/resolve', [MasterAdminInternalWorkspaceController::class, 'resolveRecovery'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('internal-workspace.recoveries.resolve');
-
-        Route::get('/email-provider', [MasterAdminController::class, 'emailProvider'])->name('email-provider.index');
-        Route::put('/email-provider', [MasterAdminController::class, 'updateEmailProvider'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('email-provider.update');
-        Route::post('/email-provider/test-connection', [MasterAdminController::class, 'testEmailConnection'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('email-provider.test-connection');
-        Route::post('/email-provider/test-send', [MasterAdminController::class, 'sendTestEmail'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('email-provider.test-send');
-
-        Route::get('/google-integration', [MasterAdminController::class, 'googleIntegration'])->name('google-integration.index');
-        Route::put('/google-integration', [MasterAdminController::class, 'updateGoogleIntegration'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('google-integration.update');
-
-        Route::get('/serp-provider', [MasterAdminController::class, 'serpProvider'])->name('serp-provider.index');
-        Route::put('/serp-provider', [MasterAdminController::class, 'updateSerpProvider'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('serp-provider.update');
-        Route::post('/serp-provider/test', [MasterAdminController::class, 'testSerpProvider'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('serp-provider.test');
-        Route::middleware('throttle:sensitive-mutations')->prefix('serp-providers')->name('serp-providers.')->group(function () {
-            Route::put('/free-discovery', [MasterAdminSerpProviderController::class, 'updateFreeDiscovery'])->name('free-discovery.update');
-            Route::post('/free-discovery/test', [MasterAdminSerpProviderController::class, 'testFreeDiscovery'])->name('free-discovery.test');
-            Route::post('/', [MasterAdminSerpProviderController::class, 'store'])->name('store');
-            Route::put('/{serpProvider}', [MasterAdminSerpProviderController::class, 'update'])->name('update');
-            Route::post('/{serpProvider}/test', [MasterAdminSerpProviderController::class, 'test'])->name('test');
-            Route::post('/{serpProvider}/default', [MasterAdminSerpProviderController::class, 'setDefault'])->name('default');
-            Route::patch('/{serpProvider}/toggle', [MasterAdminSerpProviderController::class, 'toggle'])->name('toggle');
-            Route::delete('/{serpProvider}/credentials', [MasterAdminSerpProviderController::class, 'clearCredentials'])->name('credentials.clear');
-            Route::delete('/{serpProvider}', [MasterAdminSerpProviderController::class, 'destroy'])->name('destroy');
+            // Company Identity Verification, Duplicate Disputes & Website Ownership Transfers
+            Route::get('/verification-disputes', [MasterAdminDisputeController::class, 'index'])->name('disputes.index');
+            Route::get('/verification-disputes/{claim}', [MasterAdminDisputeController::class, 'show'])->name('disputes.show');
+            Route::get('/verification-disputes/{claim}/document', [MasterAdminDisputeController::class, 'downloadDocument'])->name('disputes.document');
+            Route::post('/verification-disputes/{claim}/request-evidence', [MasterAdminDisputeController::class, 'requestEvidence'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('disputes.request-evidence');
+            Route::post('/verification-disputes/{claim}/approve', [MasterAdminDisputeController::class, 'approve'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('disputes.approve');
+            Route::post('/verification-disputes/{claim}/reject', [MasterAdminDisputeController::class, 'reject'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('disputes.reject');
+            Route::post('/verification-disputes/{claim}/suspend-workspace', [MasterAdminDisputeController::class, 'suspendWorkspace'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('disputes.suspend-workspace');
+            Route::post('/verification-disputes/{claim}/transfer-ownership', [MasterAdminDisputeController::class, 'transferOwnership'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('disputes.transfer-ownership');
         });
 
-        Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
-        Route::get('/tickets', [MasterAdminOperationsController::class, 'tickets'])->name('tickets.index');
-        Route::get('/tickets/{ticket}', [MasterAdminOperationsController::class, 'showTicket'])->name('tickets.show');
-        Route::patch('/tickets/{ticket}', [MasterAdminOperationsController::class, 'updateTicket'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('tickets.update');
-        Route::post('/tickets/{ticket}/messages', [MasterAdminOperationsController::class, 'addTicketMessage'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('tickets.messages.store');
-        Route::get('/leads', [MasterAdminOperationsController::class, 'leads'])->name('leads.index');
-        Route::patch('/leads/{lead}', [MasterAdminOperationsController::class, 'updateLead'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('leads.update');
-        Route::get('/abuse-events', [MasterAdminOperationsController::class, 'abuseEvents'])->name('abuse.index');
-        Route::post('/abuse-events/{event}/review', [MasterAdminOperationsController::class, 'reviewAbuseEvent'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('abuse.review');
-        Route::put('/trial-settings', [MasterAdminOperationsController::class, 'updateTrialSettings'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('trial-settings.update');
-        Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
-        Route::get('/directory', [MasterAdminController::class, 'directory'])->name('directory.index');
-        Route::get('/platform', [MasterAdminController::class, 'platform'])->name('platform.index');
-        Route::put('/platform/audit-settings', [MasterAdminController::class, 'updateAuditOperationalSettings'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('platform.audit-settings.update');
-        Route::get('/system', [MasterAdminController::class, 'system'])->name('system.index');
-        Route::get('/account', [MasterAdminController::class, 'account'])->name('account.index');
+        // Commercial: Subscriptions, Plans, Add-ons & Billing
+        Route::middleware('platform-capability:manage_subscriptions,manage_billing')->group(function () {
+            Route::post('/companies/{company}/plan', [MasterAdminController::class, 'assignCompanyPlan'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('companies.plan');
+            Route::post('/companies/{company}/add-ons', [MasterAdminController::class, 'assignCompanyAddOn'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('companies.add-ons');
+            Route::post('/companies/{company}/payments', [MasterAdminController::class, 'recordManualPayment'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('companies.payments');
+            Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
+        });
 
-        // Controlled Support Access Mode (mandatory reason + immutable audit log + explicit exit)
-        Route::post('/companies/{company}/support-enter', [MasterAdminController::class, 'enterSupportMode'])
+        Route::middleware('platform-capability:manage_pricing')->group(function () {
+            Route::get('/plans', [MasterAdminController::class, 'plans'])->name('plans.index');
+            Route::get('/plans/create', [MasterAdminController::class, 'createPlan'])->name('plans.create');
+            Route::post('/plans', [MasterAdminController::class, 'storePlan'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('plans.store');
+            Route::get('/plans/{plan}/edit', [MasterAdminController::class, 'editPlan'])->name('plans.edit');
+            Route::put('/plans/{plan}', [MasterAdminController::class, 'updatePlan'])->name('plans.update');
+            Route::post('/plans/{plan}/duplicate', [MasterAdminController::class, 'duplicatePlan'])->name('plans.duplicate');
+            Route::patch('/plans/{plan}/toggle', [MasterAdminController::class, 'togglePlanStatus'])->name('plans.toggle');
+            Route::post('/plans/{plan}/archive', [MasterAdminController::class, 'archivePlan'])->name('plans.archive');
+            Route::get('/add-ons/create', [MasterAdminController::class, 'createAddOn'])->name('add-ons.create');
+            Route::post('/add-ons', [MasterAdminController::class, 'storeAddOn'])->name('add-ons.store');
+            Route::get('/add-ons/{addOn}/edit', [MasterAdminController::class, 'editAddOn'])->name('add-ons.edit');
+            Route::put('/add-ons/{addOn}', [MasterAdminController::class, 'updateAddOn'])->name('add-ons.update');
+            Route::post('/add-ons/{addOn}/duplicate', [MasterAdminController::class, 'duplicateAddOn'])->name('add-ons.duplicate');
+            Route::patch('/add-ons/{addOn}/toggle', [MasterAdminController::class, 'toggleAddOnStatus'])->name('add-ons.toggle');
+            Route::post('/add-ons/{addOn}/archive', [MasterAdminController::class, 'archiveAddOn'])->name('add-ons.archive');
+        });
+
+        // Master Admin — Internal Workspace Access, Directory & Account Recovery (manage_users)
+        Route::middleware('platform-capability:manage_users')->group(function () {
+            Route::get('/internal-workspace', [MasterAdminInternalWorkspaceController::class, 'index'])->name('internal-workspace.index');
+            Route::post('/internal-workspace/provision', [MasterAdminInternalWorkspaceController::class, 'provision'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('internal-workspace.provision');
+            Route::post('/internal-workspace/open', [MasterAdminInternalWorkspaceController::class, 'openWorkspace'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('internal-workspace.open');
+            Route::post('/internal-workspace/users/{user}/password-reset', [MasterAdminInternalWorkspaceController::class, 'sendPasswordReset'])
+                ->middleware('throttle:otp-requests')
+                ->name('internal-workspace.users.password-reset');
+            Route::post('/internal-workspace/users/{user}/resend-verification', [MasterAdminInternalWorkspaceController::class, 'resendVerification'])
+                ->middleware('throttle:otp-requests')
+                ->name('internal-workspace.users.resend-verification');
+            Route::post('/internal-workspace/users/{user}/recovery', [MasterAdminInternalWorkspaceController::class, 'initiateRecovery'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('internal-workspace.users.recovery');
+            Route::post('/internal-workspace/recoveries/{recovery}/resolve', [MasterAdminInternalWorkspaceController::class, 'resolveRecovery'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('internal-workspace.recoveries.resolve');
+            Route::get('/directory', [MasterAdminController::class, 'directory'])->name('directory.index');
+        });
+
+        // Platform Integrations: Email, Google, SERP, Free Discovery (manage_integrations)
+        Route::middleware('platform-capability:manage_integrations')->group(function () {
+            Route::get('/email-provider', [MasterAdminController::class, 'emailProvider'])->name('email-provider.index');
+            Route::put('/email-provider', [MasterAdminController::class, 'updateEmailProvider'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('email-provider.update');
+            Route::post('/email-provider/test-connection', [MasterAdminController::class, 'testEmailConnection'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('email-provider.test-connection');
+            Route::post('/email-provider/test-send', [MasterAdminController::class, 'sendTestEmail'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('email-provider.test-send');
+
+            Route::get('/google-integration', [MasterAdminController::class, 'googleIntegration'])->name('google-integration.index');
+            Route::put('/google-integration', [MasterAdminController::class, 'updateGoogleIntegration'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('google-integration.update');
+
+            Route::get('/serp-provider', [MasterAdminController::class, 'serpProvider'])->name('serp-provider.index');
+            Route::put('/serp-provider', [MasterAdminController::class, 'updateSerpProvider'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('serp-provider.update');
+            Route::post('/serp-provider/test', [MasterAdminController::class, 'testSerpProvider'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('serp-provider.test');
+            Route::middleware('throttle:sensitive-mutations')->prefix('serp-providers')->name('serp-providers.')->group(function () {
+                Route::put('/free-discovery', [MasterAdminSerpProviderController::class, 'updateFreeDiscovery'])->name('free-discovery.update');
+                Route::post('/free-discovery/test', [MasterAdminSerpProviderController::class, 'testFreeDiscovery'])->name('free-discovery.test');
+                Route::post('/', [MasterAdminSerpProviderController::class, 'store'])->name('store');
+                Route::put('/{serpProvider}', [MasterAdminSerpProviderController::class, 'update'])->name('update');
+                Route::post('/{serpProvider}/test', [MasterAdminSerpProviderController::class, 'test'])->name('test');
+                Route::post('/{serpProvider}/default', [MasterAdminSerpProviderController::class, 'setDefault'])->name('default');
+                Route::patch('/{serpProvider}/toggle', [MasterAdminSerpProviderController::class, 'toggle'])->name('toggle');
+                Route::delete('/{serpProvider}/credentials', [MasterAdminSerpProviderController::class, 'clearCredentials'])->name('credentials.clear');
+                Route::delete('/{serpProvider}', [MasterAdminSerpProviderController::class, 'destroy'])->name('destroy');
+            });
+        });
+
+        // Customer Support & CRM Leads
+        Route::middleware('platform-capability:manage_support')->group(function () {
+            Route::get('/tickets', [MasterAdminOperationsController::class, 'tickets'])->name('tickets.index');
+            Route::get('/tickets/{ticket}', [MasterAdminOperationsController::class, 'showTicket'])->name('tickets.show');
+            Route::patch('/tickets/{ticket}', [MasterAdminOperationsController::class, 'updateTicket'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('tickets.update');
+            Route::post('/tickets/{ticket}/messages', [MasterAdminOperationsController::class, 'addTicketMessage'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('tickets.messages.store');
+        });
+
+        Route::middleware('platform-capability:leads')->group(function () {
+            Route::get('/leads', [MasterAdminOperationsController::class, 'leads'])->name('leads.index');
+            Route::patch('/leads/{lead}', [MasterAdminOperationsController::class, 'updateLead'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('leads.update');
+        });
+
+        // Security, Anti-Abuse & Audit Logs
+        Route::middleware('platform-capability:manage_security')->group(function () {
+            Route::get('/abuse-events', [MasterAdminOperationsController::class, 'abuseEvents'])->name('abuse.index');
+            Route::post('/abuse-events/{event}/review', [MasterAdminOperationsController::class, 'reviewAbuseEvent'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('abuse.review');
+            Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
+        });
+
+        Route::put('/trial-settings', [MasterAdminOperationsController::class, 'updateTrialSettings'])
+            ->middleware(['platform-capability:manage_billing,manage_pricing', 'throttle:sensitive-mutations'])
+            ->name('trial-settings.update');
+
+        // Platform Settings & System Health
+        Route::middleware('platform-capability:manage_platform_settings')->group(function () {
+            Route::get('/platform', [MasterAdminController::class, 'platform'])->name('platform.index');
+            Route::put('/platform/audit-settings', [MasterAdminController::class, 'updateAuditOperationalSettings'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('platform.audit-settings.update');
+        });
+
+        Route::get('/system', [MasterAdminController::class, 'system'])
+            ->middleware('platform-capability:view_system_health')
+            ->name('system.index');
+
+        // Own Master Admin Account, MFA (TOTP) & Active Sessions (accessible to any active Master Admin)
+        Route::get('/account', [MasterAdminController::class, 'account'])->name('account.index');
+        Route::post('/account/mfa/setup', [MasterAdminSecurityController::class, 'initiateMfaSetup'])
             ->middleware('throttle:sensitive-mutations')
-            ->name('companies.support-enter');
+            ->name('account.mfa.setup');
+        Route::post('/account/mfa/enable', [MasterAdminSecurityController::class, 'enableMfa'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('account.mfa.enable');
+        Route::post('/account/mfa/disable', [MasterAdminSecurityController::class, 'disableMfa'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('account.mfa.disable');
+        Route::delete('/account/sessions/{sessionId}', [MasterAdminSecurityController::class, 'revokeSession'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('account.sessions.revoke');
+
+        // Explicit Support Session Exit (always permitted for active Master Admin)
         Route::post('/support-exit', [MasterAdminController::class, 'exitSupportMode'])
             ->name('support-exit');
     });
@@ -594,58 +649,70 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/ai-usage', [AiUsageController::class, 'index'])->name('ai.usage.index');
     });
 
-    // Admin-only Settings, Google OAuth Connection, Operations & User Management
-    Route::middleware('role:admin')->group(function () {
-        Route::middleware('feature:ai_assistant')->group(function () {
+    // Legacy Global Platform Administration routes — strictly locked to Master Admin + granular capabilities
+    // (Prevents non-Master Admin `role=admin` or Company Admin from ever accessing cross-tenant data or global controls)
+    Route::middleware('master-admin')->group(function () {
+        Route::middleware(['feature:ai_assistant', 'platform-capability:manage_integrations'])->group(function () {
             Route::get('/ai-usage/admin', [AiUsageController::class, 'admin'])->name('ai.usage.admin');
             Route::put('/ai-usage/admin/settings', [AiUsageController::class, 'updateSettings'])->name('ai.usage.admin.settings');
             Route::put('/ai-usage/admin/users/{user}/quota', [AiUsageController::class, 'updateUserQuota'])->name('ai.usage.admin.user-quota');
         });
-        Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
-        Route::post('/google/service-account', [GoogleConnectionController::class, 'updateServiceAccount'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('google.service-account.update');
-        Route::post('/google/service-account/test', [GoogleConnectionController::class, 'testServiceAccount'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('google.service-account.test');
-        Route::delete('/google/service-account', [GoogleConnectionController::class, 'clearServiceAccount'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('google.service-account.clear');
-        Route::post('/google/properties', [GoogleConnectionController::class, 'selectProperty'])->name('google.properties.select');
-        Route::post('/google/test', [GoogleConnectionController::class, 'test'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('google.test');
-        Route::post('/google/disconnect', [GoogleConnectionController::class, 'disconnect'])->name('google.disconnect');
 
-        Route::get('/operations', [OperationsMonitorController::class, 'index'])->name('operations.index');
-        Route::post('/operations/failed-jobs/{uuid}/retry', [OperationsMonitorController::class, 'retryFailedJob'])->name('operations.failed-jobs.retry');
-        Route::delete('/operations/failed-jobs/{uuid}', [OperationsMonitorController::class, 'forgetFailedJob'])->name('operations.failed-jobs.forget');
+        Route::middleware('platform-capability:manage_integrations')->group(function () {
+            Route::get('/google/connection', [GoogleConnectionController::class, 'show'])->name('google.connection.show');
+            Route::post('/google/service-account', [GoogleConnectionController::class, 'updateServiceAccount'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('google.service-account.update');
+            Route::post('/google/service-account/test', [GoogleConnectionController::class, 'testServiceAccount'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('google.service-account.test');
+            Route::delete('/google/service-account', [GoogleConnectionController::class, 'clearServiceAccount'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('google.service-account.clear');
+            Route::post('/google/properties', [GoogleConnectionController::class, 'selectProperty'])->name('google.properties.select');
+            Route::post('/google/test', [GoogleConnectionController::class, 'test'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('google.test');
+            Route::post('/google/disconnect', [GoogleConnectionController::class, 'disconnect'])->name('google.disconnect');
+        });
 
-        Route::get('/admin/data-management', [AdminDataManagementController::class, 'index'])->name('admin.data-management.index');
-        Route::post('/admin/data-management/reset', [AdminDataManagementController::class, 'reset'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('admin.data-management.reset');
+        Route::middleware('platform-capability:view_system_health')->group(function () {
+            Route::get('/operations', [OperationsMonitorController::class, 'index'])->name('operations.index');
+            Route::post('/operations/failed-jobs/{uuid}/retry', [OperationsMonitorController::class, 'retryFailedJob'])->name('operations.failed-jobs.retry');
+            Route::delete('/operations/failed-jobs/{uuid}', [OperationsMonitorController::class, 'forgetFailedJob'])->name('operations.failed-jobs.forget');
+        });
 
-        Route::get('/admin/subscriptions', [AdminSubscriptionController::class, 'index'])->name('admin.subscriptions.index');
-        Route::put('/admin/subscriptions/settings', [AdminSubscriptionController::class, 'updateSettings'])->name('admin.subscriptions.settings.update');
-        Route::post('/admin/subscriptions/plans', [AdminSubscriptionController::class, 'storePlan'])->name('admin.subscriptions.plans.store');
-        Route::patch('/admin/subscriptions/plans/{plan}/toggle', [AdminSubscriptionController::class, 'togglePlan'])->name('admin.subscriptions.plans.toggle');
-        Route::post('/admin/subscriptions/assign', [AdminSubscriptionController::class, 'assign'])->name('admin.subscriptions.assign');
+        Route::middleware('platform-capability:manage_platform_settings')->group(function () {
+            Route::get('/admin/data-management', [AdminDataManagementController::class, 'index'])->name('admin.data-management.index');
+            Route::post('/admin/data-management/reset', [AdminDataManagementController::class, 'reset'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('admin.data-management.reset');
 
-        Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
-        Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
-        Route::put('/settings/maintenance', [SettingController::class, 'updateMaintenance'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('settings.maintenance.update');
-        Route::put('/settings/ranking-beta', [SettingController::class, 'updateRankingBeta'])
-            ->middleware('throttle:sensitive-mutations')
-            ->name('settings.ranking-beta.update');
+            Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
+            Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
+            Route::put('/settings/maintenance', [SettingController::class, 'updateMaintenance'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('settings.maintenance.update');
+            Route::put('/settings/ranking-beta', [SettingController::class, 'updateRankingBeta'])
+                ->middleware('throttle:sensitive-mutations')
+                ->name('settings.ranking-beta.update');
+        });
 
-        Route::get('/users', [UserController::class, 'index'])->name('users.index');
-        Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
-        Route::post('/users', [UserController::class, 'store'])->name('users.store');
-        Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
-        Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
-        Route::patch('/users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle-active');
+        Route::middleware('platform-capability:manage_subscriptions,manage_pricing')->group(function () {
+            Route::get('/admin/subscriptions', [AdminSubscriptionController::class, 'index'])->name('admin.subscriptions.index');
+            Route::put('/admin/subscriptions/settings', [AdminSubscriptionController::class, 'updateSettings'])->name('admin.subscriptions.settings.update');
+            Route::post('/admin/subscriptions/plans', [AdminSubscriptionController::class, 'storePlan'])->name('admin.subscriptions.plans.store');
+            Route::patch('/admin/subscriptions/plans/{plan}/toggle', [AdminSubscriptionController::class, 'togglePlan'])->name('admin.subscriptions.plans.toggle');
+            Route::post('/admin/subscriptions/assign', [AdminSubscriptionController::class, 'assign'])->name('admin.subscriptions.assign');
+        });
+
+        Route::middleware('platform-capability:manage_users')->group(function () {
+            Route::get('/users', [UserController::class, 'index'])->name('users.index');
+            Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
+            Route::post('/users', [UserController::class, 'store'])->name('users.store');
+            Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
+            Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+            Route::patch('/users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle-active');
+        });
     });
 });

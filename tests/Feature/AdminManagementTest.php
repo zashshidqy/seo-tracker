@@ -14,7 +14,7 @@ class AdminManagementTest extends TestCase
 
     public function test_only_admin_can_view_and_update_settings(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $staff = User::factory()->seoStaff()->create();
         $management = User::factory()->management()->create();
 
@@ -59,7 +59,7 @@ class AdminManagementTest extends TestCase
 
     public function test_only_admin_can_manage_users_and_cannot_deactivate_self(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $staff = User::factory()->seoStaff()->create();
 
         $this->actingAs($staff)->get(route('users.index'))->assertForbidden();

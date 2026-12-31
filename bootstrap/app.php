@@ -6,6 +6,7 @@ use App\Http\Middleware\EnforceSupportSessionReadOnly;
 use App\Http\Middleware\EnsureCompanyAdmin;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\EnsureMasterAdmin;
+use App\Http\Middleware\EnsurePlatformCapability;
 use App\Http\Middleware\EnsureRankingBetaEnabled;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -48,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'company-admin' => EnsureCompanyAdmin::class,
             'feature' => EnsureFeatureEnabled::class,
             'master-admin' => EnsureMasterAdmin::class,
+            'platform-capability' => EnsurePlatformCapability::class,
             'ranking-beta' => EnsureRankingBetaEnabled::class,
             'role' => EnsureUserHasRole::class,
         ]);

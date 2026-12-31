@@ -96,7 +96,7 @@ class RankingMonitorBetaTest extends TestCase
 
     public function test_organic_serp_rank_and_gsc_average_position_are_strictly_separated(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $article = Article::factory()->create([
             'title' => 'Panduan Firewall Kantor',
             'normalized_url' => 'https://asatechid.com/panduan-firewall-kantor',
@@ -208,7 +208,7 @@ class RankingMonitorBetaTest extends TestCase
 
     public function test_admin_can_disable_and_reenable_ranking_beta_without_losing_data(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $management = User::factory()->create([
             'role' => UserRole::Management,
             'is_active' => true,

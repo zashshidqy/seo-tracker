@@ -422,7 +422,7 @@ class AiSeoAssistantAndCreditsTest extends TestCase
     {
         $this->enableReadyAiConfig(dailyLimit: 5);
 
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $staffA = User::factory()->seoStaff()->create();
         $staffB = User::factory()->seoStaff()->create();
         $management = User::factory()->management()->create();

@@ -73,7 +73,7 @@ class UiShellTest extends TestCase
 
     public function test_dashboard_displays_real_audit_and_gsc_summaries_without_leaking_tokens(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $article = Article::factory()->create([
             'created_by' => $admin->id,
             'title' => 'Panduan Technical SEO WordPress',
@@ -173,7 +173,7 @@ class UiShellTest extends TestCase
 
     public function test_sidebar_hides_admin_navigation_for_non_admin_roles(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $management = User::factory()->management()->create();
 
         $adminResponse = $this->actingAs($admin)->get(route('dashboard'));
@@ -200,7 +200,7 @@ class UiShellTest extends TestCase
         $loginResponse->assertSee('SEO TRACKER');
         $loginResponse->assertDontSee('>ST<', false);
 
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $dashboardResponse = $this->actingAs($admin)->get(route('dashboard'));
         $dashboardResponse->assertOk();
         $dashboardResponse->assertSee('id="nbSidebarScroll"', false);
@@ -221,7 +221,7 @@ class UiShellTest extends TestCase
 
     public function test_sidebar_activates_exactly_one_menu_item_per_route_including_audit_history(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $article = Article::factory()->create();
         $audit = Audit::factory()->create(['article_id' => $article->id]);
         $issue = SeoIssue::factory()->create(['audit_id' => $audit->id]);

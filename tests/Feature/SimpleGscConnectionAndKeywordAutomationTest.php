@@ -99,7 +99,7 @@ class SimpleGscConnectionAndKeywordAutomationTest extends TestCase
 
     public function test_verification_methods_validate_head_meta_dns_html_file_ga_gtm_and_domain_property_honestly(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $site = Website::query()->create([
             'name' => 'Alpha Site',
             'domain' => 'alpha.example.test',
@@ -265,7 +265,7 @@ class SimpleGscConnectionAndKeywordAutomationTest extends TestCase
 
     public function test_service_account_connects_website_without_oauth_popup_handles_403_and_hides_private_key(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
 
         $site = Website::query()->create([
@@ -373,7 +373,7 @@ class SimpleGscConnectionAndKeywordAutomationTest extends TestCase
 
     public function test_gsc_csv_fallback_previews_validates_imports_deduplicates_and_preserves_newer_data(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $site = Website::query()->create([
             'name' => 'Alpha Site',
             'domain' => 'alpha.example.test',
@@ -441,7 +441,7 @@ class SimpleGscConnectionAndKeywordAutomationTest extends TestCase
 
     public function test_gsc_sync_automates_keyword_inventory_tracks_trends_competitors_multi_property_and_global_switcher(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $siteA = Website::query()->create([
             'name' => 'Alpha Site',
             'domain' => 'alpha.example.test',

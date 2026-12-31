@@ -41,7 +41,7 @@ class ResponsiveMonitoringUiTest extends TestCase
             'services.google.client_secret' => 'GOCSPX-SUPER-SECRET-VALUE-999',
         ]);
 
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->masterAdmin()->create();
         $connection = GscConnection::factory()->create([
             'user_id' => $admin->id,
             'property_url' => 'https://asatechid.com/',
@@ -77,7 +77,7 @@ class ResponsiveMonitoringUiTest extends TestCase
 
     public function test_monitoring_and_dashboard_flag_expired_google_token_requiring_reauth(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->masterAdmin()->create();
         $connection = GscConnection::factory()->create([
             'user_id' => $admin->id,
             'property_url' => 'https://asatechid.com/',
@@ -113,7 +113,7 @@ class ResponsiveMonitoringUiTest extends TestCase
 
     public function test_monitoring_reports_real_queue_warning_when_failed_jobs_exist(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->masterAdmin()->create();
 
         DB::table('failed_jobs')->insert([
             'uuid' => '11111111-2222-3333-4444-555555555555',
@@ -133,7 +133,7 @@ class ResponsiveMonitoringUiTest extends TestCase
 
     public function test_mobile_nav_and_responsive_cards_render_cleanly_while_respecting_rbac(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->masterAdmin()->create();
         $management = User::factory()->create(['role' => UserRole::Management]);
 
         $article = Article::factory()->create(['created_by' => $admin->id]);
@@ -176,7 +176,7 @@ class ResponsiveMonitoringUiTest extends TestCase
 
     public function test_mobile_header_shows_only_logo_and_bottom_nav_replaces_sidebar_across_pages(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->masterAdmin()->create();
         $article = Article::factory()->create(['created_by' => $admin->id]);
         $audit = Audit::factory()->create([
             'article_id' => $article->id,

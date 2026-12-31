@@ -44,7 +44,7 @@ class GoogleOAuthConnectionTest extends TestCase
     public function test_connect_redirects_to_google_with_readonly_scope_and_validates_state_strictly(): void
     {
         $this->configureOAuthEnv();
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
 
         $connectResponse = $this->actingAs($admin)->get(route('google.connect'));
         $connectResponse->assertRedirect();
@@ -79,7 +79,7 @@ class GoogleOAuthConnectionTest extends TestCase
     public function test_valid_oauth_callback_encrypts_tokens_and_never_leaks_them_to_ui_or_logs(): void
     {
         $this->configureOAuthEnv();
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
 
         Http::fake([
             GoogleOAuthService::TOKEN_ENDPOINT => Http::response([
@@ -130,7 +130,7 @@ class GoogleOAuthConnectionTest extends TestCase
     public function test_property_selection_test_connection_token_refresh_and_disconnect_work_cleanly(): void
     {
         $this->configureOAuthEnv();
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
 
         // Expired token to verify automatic server-side refresh before API call.
         $connection = GscConnection::factory()->create([
@@ -208,7 +208,7 @@ class GoogleOAuthConnectionTest extends TestCase
     public function test_connect_blocks_origin_mismatch_between_request_host_and_redirect_uri(): void
     {
         $this->configureOAuthEnv();
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
 
         // Accessing connection page via Laragon virtual host while redirect URI targets 127.0.0.1:8000
         $showResponse = $this->actingAs($admin)->get('http://seo-monitoring.test/google/connection');
@@ -239,8 +239,8 @@ class GoogleOAuthConnectionTest extends TestCase
             'services.google.scopes' => [GoogleOAuthService::READONLY_SCOPE],
         ]);
 
-        $admin = User::factory()->admin()->create();
-        $otherAdmin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
+        $otherAdmin = User::factory()->masterAdmin()->create();
 
         // 1. Expired state is rejected cleanly
         $this->actingAs($admin)

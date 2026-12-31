@@ -26,6 +26,15 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
         if ($user !== null) {
+            if ($user->isMasterAdmin() && $user->hasMfaEnabled()) {
+                $remember = $request->boolean('remember');
+                Auth::guard('web')->logout();
+                $request->session()->put(MasterAdminMfaChallengeController::SESSION_USER_ID, $user->id);
+                $request->session()->put(MasterAdminMfaChallengeController::SESSION_REMEMBER, $remember);
+
+                return redirect()->route('mfa.challenge.show');
+            }
+
             $user->forceFill(['last_login_at' => now()])->save();
 
             if ($user->isMasterAdmin()) {

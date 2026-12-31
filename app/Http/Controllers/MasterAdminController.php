@@ -23,6 +23,7 @@ use App\Services\Email\EmailProviderConfigService;
 use App\Services\Email\TransactionalEmailService;
 use App\Services\Google\OAuth\GoogleIntegrationConfigService;
 use App\Services\Monitoring\SystemHealthService;
+use App\Services\Security\TotpService;
 use App\Services\Seo\AuditOperationalConfigService;
 use App\Services\Serp\SerpProviderConfigService;
 use App\Services\Serp\SerpProviderRegistry;
@@ -1259,10 +1260,28 @@ class MasterAdminController extends Controller
 
     public function account(Request $request): View
     {
+        $user = $request->user();
+        $pendingSecret = (string) $request->session()->get(MasterAdminSecurityController::SESSION_PENDING_SECRET, '');
+        $provisioningUri = $pendingSecret !== ''
+            ? app(TotpService::class)->provisioningUri((string) config('app.name', 'SEO TRACKER'), (string) $user->email, $pendingSecret)
+            : null;
+
+        $recoveryHashes = json_decode((string) ($user->mfa_recovery_codes ?: '[]'), true);
+        $activeSessions = DB::table('sessions')
+            ->where('user_id', $user->id)
+            ->orderByDesc('last_activity')
+            ->limit(15)
+            ->get();
+
         return view('master-admin.account', [
-            'user' => $request->user(),
+            'user' => $user,
+            'pendingMfaSecret' => $pendingSecret !== '' ? $pendingSecret : null,
+            'provisioningUri' => $provisioningUri,
+            'remainingRecoveryCodes' => is_array($recoveryHashes) ? count($recoveryHashes) : 0,
+            'activeSessions' => $activeSessions,
+            'currentSessionId' => $request->session()->getId(),
             'recentMasterLogs' => ActivityLog::query()
-                ->where('user_id', $request->user()->id)
+                ->where('user_id', $user->id)
                 ->where('is_platform_event', true)
                 ->latest('id')
                 ->limit(15)

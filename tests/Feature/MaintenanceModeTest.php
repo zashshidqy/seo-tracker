@@ -16,7 +16,7 @@ class MaintenanceModeTest extends TestCase
     public function test_admin_can_enable_update_and_disable_maintenance_mode_and_retain_access(): void
     {
         $admin = User::factory()->create([
-            'role' => UserRole::Admin,
+            'role' => UserRole::Admin, 'is_master_admin' => true,
             'is_active' => true,
         ]);
 
@@ -59,7 +59,7 @@ class MaintenanceModeTest extends TestCase
     public function test_non_admin_and_guests_receive_http_503_with_retry_after_and_no_redirect_loop(): void
     {
         $admin = User::factory()->create([
-            'role' => UserRole::Admin,
+            'role' => UserRole::Admin, 'is_master_admin' => true,
             'is_active' => true,
             'password' => Hash::make('SecretPass123!'),
         ]);
@@ -99,7 +99,7 @@ class MaintenanceModeTest extends TestCase
         $this->post(route('login.store'), [
             'email' => $admin->email,
             'password' => 'SecretPass123!',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('master-admin.dashboard'));
 
         $this->get(route('dashboard'))->assertOk();
 

@@ -37,7 +37,7 @@ class ProductRestructuringAndNativeSeoTest extends TestCase
 
     private function setupTenantFixture(): array
     {
-        $admin = User::factory()->admin()->create(['is_active' => true]);
+        $admin = User::factory()->masterAdmin()->create(['is_active' => true]);
         $company = Company::query()->create([
             'name' => 'PT Nusantara Digital',
             'slug' => 'pt-nusantara-digital',

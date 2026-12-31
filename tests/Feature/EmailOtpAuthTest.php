@@ -27,6 +27,8 @@ class EmailOtpAuthTest extends TestCase
         $response = $this->post(route('register.store'), [
             'name' => 'Budi Santoso',
             'email' => 'budi@company-test.id',
+            'phone_country_code' => '+62',
+            'phone_number' => '081234567890',
             'password' => 'StrongPass123!',
             'password_confirmation' => 'StrongPass123!',
             'accept_terms' => '1',

@@ -27,13 +27,16 @@ use Illuminate\Notifications\Notifiable;
     'is_active',
     'is_master_admin',
     'platform_role',
+    'mfa_secret_encrypted',
+    'mfa_enabled_at',
+    'mfa_recovery_codes',
     'marketing_consent',
     'marketing_consent_at',
     'marketing_consent_version',
     'marketing_consent_revoked_at',
     'active_company_id',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'mfa_secret_encrypted', 'mfa_recovery_codes'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -57,6 +60,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'mfa_enabled_at' => 'datetime',
             'marketing_consent' => 'boolean',
             'marketing_consent_at' => 'datetime',
             'marketing_consent_revoked_at' => 'datetime',
@@ -83,6 +87,11 @@ class User extends Authenticatable
             : 'platform_admin';
     }
 
+    public function hasMfaEnabled(): bool
+    {
+        return $this->mfa_enabled_at !== null && filled($this->mfa_secret_encrypted);
+    }
+
     public function hasPlatformCapability(string $capability): bool
     {
         if (! $this->isMasterAdmin()) {
@@ -95,10 +104,12 @@ class User extends Authenticatable
         }
 
         return match ($capability) {
-            'tickets' => in_array($role, ['support_agent', 'billing_support', 'technical_support'], true),
-            'billing' => $role === 'billing_support',
-            'integrations', 'system', 'abuse' => $role === 'technical_support',
+            'tickets', 'manage_support' => in_array($role, ['support_agent', 'billing_support', 'technical_support'], true),
             'leads' => in_array($role, ['support_agent', 'billing_support'], true),
+            'billing', 'manage_billing', 'manage_subscriptions', 'manage_pricing' => $role === 'billing_support',
+            'integrations', 'manage_integrations', 'system', 'view_system_health', 'abuse', 'manage_security', 'manage_platform_settings' => $role === 'technical_support',
+            'manage_companies' => in_array($role, ['billing_support', 'technical_support'], true),
+            'manage_users' => $role === 'technical_support',
             default => false,
         };
     }

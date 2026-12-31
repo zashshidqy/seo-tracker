@@ -58,7 +58,7 @@ class AdminDataManagementResetTest extends TestCase
 
     public function test_admin_reset_rejects_empty_or_wrong_password_on_backend(): void
     {
-        $admin = User::factory()->admin()->create([
+        $admin = User::factory()->masterAdmin()->create([
             'email' => 'admin.utama@asatechid.com',
             'password' => 'SecretAdminPass123!',
         ]);
@@ -94,7 +94,7 @@ class AdminDataManagementResetTest extends TestCase
 
     public function test_reset_seo_issues_only_soft_deletes_issues_and_preserves_audits_and_articles(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
+        $admin = User::factory()->masterAdmin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
         $article = Article::factory()->create([
             'created_by' => $admin->id,
             'focus_keyword' => 'pasang cctv cikarang',
@@ -136,7 +136,7 @@ class AdminDataManagementResetTest extends TestCase
 
     public function test_reset_audit_history_older_snapshots_preserves_latest_audit_per_article_and_articles(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
+        $admin = User::factory()->masterAdmin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
         $article = Article::factory()->create(['created_by' => $admin->id]);
 
         $olderAudit1 = Audit::factory()->create(['article_id' => $article->id, 'seo_score' => 60.0]);
@@ -166,7 +166,7 @@ class AdminDataManagementResetTest extends TestCase
 
     public function test_reset_seo_checker_clears_audits_and_issues_without_touching_protected_tables_and_pages_work(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
+        $admin = User::factory()->masterAdmin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
         $article = Article::factory()->create([
             'created_by' => $admin->id,
             'focus_keyword' => 'vendor parkir',
@@ -218,7 +218,7 @@ class AdminDataManagementResetTest extends TestCase
 
     public function test_concurrent_reset_lock_and_transaction_failure_are_handled_safely(): void
     {
-        $admin = User::factory()->admin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
+        $admin = User::factory()->masterAdmin()->create(['email' => 'admin@asatechid.com', 'password' => 'SecretAdminPass123!']);
         $article = Article::factory()->create(['created_by' => $admin->id]);
         $audit = Audit::factory()->create(['article_id' => $article->id]);
         SeoIssue::factory()->create(['audit_id' => $audit->id]);

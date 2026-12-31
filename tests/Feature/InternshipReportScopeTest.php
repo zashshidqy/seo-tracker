@@ -17,7 +17,7 @@ class InternshipReportScopeTest extends TestCase
 
     public function test_disabled_extension_routes_return_404_by_default(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
 
         $disabledGetRoutes = [
             '/keywords',
@@ -47,7 +47,7 @@ class InternshipReportScopeTest extends TestCase
 
     public function test_core_pages_do_not_expose_disabled_feature_navigation_or_actions(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $article = Article::factory()->create();
         $audit = Audit::factory()->create(['article_id' => $article->id]);
         $issue = SeoIssue::factory()->create(['audit_id' => $audit->id]);
@@ -83,7 +83,7 @@ class InternshipReportScopeTest extends TestCase
 
     public function test_extension_modules_can_be_reenabled_nondestructively_via_feature_flags(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
 
         config([
             'seo.features.keyword_monitor' => true,

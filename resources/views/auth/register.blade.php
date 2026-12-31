@@ -27,7 +27,6 @@
 
                 <form method="POST" action="{{ route('register.store') }}" data-submit-lock novalidate>
                     @csrf
-                    <input type="hidden" name="phone_field_present" value="1">
                     <input type="hidden" name="plan_interest" value="{{ old('plan_interest', $planInterest ?? 'free_trial') }}">
                     <input type="hidden" name="registration_source" value="{{ old('registration_source', $registrationSource ?? 'organic_web') }}">
 

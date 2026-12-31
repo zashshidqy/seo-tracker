@@ -177,7 +177,7 @@ class ReportingAndOperationsTest extends TestCase
 
     public function test_operations_monitor_enforces_admin_only_redacts_secrets_and_manages_failed_jobs(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $staff = User::factory()->seoStaff()->create();
         $management = User::factory()->management()->create();
 
@@ -215,7 +215,7 @@ class ReportingAndOperationsTest extends TestCase
 
     public function test_reports_handle_missing_valid_and_invalid_scope_cleanly_including_exports(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
 
         // 1. Bare /reports without scope query param defaults cleanly to combined (regression for Undefined array key "scope")
         $this->actingAs($admin)

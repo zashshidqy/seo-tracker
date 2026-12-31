@@ -23,7 +23,7 @@ class SubscriptionFoundationTest extends TestCase
     {
         $this->seed(SubscriptionPlanSeeder::class);
 
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
         $customer = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
 
@@ -94,7 +94,7 @@ class SubscriptionFoundationTest extends TestCase
     {
         $this->seed(SubscriptionPlanSeeder::class);
 
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->masterAdmin()->create();
         $staff = User::factory()->create(['role' => UserRole::SeoStaff, 'is_active' => true]);
         $management = User::factory()->create(['role' => UserRole::Management, 'is_active' => true]);
 

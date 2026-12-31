@@ -48,14 +48,12 @@ class RegisteredUserController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $requirePhone = $request->boolean('phone_field_present', false);
-
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'company_name' => ['nullable', 'string', 'max:160'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'phone_country_code' => ['nullable', 'string', 'max:8'],
-            'phone_number' => [$requirePhone ? 'required' : 'nullable', 'string', 'max:32'],
+            'phone_number' => ['required', 'string', 'max:32'],
             'password' => ['required', 'confirmed', Password::min(8)],
             'accept_terms' => ['accepted'],
             'marketing_consent' => ['nullable', 'boolean'],
