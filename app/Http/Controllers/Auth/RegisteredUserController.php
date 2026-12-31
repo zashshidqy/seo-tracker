@@ -5,12 +5,16 @@ namespace App\Http\Controllers\Auth;
 use App\Enums\CompanyVerificationStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\CustomerLead;
 use App\Models\EmailDeliveryLog;
 use App\Models\EmailOtp;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Auth\EmailOtpService;
 use App\Services\Email\TransactionalEmailService;
+use App\Services\Security\PhoneNumberNormalizer;
+use App\Services\Security\TrialAbuseService;
+use App\Services\Subscriptions\SubscriptionSettingsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,36 +24,115 @@ use RuntimeException;
 
 class RegisteredUserController extends Controller
 {
+    public const MARKETING_CONSENT_VERSION = 'v1.0-2026-12';
+
     public function __construct(
         private readonly EmailOtpService $otpService,
         private readonly TransactionalEmailService $mailer,
         private readonly ActivityLogger $activityLogger,
+        private readonly PhoneNumberNormalizer $phoneNormalizer,
+        private readonly TrialAbuseService $trialAbuse,
+        private readonly SubscriptionSettingsService $subscriptionSettings,
     ) {}
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('auth.register');
+        return view('auth.register', [
+            'trialDays' => $this->subscriptionSettings->defaultTrialDays(),
+            'trialMaxArticles' => $this->subscriptionSettings->trialMaxArticles(),
+            'countryCodes' => PhoneNumberNormalizer::COUNTRY_CODES,
+            'planInterest' => (string) $request->query('plan', 'free_trial'),
+            'registrationSource' => (string) $request->query('utm_source', 'organic_web'),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        $requirePhone = $request->boolean('phone_field_present', false);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'company_name' => ['nullable', 'string', 'max:160'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'phone_country_code' => ['nullable', 'string', 'max:8'],
+            'phone_number' => [$requirePhone ? 'required' : 'nullable', 'string', 'max:32'],
             'password' => ['required', 'confirmed', Password::min(8)],
             'accept_terms' => ['accepted'],
+            'marketing_consent' => ['nullable', 'boolean'],
+            'plan_interest' => ['nullable', 'string', 'max:64'],
+            'registration_source' => ['nullable', 'string', 'max:64'],
         ], [
             'accept_terms.accepted' => 'Anda harus menyetujui Ketentuan Layanan dan Kebijakan Privasi.',
+            'phone_number.required' => 'Nomor telepon aktif wajib diisi.',
         ]);
+
+        $phoneE164 = null;
+        $phoneCountryCode = null;
+        if (filled($validated['phone_number'] ?? null)) {
+            $normalizedPhone = $this->phoneNormalizer->normalize(
+                $validated['phone_country_code'] ?? '+62',
+                (string) $validated['phone_number'],
+            );
+            if (! $normalizedPhone['ok']) {
+                return back()->withInput()->withErrors(['phone_number' => $normalizedPhone['error']]);
+            }
+            $phoneE164 = $normalizedPhone['e164'];
+            $phoneCountryCode = $normalizedPhone['country_code'];
+        }
+
+        $email = strtolower(trim($validated['email']));
+        $companyName = filled($validated['company_name'] ?? null) ? trim((string) $validated['company_name']) : null;
+        $marketingConsent = $request->boolean('marketing_consent', false);
+
+        // Phase 4: Multi-signal IP & Trial Abuse Risk Evaluation (privacy-preserving HMAC, never permanent single-IP ban)
+        $abuseCheck = $this->trialAbuse->evaluateSignup(
+            ipAddress: $request->ip(),
+            email: $email,
+            phoneE164: $phoneE164,
+            companyName: $companyName,
+        );
+
+        if (! $abuseCheck['allowed']) {
+            return back()
+                ->withInput($request->except(['password', 'password_confirmation']))
+                ->with('error', (string) $abuseCheck['message']);
+        }
 
         $user = User::query()->create([
             'name' => trim($validated['name']),
-            'email' => strtolower(trim($validated['email'])),
+            'email' => $email,
+            'phone_e164' => $phoneE164,
+            'phone_country_code' => $phoneCountryCode,
             'password' => $validated['password'],
             'role' => UserRole::Management,
             'is_active' => true,
             'is_master_admin' => false,
+            'marketing_consent' => $marketingConsent,
+            'marketing_consent_at' => $marketingConsent ? now() : null,
+            'marketing_consent_version' => $marketingConsent ? self::MARKETING_CONSENT_VERSION : null,
         ]);
+
+        // Attach created user to abuse event & create Customer Lead for Master Admin CRM
+        $abuseCheck['event']->update(['user_id' => $user->id]);
+
+        CustomerLead::query()->create([
+            'user_id' => $user->id,
+            'name' => $user->name,
+            'company_name' => $companyName,
+            'email' => $user->email,
+            'phone_e164' => $phoneE164,
+            'registration_source' => mb_substr(trim((string) ($validated['registration_source'] ?? 'organic_web')), 0, 64) ?: 'organic_web',
+            'plan_interest' => mb_substr(trim((string) ($validated['plan_interest'] ?? 'free_trial')), 0, 64) ?: 'free_trial',
+            'trial_status' => 'pending',
+            'marketing_consent' => $marketingConsent,
+            'marketing_consent_at' => $marketingConsent ? now() : null,
+            'marketing_consent_version' => $marketingConsent ? self::MARKETING_CONSENT_VERSION : null,
+            'lead_status' => 'new',
+        ]);
+
+        if ($companyName !== null) {
+            $request->session()->put('onboarding_prefill_company_name', $companyName);
+        }
 
         Auth::login($user);
         $request->session()->regenerate();
@@ -57,6 +140,11 @@ class RegisteredUserController extends Controller
         $this->activityLogger->log(
             action: 'auth.registered',
             actor: $user,
+            metadata: [
+                'marketing_consent' => $marketingConsent,
+                'risk_score' => $abuseCheck['risk_score'],
+                'abuse_decision' => $abuseCheck['decision'],
+            ],
             ipAddress: $request->ip(),
             isPlatformEvent: true,
         );
@@ -133,7 +221,6 @@ class RegisteredUserController extends Controller
 
         $user->forceFill(['email_verified_at' => now()])->save();
 
-        // Email verification updates unverified company to EmailVerified ONLY (never legal CompanyVerified)
         if ($user->active_company_id !== null) {
             $user->activeCompany()
                 ->where('verification_status', CompanyVerificationStatus::Unverified->value)

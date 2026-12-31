@@ -14,12 +14,37 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'email_verified_at', 'last_login_at', 'password', 'role', 'is_active', 'is_master_admin', 'active_company_id'])]
+#[Fillable([
+    'name',
+    'email',
+    'phone_e164',
+    'phone_country_code',
+    'email_verified_at',
+    'phone_verified_at',
+    'last_login_at',
+    'password',
+    'role',
+    'is_active',
+    'is_master_admin',
+    'platform_role',
+    'marketing_consent',
+    'marketing_consent_at',
+    'marketing_consent_version',
+    'marketing_consent_revoked_at',
+    'active_company_id',
+])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    public const PLATFORM_ROLES = [
+        'platform_admin' => 'Platform Administrator',
+        'support_agent' => 'Support Agent',
+        'billing_support' => 'Billing Support',
+        'technical_support' => 'Technical Support',
+    ];
 
     /**
      * Get the attributes that should be cast.
@@ -30,7 +55,11 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'marketing_consent' => 'boolean',
+            'marketing_consent_at' => 'datetime',
+            'marketing_consent_revoked_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
             'is_active' => 'boolean',
@@ -41,6 +70,37 @@ class User extends Authenticatable
     public function isMasterAdmin(): bool
     {
         return (bool) $this->is_master_admin;
+    }
+
+    public function platformRole(): string
+    {
+        if (! $this->isMasterAdmin()) {
+            return 'none';
+        }
+
+        return in_array($this->platform_role, array_keys(self::PLATFORM_ROLES), true)
+            ? (string) $this->platform_role
+            : 'platform_admin';
+    }
+
+    public function hasPlatformCapability(string $capability): bool
+    {
+        if (! $this->isMasterAdmin()) {
+            return false;
+        }
+
+        $role = $this->platformRole();
+        if ($role === 'platform_admin') {
+            return true;
+        }
+
+        return match ($capability) {
+            'tickets' => in_array($role, ['support_agent', 'billing_support', 'technical_support'], true),
+            'billing' => $role === 'billing_support',
+            'integrations', 'system', 'abuse' => $role === 'technical_support',
+            'leads' => in_array($role, ['support_agent', 'billing_support'], true),
+            default => false,
+        };
     }
 
     public function isAdmin(): bool
