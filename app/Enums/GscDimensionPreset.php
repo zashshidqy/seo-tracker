@@ -7,6 +7,7 @@ enum GscDimensionPreset: string
     case DailyOverview = 'daily_overview';
     case PagePerformance = 'page_performance';
     case QueryPerformance = 'query_performance';
+    case QueryPagePerformance = 'query_page_performance';
     case DevicePerformance = 'device_performance';
     case CountryPerformance = 'country_performance';
     case PageByDevice = 'page_by_device';
@@ -17,6 +18,7 @@ enum GscDimensionPreset: string
             self::DailyOverview => 'Daily Overview (Date)',
             self::PagePerformance => 'Page Performance',
             self::QueryPerformance => 'Query Performance',
+            self::QueryPagePerformance => 'Query + Page Mapping',
             self::DevicePerformance => 'Device Performance',
             self::CountryPerformance => 'Country Performance',
             self::PageByDevice => 'Page by Device',
@@ -34,6 +36,7 @@ enum GscDimensionPreset: string
             self::DailyOverview => ['date'],
             self::PagePerformance => ['page'],
             self::QueryPerformance => ['query'],
+            self::QueryPagePerformance => ['query', 'page'],
             self::DevicePerformance => ['device'],
             self::CountryPerformance => ['country'],
             self::PageByDevice => ['page', 'device'],

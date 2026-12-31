@@ -432,6 +432,20 @@ class GscConnectionService
             websiteId: $website->id,
         );
 
+        // Queue combined query+page mapping so Own Pages populate automatically in Keyword Inventory
+        $this->syncService->requestSync(
+            connection: $connectionForSync,
+            reportType: GscReportType::Web,
+            preset: GscDimensionPreset::QueryPagePerformance,
+            startDate: $startDate,
+            endDate: $endDate,
+            dataState: GscDataState::Final,
+            actor: $actor,
+            runSync: $runSync,
+            ipAddress: $ipAddress,
+            websiteId: $website->id,
+        );
+
         return $syncRun;
     }
 

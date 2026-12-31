@@ -26,6 +26,7 @@ class DispatchScheduledGscSyncCommand extends Command
             GscDimensionPreset::DailyOverview,
             GscDimensionPreset::PagePerformance,
             GscDimensionPreset::QueryPerformance,
+            GscDimensionPreset::QueryPagePerformance,
         ];
     }
 

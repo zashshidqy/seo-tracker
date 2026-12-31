@@ -337,10 +337,24 @@ class KeywordInventoryController extends Controller
             location: $latestSnapshot?->location,
         );
 
+        $serpGroupCounts = [
+            'all' => $serpResults->count(),
+            'own' => $serpResults->where('category', 'own_website')->where('is_sponsored', false)->count(),
+            'competitors' => $serpResults->filter(static fn ($row): bool => ! (bool) ($row->is_sponsored ?? false) && $row->category === 'competitor' && ($row->domain_group ?? 'competitor') === 'competitor')->count(),
+            'marketplace' => $serpResults->where('domain_group', 'marketplace')->where('is_sponsored', false)->count(),
+            'directory' => $serpResults->where('domain_group', 'directory')->where('is_sponsored', false)->count(),
+            'social' => $serpResults->where('domain_group', 'social')->where('is_sponsored', false)->count(),
+            'news' => $serpResults->where('domain_group', 'news')->where('is_sponsored', false)->count(),
+            'government' => $serpResults->where('domain_group', 'government')->where('is_sponsored', false)->count(),
+            'sponsored' => $serpResults->where('is_sponsored', true)->count(),
+        ];
+
         return view('keyword-inventory.show', [
             'item' => $keywordItem,
             'activeTab' => $activeTab,
             'serpFilter' => $serpFilter,
+            'includeMarketplaces' => $includeMarketplaces,
+            'serpGroupCounts' => $serpGroupCounts,
             'historyRange' => $historyRange,
             'categories' => KeywordCategory::cases(),
             'competitorLookup' => $competitorLookup,

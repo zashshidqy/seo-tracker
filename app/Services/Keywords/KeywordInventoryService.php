@@ -85,124 +85,132 @@ class KeywordInventoryService
                     ? KeywordDataSource::CsvImport
                     : KeywordDataSource::Gsc;
 
-                $rawRows = GscPerformanceRow::query()
-                    ->where('sync_run_id', $latestQueryRun->id)
-                    ->get();
-
                 /** @var array<string, array{keyword: string, clicks: int, impressions: int, pos_num: float, pos_den: int, page_url: ?string, pages: array<string, array{url: string, clicks: int, impressions: int, pos_num: float, pos_den: int}>}> $aggregated */
                 $aggregated = [];
 
-                foreach ($rawRows as $row) {
-                    $schema = is_array($row->dimension_schema) ? array_values($row->dimension_schema) : [];
-                    $dims = is_array($row->dimensions) ? $row->dimensions : [];
-                    $map = [];
+                GscPerformanceRow::query()
+                    ->where('sync_run_id', $latestQueryRun->id)
+                    ->orderBy('id')
+                    ->chunkById(500, function ($chunk) use (&$aggregated): void {
+                        foreach ($chunk as $row) {
+                            $schema = is_array($row->dimension_schema) ? array_values($row->dimension_schema) : [];
+                            $dims = is_array($row->dimensions) ? $row->dimensions : [];
+                            $map = [];
 
-                    if (array_is_list($dims)) {
-                        foreach ($schema as $idx => $key) {
-                            $map[(string) $key] = isset($dims[$idx]) ? (string) $dims[$idx] : '';
+                            if (array_is_list($dims)) {
+                                foreach ($schema as $idx => $key) {
+                                    $map[(string) $key] = isset($dims[$idx]) ? (string) $dims[$idx] : '';
+                                }
+                            } else {
+                                foreach ($dims as $k => $v) {
+                                    $map[(string) $k] = (string) $v;
+                                }
+                            }
+
+                            $kw = trim((string) ($map['query'] ?? ''));
+                            if ($kw === '') {
+                                continue;
+                            }
+
+                            $hash = KeywordInventoryItem::hashKeyword($kw);
+                            if (! isset($aggregated[$hash])) {
+                                $aggregated[$hash] = [
+                                    'keyword' => $kw,
+                                    'clicks' => 0,
+                                    'impressions' => 0,
+                                    'pos_num' => 0.0,
+                                    'pos_den' => 0,
+                                    'page_url' => null,
+                                    'pages' => [],
+                                ];
+                            }
+
+                            $clicks = (int) ($row->clicks ?? 0);
+                            $impressions = (int) ($row->impressions ?? 0);
+                            $aggregated[$hash]['clicks'] += $clicks;
+                            $aggregated[$hash]['impressions'] += $impressions;
+
+                            if ($row->position !== null && $impressions > 0) {
+                                $aggregated[$hash]['pos_num'] += ((float) $row->position * $impressions);
+                                $aggregated[$hash]['pos_den'] += $impressions;
+                            }
+
+                            $page = trim((string) ($map['page'] ?? ''));
+                            if ($page !== '') {
+                                if ($aggregated[$hash]['page_url'] === null) {
+                                    $aggregated[$hash]['page_url'] = $page;
+                                }
+                                $pHash = KeywordPageAppearance::hashUrl($page);
+                                if (! isset($aggregated[$hash]['pages'][$pHash])) {
+                                    $aggregated[$hash]['pages'][$pHash] = [
+                                        'url' => $page,
+                                        'clicks' => 0,
+                                        'impressions' => 0,
+                                        'pos_num' => 0.0,
+                                        'pos_den' => 0,
+                                    ];
+                                }
+                                $aggregated[$hash]['pages'][$pHash]['clicks'] += $clicks;
+                                $aggregated[$hash]['pages'][$pHash]['impressions'] += $impressions;
+                                if ($row->position !== null && $impressions > 0) {
+                                    $aggregated[$hash]['pages'][$pHash]['pos_num'] += ((float) $row->position * $impressions);
+                                    $aggregated[$hash]['pages'][$pHash]['pos_den'] += $impressions;
+                                }
+                            }
                         }
-                    } else {
-                        foreach ($dims as $k => $v) {
-                            $map[(string) $k] = (string) $v;
-                        }
-                    }
+                    });
 
-                    $kw = trim((string) ($map['query'] ?? ''));
-                    if ($kw === '') {
-                        continue;
-                    }
-
-                    $hash = KeywordInventoryItem::hashKeyword($kw);
-                    if (! isset($aggregated[$hash])) {
-                        $aggregated[$hash] = [
-                            'keyword' => $kw,
-                            'clicks' => 0,
-                            'impressions' => 0,
-                            'pos_num' => 0.0,
-                            'pos_den' => 0,
-                            'page_url' => null,
-                            'pages' => [],
-                        ];
-                    }
-
-                    $clicks = (int) ($row->clicks ?? 0);
-                    $impressions = (int) ($row->impressions ?? 0);
-                    $aggregated[$hash]['clicks'] += $clicks;
-                    $aggregated[$hash]['impressions'] += $impressions;
-
-                    if ($row->position !== null && $impressions > 0) {
-                        $aggregated[$hash]['pos_num'] += ((float) $row->position * $impressions);
-                        $aggregated[$hash]['pos_den'] += $impressions;
-                    }
-
-                    $page = trim((string) ($map['page'] ?? ''));
-                    if ($page !== '') {
-                        if ($aggregated[$hash]['page_url'] === null) {
-                            $aggregated[$hash]['page_url'] = $page;
-                        }
-                        $pHash = KeywordPageAppearance::hashUrl($page);
-                        if (! isset($aggregated[$hash]['pages'][$pHash])) {
-                            $aggregated[$hash]['pages'][$pHash] = [
-                                'url' => $page,
-                                'clicks' => 0,
-                                'impressions' => 0,
-                                'pos_num' => 0.0,
-                                'pos_den' => 0,
-                            ];
-                        }
-                        $aggregated[$hash]['pages'][$pHash]['clicks'] += $clicks;
-                        $aggregated[$hash]['pages'][$pHash]['impressions'] += $impressions;
-                        if ($row->position !== null && $impressions > 0) {
-                            $aggregated[$hash]['pages'][$pHash]['pos_num'] += ((float) $row->position * $impressions);
-                            $aggregated[$hash]['pages'][$pHash]['pos_den'] += $impressions;
-                        }
-                    }
-                }
-
-                // If query+page run is separate from latest query run, enrich ALL own pages appearing for each keyword
+                // If query+page run is separate from latest query run, enrich ALL own pages appearing for each keyword in chunks
                 if ($latestQueryPageRun !== null && $latestQueryPageRun->id !== $latestQueryRun->id) {
-                    $qpRows = GscPerformanceRow::query()->where('sync_run_id', $latestQueryPageRun->id)->get();
-                    foreach ($qpRows as $row) {
-                        $schema = is_array($row->dimension_schema) ? array_values($row->dimension_schema) : [];
-                        $dims = is_array($row->dimensions) ? $row->dimensions : [];
-                        $map = [];
-                        if (array_is_list($dims)) {
-                            foreach ($schema as $idx => $key) {
-                                $map[(string) $key] = isset($dims[$idx]) ? (string) $dims[$idx] : '';
+                    GscPerformanceRow::query()
+                        ->where('sync_run_id', $latestQueryPageRun->id)
+                        ->orderBy('id')
+                        ->chunkById(500, function ($chunk) use (&$aggregated): void {
+                            foreach ($chunk as $row) {
+                                $schema = is_array($row->dimension_schema) ? array_values($row->dimension_schema) : [];
+                                $dims = is_array($row->dimensions) ? $row->dimensions : [];
+                                $map = [];
+                                if (array_is_list($dims)) {
+                                    foreach ($schema as $idx => $key) {
+                                        $map[(string) $key] = isset($dims[$idx]) ? (string) $dims[$idx] : '';
+                                    }
+                                } else {
+                                    foreach ($dims as $k => $v) {
+                                        $map[(string) $k] = (string) $v;
+                                    }
+                                }
+                                $kw = trim((string) ($map['query'] ?? ''));
+                                $page = trim((string) ($map['page'] ?? ''));
+                                if ($kw === '' || $page === '') {
+                                    continue;
+                                }
+                                $hash = KeywordInventoryItem::hashKeyword($kw);
+                                if (! isset($aggregated[$hash])) {
+                                    continue;
+                                }
+                                if ($aggregated[$hash]['page_url'] === null) {
+                                    $aggregated[$hash]['page_url'] = $page;
+                                }
+                                $pHash = KeywordPageAppearance::hashUrl($page);
+                                if (! isset($aggregated[$hash]['pages'][$pHash])) {
+                                    $aggregated[$hash]['pages'][$pHash] = [
+                                        'url' => $page,
+                                        'clicks' => 0,
+                                        'impressions' => 0,
+                                        'pos_num' => 0.0,
+                                        'pos_den' => 0,
+                                    ];
+                                }
+                                $clicks = (int) ($row->clicks ?? 0);
+                                $impressions = (int) ($row->impressions ?? 0);
+                                $aggregated[$hash]['pages'][$pHash]['clicks'] += $clicks;
+                                $aggregated[$hash]['pages'][$pHash]['impressions'] += $impressions;
+                                if ($row->position !== null && $impressions > 0) {
+                                    $aggregated[$hash]['pages'][$pHash]['pos_num'] += ((float) $row->position * $impressions);
+                                    $aggregated[$hash]['pages'][$pHash]['pos_den'] += $impressions;
+                                }
                             }
-                        } else {
-                            foreach ($dims as $k => $v) {
-                                $map[(string) $k] = (string) $v;
-                            }
-                        }
-                        $kw = trim((string) ($map['query'] ?? ''));
-                        $page = trim((string) ($map['page'] ?? ''));
-                        if ($kw === '' || $page === '') {
-                            continue;
-                        }
-                        $hash = KeywordInventoryItem::hashKeyword($kw);
-                        if (! isset($aggregated[$hash])) {
-                            continue;
-                        }
-                        $pHash = KeywordPageAppearance::hashUrl($page);
-                        if (! isset($aggregated[$hash]['pages'][$pHash])) {
-                            $aggregated[$hash]['pages'][$pHash] = [
-                                'url' => $page,
-                                'clicks' => 0,
-                                'impressions' => 0,
-                                'pos_num' => 0.0,
-                                'pos_den' => 0,
-                            ];
-                        }
-                        $clicks = (int) ($row->clicks ?? 0);
-                        $impressions = (int) ($row->impressions ?? 0);
-                        $aggregated[$hash]['pages'][$pHash]['clicks'] += $clicks;
-                        $aggregated[$hash]['pages'][$pHash]['impressions'] += $impressions;
-                        if ($row->position !== null && $impressions > 0) {
-                            $aggregated[$hash]['pages'][$pHash]['pos_num'] += ((float) $row->position * $impressions);
-                            $aggregated[$hash]['pages'][$pHash]['pos_den'] += $impressions;
-                        }
-                    }
+                        });
                 }
 
                 foreach (array_slice($aggregated, 0, 500, true) as $hash => $entry) {

@@ -218,7 +218,7 @@
                             @if ($serpConfig['enabled'])
                                 Menggunakan <strong>{{ $serpConfig['provider_label'] }}</strong> (Top {{ $serpConfig['results_limit'] }} organic results).
                             @else
-                                {{ $competitorLookup['message'] ?? 'SERP provider belum dikonfigurasi. Data kompetitor dan posisi organik snapshot belum tersedia otomatis.' }}
+                                {{ $competitorLookup['message'] ?? 'SERP provider belum dikonfigurasi oleh Master Admin. Data posisi organik snapshot dan kompetitor otomatis akan tersedia setelah provider diaktifkan.' }}
                             @endif
                         </p>
                     </div>
@@ -320,10 +320,37 @@
 
         <x-nb.card title="SERP Results &amp; Competitor Pages" :subtitle="$latestSnapshot ? 'Snapshot terakhir: '.$latestSnapshot->checked_at?->timezone(config('app.timezone'))->format('d M Y H:i').' · '.$latestSnapshot->country.' · '.ucfirst($latestSnapshot->device).' · Provider: '.$latestSnapshot->provider : 'Belum ada snapshot tersimpan untuk keyword ini.'" class="mb-4">
             <x-slot:headerActions>
-                <div class="btn-group">
-                    <a href="{{ route('keyword-inventory.show', ['keywordItem' => $item, 'tab' => 'competitors', 'serp_filter' => 'all']) }}" class="btn-nb btn-nb-sm {{ $serpFilter === 'all' ? 'btn-nb-primary' : 'btn-nb-outline' }}">All</a>
-                    <a href="{{ route('keyword-inventory.show', ['keywordItem' => $item, 'tab' => 'competitors', 'serp_filter' => 'own']) }}" class="btn-nb btn-nb-sm {{ $serpFilter === 'own' ? 'btn-nb-primary' : 'btn-nb-outline' }}">Own Website</a>
-                    <a href="{{ route('keyword-inventory.show', ['keywordItem' => $item, 'tab' => 'competitors', 'serp_filter' => 'competitors']) }}" class="btn-nb btn-nb-sm {{ $serpFilter === 'competitors' ? 'btn-nb-primary' : 'btn-nb-outline' }}">Competitors</a>
+                @php
+                    $counts = $serpGroupCounts ?? [];
+                    $filterOptions = [
+                        'all' => 'All',
+                        'own' => 'Own Website',
+                        'competitors' => 'Direct Competitors',
+                        'marketplace' => 'Marketplace',
+                        'directory' => 'Directory',
+                        'social' => 'Social',
+                        'news' => 'News',
+                        'government' => 'Gov/Edu',
+                        'sponsored' => 'Sponsored',
+                    ];
+                @endphp
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                    @foreach ($filterOptions as $fKey => $fLabel)
+                        @php $cnt = (int) ($counts[$fKey] ?? 0); @endphp
+                        @if (in_array($fKey, ['all', 'own', 'competitors', 'marketplace'], true) || $cnt > 0 || $serpFilter === $fKey)
+                            <a href="{{ route('keyword-inventory.show', ['keywordItem' => $item, 'tab' => 'competitors', 'serp_filter' => $fKey, 'include_marketplaces' => ($includeMarketplaces ?? false) ? 1 : 0]) }}"
+                               class="btn-nb btn-nb-sm {{ $serpFilter === $fKey ? 'btn-nb-primary' : 'btn-nb-outline' }}">
+                                {{ $fLabel }} ({{ $cnt }})
+                            </a>
+                        @endif
+                    @endforeach
+                    @if ($serpFilter === 'competitors')
+                        <a href="{{ route('keyword-inventory.show', ['keywordItem' => $item, 'tab' => 'competitors', 'serp_filter' => 'competitors', 'include_marketplaces' => ($includeMarketplaces ?? false) ? 0 : 1]) }}"
+                           class="btn-nb btn-nb-sm {{ ($includeMarketplaces ?? false) ? 'btn-nb-secondary' : 'btn-nb-outline' }}">
+                            <i class="bi {{ ($includeMarketplaces ?? false) ? 'bi-eye-slash' : 'bi-shop' }}" aria-hidden="true"></i>
+                            <span>{{ ($includeMarketplaces ?? false) ? 'Hide Marketplaces' : 'Include Marketplaces' }}</span>
+                        </a>
+                    @endif
                 </div>
             </x-slot:headerActions>
 
@@ -352,14 +379,28 @@
                             <td class="small">
                                 <div class="fw-semibold">{{ $res->domain }}</div>
                                 <div class="d-flex flex-wrap gap-1 mt-1">
-                                    @if ($res->category === 'own_website')
+                                    @if ($res->is_sponsored)
+                                        <x-nb.badge variant="fail">Sponsored</x-nb.badge>
+                                    @elseif ($res->category === 'own_website')
                                         <x-nb.badge variant="pass">Own Website</x-nb.badge>
                                     @elseif ($res->is_tracked_competitor)
                                         <x-nb.badge variant="warning">Tracked Competitor</x-nb.badge>
                                     @elseif ($res->is_ignored)
                                         <x-nb.badge variant="neutral">Ignored</x-nb.badge>
                                     @else
-                                        <x-nb.badge variant="info">Competitor</x-nb.badge>
+                                        @php
+                                            $group = (string) ($res->domain_group ?: 'competitor');
+                                            [$groupLabel, $groupVariant] = match ($group) {
+                                                'marketplace' => ['Marketplace', 'neutral'],
+                                                'directory' => ['Directory', 'neutral'],
+                                                'social' => ['Social Media', 'neutral'],
+                                                'news' => ['News / Media', 'neutral'],
+                                                'government' => ['Gov / Edu', 'neutral'],
+                                                'other' => ['Other', 'neutral'],
+                                                default => ['Direct Competitor', 'info'],
+                                            };
+                                        @endphp
+                                        <x-nb.badge :variant="$groupVariant">{{ $groupLabel }}</x-nb.badge>
                                     @endif
                                     @if ($res->page_type)
                                         <x-nb.badge variant="neutral">{{ ucfirst($res->page_type) }}</x-nb.badge>
