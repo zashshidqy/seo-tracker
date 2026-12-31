@@ -201,6 +201,8 @@ class SerpSnapshotService
                 }
 
                 $pos = max(1, (int) ($row['position'] ?? 1));
+                $resultType = (string) ($row['result_type'] ?? 'organic');
+                $isSponsored = $resultType === 'sponsored';
                 $classified = $this->classifier->classify($website, $url, $trackedDomains, $ignoredDomains);
 
                 KeywordSerpResult::query()->create([
@@ -212,14 +214,16 @@ class SerpSnapshotService
                     'domain' => $classified['domain'],
                     'page_title' => filled($row['title'] ?? null) ? mb_substr(trim((string) $row['title']), 0, 500) : null,
                     'snippet' => filled($row['snippet'] ?? null) ? trim((string) $row['snippet']) : null,
-                    'result_type' => (string) ($row['result_type'] ?? 'organic'),
+                    'result_type' => $resultType,
+                    'is_sponsored' => $isSponsored,
                     'category' => $classified['category'],
+                    'domain_group' => $classified['domain_group'],
                     'page_type' => $classified['page_type'],
                     'is_tracked_competitor' => $classified['is_tracked'],
                     'is_ignored' => $classified['is_ignored'],
                 ]);
 
-                if ($classified['category'] === 'own_website') {
+                if (! $isSponsored && $classified['category'] === 'own_website') {
                     $ownPagesCount++;
                     if ($bestOwnPos === null || $pos < $bestOwnPos) {
                         $bestOwnPos = $pos;
@@ -258,7 +262,7 @@ class SerpSnapshotService
                             'last_seen_at' => now(),
                         ]
                     );
-                } elseif ($classified['category'] === 'competitor') {
+                } elseif (! $isSponsored && $classified['domain_group'] === 'competitor') {
                     $competitorDomains[$classified['domain']] = true;
                 }
             }

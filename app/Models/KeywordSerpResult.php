@@ -16,7 +16,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'page_title',
     'snippet',
     'result_type',
+    'is_sponsored',
     'category',
+    'domain_group',
     'page_type',
     'is_tracked_competitor',
     'is_ignored',
@@ -27,6 +29,7 @@ class KeywordSerpResult extends Model
     {
         return [
             'organic_position' => 'integer',
+            'is_sponsored' => 'boolean',
             'is_tracked_competitor' => 'boolean',
             'is_ignored' => 'boolean',
         ];

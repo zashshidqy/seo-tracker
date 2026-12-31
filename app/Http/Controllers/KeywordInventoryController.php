@@ -265,9 +265,10 @@ class KeywordInventoryController extends Controller
             ? $request->string('tab')->toString()
             : 'overview';
 
-        $serpFilter = in_array($request->string('serp_filter')->toString(), ['all', 'own', 'competitors'], true)
+        $serpFilter = in_array($request->string('serp_filter')->toString(), ['all', 'own', 'competitors', 'marketplace', 'directory', 'social', 'news', 'government', 'sponsored'], true)
             ? $request->string('serp_filter')->toString()
             : 'all';
+        $includeMarketplaces = $request->boolean('include_marketplaces', false);
 
         $historyRange = $request->string('history_range')->toString() ?: '30d';
         $historyStart = match ($historyRange) {
@@ -292,17 +293,34 @@ class KeywordInventoryController extends Controller
         $latestSnapshot = $keywordItem->latestSerpSnapshot()->with('results')->first();
         $serpResults = $latestSnapshot ? $latestSnapshot->results : collect();
 
-        if ($serpFilter === 'own') {
-            $filteredSerpResults = $serpResults->where('category', 'own_website')->values();
-        } elseif ($serpFilter === 'competitors') {
-            $filteredSerpResults = $serpResults->where('category', 'competitor')->values();
-        } else {
-            $filteredSerpResults = $serpResults;
-        }
+        $filteredSerpResults = match ($serpFilter) {
+            'own' => $serpResults->where('category', 'own_website')->where('is_sponsored', false)->values(),
+            'competitors' => $serpResults->filter(static function ($row) use ($includeMarketplaces): bool {
+                if ((bool) ($row->is_sponsored ?? false) || $row->category !== 'competitor') {
+                    return false;
+                }
+                if ($includeMarketplaces) {
+                    return true;
+                }
+
+                return ($row->domain_group ?? 'competitor') === 'competitor';
+            })->values(),
+            'marketplace', 'directory', 'social', 'news', 'government' => $serpResults
+                ->where('domain_group', $serpFilter)
+                ->where('is_sponsored', false)
+                ->values(),
+            'sponsored' => $serpResults->where('is_sponsored', true)->values(),
+            default => $serpResults,
+        };
 
         // Own pages list combines keyword_page_appearances + fallback primary page_url if no appearances recorded yet
         $ownPages = $keywordItem->pageAppearances;
-        $competitorCandidates = $serpResults->where('category', 'competitor')->where('is_ignored', false)->values();
+        $competitorCandidates = $serpResults
+            ->filter(static fn ($row): bool => ! (bool) ($row->is_sponsored ?? false)
+                && $row->category === 'competitor'
+                && ! (bool) $row->is_ignored
+                && ($includeMarketplaces || ($row->domain_group ?? 'competitor') === 'competitor'))
+            ->values();
 
         // Also include manually recorded competitors with URLs as comparable candidates
         $manualCompetitorUrls = $keywordItem->competitors

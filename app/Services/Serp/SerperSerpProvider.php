@@ -45,7 +45,7 @@ class SerperSerpProvider implements SerpAdapterInterface
         int $limit,
         ?string $location,
     ): array {
-        $limit = max(10, min(30, $limit));
+        $limit = max(10, min(50, $limit));
         $payload = [
             'q' => trim($keyword),
             'gl' => strtolower($country),
@@ -84,11 +84,14 @@ class SerperSerpProvider implements SerpAdapterInterface
                     'url' => $entry['link'] ?? '',
                     'title' => $entry['title'] ?? '',
                     'snippet' => $entry['snippet'] ?? null,
+                    'type' => 'organic',
                 ];
             }
         }
 
-        return ['ok' => true, 'error_code' => null, 'message' => 'Snapshot organik berhasil diambil.', 'results' => $this->normalizer->normalize($rows, $limit)];
+        $normalized = $this->normalizer->normalize($rows, $limit);
+
+        return ['ok' => true, 'error_code' => null, 'message' => 'Snapshot organik berhasil diambil.', 'results' => $normalized];
     }
 
     /**

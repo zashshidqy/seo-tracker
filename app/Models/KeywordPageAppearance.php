@@ -42,7 +42,47 @@ class KeywordPageAppearance extends Model
 
     public static function hashUrl(string $url): string
     {
-        return hash('sha256', mb_strtolower(rtrim(trim($url), '/'), 'UTF-8'));
+        return hash('sha256', self::canonicalizeUrl($url));
+    }
+
+    /**
+     * Canonicalize URL for reliable own-article matching across http/https, www/non-www,
+     * trailing slashes, fragments, and tracking query parameters (utm_*, fbclid, gclid).
+     */
+    public static function canonicalizeUrl(string $url): string
+    {
+        $trimmed = trim($url);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $parts = parse_url($trimmed);
+        if (! is_array($parts) || empty($parts['host'])) {
+            return mb_strtolower(rtrim($trimmed, '/'), 'UTF-8');
+        }
+
+        $host = strtolower((string) $parts['host']);
+        $host = preg_replace('/^(www|m)\./', '', $host) ?? $host;
+        $path = rtrim((string) ($parts['path'] ?? ''), '/');
+
+        $queryString = '';
+        if (! empty($parts['query'])) {
+            parse_str((string) $parts['query'], $params);
+            $filtered = [];
+            foreach ($params as $k => $v) {
+                $lk = strtolower((string) $k);
+                if (str_starts_with($lk, 'utm_') || in_array($lk, ['fbclid', 'gclid', 'ref', 'srsltid'], true)) {
+                    continue;
+                }
+                $filtered[$k] = $v;
+            }
+            if ($filtered !== []) {
+                ksort($filtered);
+                $queryString = '?'.http_build_query($filtered);
+            }
+        }
+
+        return mb_strtolower("https://{$host}{$path}{$queryString}", 'UTF-8');
     }
 
     public function keywordItem(): BelongsTo
