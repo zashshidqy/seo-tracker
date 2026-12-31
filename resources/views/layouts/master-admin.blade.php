@@ -83,6 +83,36 @@
                             </a>
                         </li>
                         <li>
+                            <a href="{{ route('master-admin.leads.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.leads.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.leads.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-person-lines-fill" aria-hidden="true"></i>
+                                    <span>Customer Leads</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('master-admin.tickets.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.tickets.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.tickets.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-life-preserver" aria-hidden="true"></i>
+                                    <span>Support Tickets</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('master-admin.abuse.index') }}"
+                               class="nb-nav-link {{ request()->routeIs('master-admin.abuse.*') ? 'is-active' : '' }}"
+                               @if(request()->routeIs('master-admin.abuse.*')) aria-current="page" @endif>
+                                <span class="nb-nav-link-left">
+                                    <i class="bi bi-shield-fill-exclamation" aria-hidden="true"></i>
+                                    <span>Trial &amp; IP Anti-Abuse</span>
+                                </span>
+                            </a>
+                        </li>
+                        <li>
                             <a href="{{ route('master-admin.disputes.index') }}"
                                class="nb-nav-link {{ request()->routeIs('master-admin.disputes.*') ? 'is-active' : '' }}"
                                @if(request()->routeIs('master-admin.disputes.*')) aria-current="page" @endif>

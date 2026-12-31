@@ -25,6 +25,7 @@ use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MasterAdminController;
 use App\Http\Controllers\MasterAdminDisputeController;
 use App\Http\Controllers\MasterAdminInternalWorkspaceController;
+use App\Http\Controllers\MasterAdminOperationsController;
 use App\Http\Controllers\MasterAdminSerpProviderController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\OnboardingController;
@@ -37,10 +38,13 @@ use App\Http\Controllers\SeoImprovementController;
 use App\Http\Controllers\SeoIssueController;
 use App\Http\Controllers\SeoToolsController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WebsiteConnectionController;
 use App\Http\Controllers\WebsiteGoogleWizardController;
 use App\Http\Controllers\WizardDraftController;
+use App\Models\SubscriptionPlan;
+use App\Services\Subscriptions\SubscriptionSettingsService;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -50,7 +54,17 @@ Route::get('/', function () {
             : redirect()->route('dashboard');
     }
 
-    return view('landing');
+    $trialSettings = app(SubscriptionSettingsService::class)->allTrialSettings();
+    $activePlans = SubscriptionPlan::query()
+        ->where('is_internal_plan', false)
+        ->where('status', 'active')
+        ->orderBy('sort_order')
+        ->get();
+
+    return view('landing', [
+        'trialSettings' => $trialSettings,
+        'activePlans' => $activePlans,
+    ]);
 })->name('home');
 
 Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
@@ -266,6 +280,25 @@ Route::middleware(['auth', 'active'])->group(function () {
         });
 
         Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
+        Route::get('/tickets', [MasterAdminOperationsController::class, 'tickets'])->name('tickets.index');
+        Route::get('/tickets/{ticket}', [MasterAdminOperationsController::class, 'showTicket'])->name('tickets.show');
+        Route::patch('/tickets/{ticket}', [MasterAdminOperationsController::class, 'updateTicket'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('tickets.update');
+        Route::post('/tickets/{ticket}/messages', [MasterAdminOperationsController::class, 'addTicketMessage'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('tickets.messages.store');
+        Route::get('/leads', [MasterAdminOperationsController::class, 'leads'])->name('leads.index');
+        Route::patch('/leads/{lead}', [MasterAdminOperationsController::class, 'updateLead'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('leads.update');
+        Route::get('/abuse-events', [MasterAdminOperationsController::class, 'abuseEvents'])->name('abuse.index');
+        Route::post('/abuse-events/{event}/review', [MasterAdminOperationsController::class, 'reviewAbuseEvent'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('abuse.review');
+        Route::put('/trial-settings', [MasterAdminOperationsController::class, 'updateTrialSettings'])
+            ->middleware('throttle:sensitive-mutations')
+            ->name('trial-settings.update');
         Route::get('/audit-logs', [MasterAdminController::class, 'auditLogs'])->name('audit-logs.index');
         Route::get('/directory', [MasterAdminController::class, 'directory'])->name('directory.index');
         Route::get('/platform', [MasterAdminController::class, 'platform'])->name('platform.index');
@@ -378,6 +411,19 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
         ->middleware('throttle:sensitive-mutations')
         ->name('profile.password.update');
+    Route::patch('/profile/marketing-consent', [ProfileController::class, 'updateMarketingConsent'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('profile.marketing-consent.update');
+
+    // Customer Support Ticketing (strictly isolated to active company; internal staff notes hidden)
+    Route::get('/support-tickets', [SupportTicketController::class, 'index'])->name('support-tickets.index');
+    Route::post('/support-tickets', [SupportTicketController::class, 'store'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('support-tickets.store');
+    Route::get('/support-tickets/{ticket}', [SupportTicketController::class, 'show'])->name('support-tickets.show');
+    Route::post('/support-tickets/{ticket}/reply', [SupportTicketController::class, 'reply'])
+        ->middleware('throttle:sensitive-mutations')
+        ->name('support-tickets.reply');
 
     // Article Management & Imports (authorization enforced via ArticlePolicy)
     Route::get('/articles', [ArticleController::class, 'index'])->name('articles.index');

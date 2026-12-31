@@ -898,16 +898,52 @@ select.nb-select:focus {
     margin-top: 0.35rem;
 }
 
+.form-check-input,
 .form-check-input.nb-checkbox {
-    border: var(--nb-border-width) solid var(--nb-border);
-    border-radius: 3px;
-    width: 1.15em;
-    height: 1.15em;
+    background-color: #ffffff;
+    border: 2px solid #0f172a;
+    border-radius: 4px;
+    width: 1.2em;
+    height: 1.2em;
+    margin-top: 0.15em;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.form-check-input:hover:not(:disabled),
+.form-check-input.nb-checkbox:hover:not(:disabled) {
+    border-color: #1d4ed8;
+}
+
+.form-check-input:focus,
+.form-check-input.nb-checkbox:focus {
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28);
+    outline: none;
+}
+
+.form-check-input:checked,
 .form-check-input.nb-checkbox:checked {
-    background-color: var(--nb-border);
-    border-color: var(--nb-border);
+    background-color: #0f172a;
+    border-color: #0f172a;
+}
+
+.form-check-input:disabled,
+.form-check-input.nb-checkbox:disabled {
+    background-color: #e2e8f0;
+    border-color: #64748b;
+    opacity: 0.78;
+    cursor: not-allowed;
+}
+
+.form-check-label {
+    color: #0f172a;
+    cursor: pointer;
+}
+
+.nb-phone-group .form-select,
+.nb-phone-group .form-control {
+    min-height: 42px;
 }
 
 /* ==========================================================================
