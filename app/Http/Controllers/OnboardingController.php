@@ -35,7 +35,9 @@ class OnboardingController extends Controller
 
     public function index(Request $request): View|RedirectResponse
     {
-        app(SaasCatalogSeeder::class)->run();
+        if (! SubscriptionPlan::query()->where('code', 'free_trial')->exists()) {
+            app(SaasCatalogSeeder::class)->run();
+        }
 
         $user = $request->user();
         if (! $user->hasVerifiedEmail() && ! $user->isMasterAdmin()) {
@@ -121,7 +123,9 @@ class OnboardingController extends Controller
 
     public function selectPlan(Request $request): RedirectResponse
     {
-        app(SaasCatalogSeeder::class)->run();
+        if (! SubscriptionPlan::query()->where('code', 'free_trial')->exists()) {
+            app(SaasCatalogSeeder::class)->run();
+        }
 
         $user = $request->user();
         $company = $this->tenantContext->resolveActiveCompany($user, $request);

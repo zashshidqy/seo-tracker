@@ -110,9 +110,17 @@ class AppServiceProvider extends ServiceProvider
         });
 
         View::composer(['partials.topbar', 'partials.sidebar', 'partials.mobile-nav', 'layouts.app'], function (\Illuminate\View\View $view): void {
+            $request = request();
+            $cached = $request->attributes->get('_v2_shell_context');
+            if (is_array($cached)) {
+                $view->with($cached);
+
+                return;
+            }
+
             $user = auth()->user();
             if (! ($user instanceof User)) {
-                $view->with([
+                $payload = [
                     'activeCompany' => null,
                     'accessibleCompanies' => collect(),
                     'activeCompanyRole' => null,
@@ -120,23 +128,25 @@ class AppServiceProvider extends ServiceProvider
                     'companySubscription' => null,
                     'sidebarSubscription' => null,
                     'masterSupportContext' => null,
-                ]);
+                ];
+                $request->attributes->set('_v2_shell_context', $payload);
+                $view->with($payload);
 
                 return;
             }
 
             try {
                 $tenantContext = app(TenantContextService::class);
-                $activeCompany = $tenantContext->resolveActiveCompany($user, request());
+                $activeCompany = $tenantContext->resolveActiveCompany($user, $request);
                 $accessibleCompanies = $tenantContext->accessibleCompanies($user);
                 $activeCompanyRole = $activeCompany ? $user->companyRoleFor($activeCompany) : null;
                 $isActiveCompanyAdmin = $activeCompany ? $tenantContext->canManageCompany($user, $activeCompany) : false;
                 $entitlementSvc = app(CompanyEntitlementService::class);
                 $companySubscription = $activeCompany ? $entitlementSvc->resolveForCompany($activeCompany) : null;
                 $sidebarSubscription = $activeCompany ? $entitlementSvc->sidebarSubscriptionSummary($activeCompany, $user) : null;
-                $masterSupportContext = $tenantContext->supportContext($user, request());
+                $masterSupportContext = $tenantContext->supportContext($user, $request);
 
-                $view->with([
+                $payload = [
                     'activeCompany' => $activeCompany,
                     'accessibleCompanies' => $accessibleCompanies,
                     'activeCompanyRole' => $activeCompanyRole,
@@ -144,9 +154,9 @@ class AppServiceProvider extends ServiceProvider
                     'companySubscription' => $companySubscription,
                     'sidebarSubscription' => $sidebarSubscription,
                     'masterSupportContext' => $masterSupportContext,
-                ]);
+                ];
             } catch (\Throwable) {
-                $view->with([
+                $payload = [
                     'activeCompany' => null,
                     'accessibleCompanies' => collect(),
                     'activeCompanyRole' => null,
@@ -154,40 +164,67 @@ class AppServiceProvider extends ServiceProvider
                     'companySubscription' => null,
                     'sidebarSubscription' => null,
                     'masterSupportContext' => null,
-                ]);
+                ];
             }
+
+            $request->attributes->set('_v2_shell_context', $payload);
+            $view->with($payload);
         });
 
         View::composer('partials.topbar', function (\Illuminate\View\View $view): void {
+            $request = request();
+            $cached = $request->attributes->get('_v2_topbar_context');
+            if (is_array($cached)) {
+                $view->with($cached);
+
+                return;
+            }
+
             $user = auth()->user();
             $activeWebsite = null;
             $activeCompany = null;
+            $topbarWebsites = collect();
 
             if ($user instanceof User) {
                 try {
-                    $activeCompany = app(TenantContextService::class)->resolveActiveCompany($user, request());
+                    $shell = $request->attributes->get('_v2_shell_context');
+                    $activeCompany = is_array($shell) ? ($shell['activeCompany'] ?? null) : app(TenantContextService::class)->resolveActiveCompany($user, $request);
                     $websiteAccess = app(WebsiteAccessService::class);
-                    $activeWebsite = $websiteAccess->resolveSelectedWebsite(request());
-                    $view->with('topbarWebsites', $websiteAccess->accessibleWebsites($user));
-                    $view->with('topbarActiveWebsite', $activeWebsite);
+                    $activeWebsite = $websiteAccess->resolveSelectedWebsite($request);
+                    $topbarWebsites = $websiteAccess->accessibleWebsites($user);
                 } catch (\Throwable) {
-                    $view->with('topbarWebsites', collect());
-                    $view->with('topbarActiveWebsite', null);
+                    $topbarWebsites = collect();
+                    $activeWebsite = null;
                 }
-            } else {
-                $view->with('topbarWebsites', collect());
-                $view->with('topbarActiveWebsite', null);
             }
 
-            $view->with('gscTopbarStatus', app(DashboardSummaryService::class)->getTopbarGscStatus($activeWebsite, $activeCompany));
+            $payload = [
+                'topbarWebsites' => $topbarWebsites,
+                'topbarActiveWebsite' => $activeWebsite,
+                'gscTopbarStatus' => app(DashboardSummaryService::class)->getTopbarGscStatus($activeWebsite, $activeCompany),
+            ];
+            $request->attributes->set('_v2_topbar_context', $payload);
+            $view->with($payload);
         });
 
         View::composer(['partials.topbar', 'layouts.app', 'auth.login'], function (\Illuminate\View\View $view): void {
-            $view->with('maintenanceStatus', app(MaintenanceModeService::class)->settings());
+            $request = request();
+            $status = $request->attributes->get('_v2_maintenance_status');
+            if (! is_array($status)) {
+                $status = app(MaintenanceModeService::class)->settings();
+                $request->attributes->set('_v2_maintenance_status', $status);
+            }
+            $view->with('maintenanceStatus', $status);
         });
 
         View::composer(['partials.sidebar', 'partials.mobile-nav'], function (\Illuminate\View\View $view): void {
-            $view->with('rankingBetaEnabled', app(RankingBetaSettingsService::class)->isEnabled());
+            $request = request();
+            $enabled = $request->attributes->get('_v2_ranking_beta');
+            if (! is_bool($enabled)) {
+                $enabled = app(RankingBetaSettingsService::class)->isEnabled();
+                $request->attributes->set('_v2_ranking_beta', $enabled);
+            }
+            $view->with('rankingBetaEnabled', $enabled);
         });
     }
 }

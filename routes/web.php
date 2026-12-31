@@ -23,8 +23,10 @@ use App\Http\Controllers\JobStatusController;
 use App\Http\Controllers\KeywordInventoryController;
 use App\Http\Controllers\KeywordMonitorController;
 use App\Http\Controllers\LegalController;
+use App\Http\Controllers\MasterAdminCommercialController;
 use App\Http\Controllers\MasterAdminController;
 use App\Http\Controllers\MasterAdminDisputeController;
+use App\Http\Controllers\MasterAdminIntegrationController;
 use App\Http\Controllers\MasterAdminInternalWorkspaceController;
 use App\Http\Controllers\MasterAdminOperationsController;
 use App\Http\Controllers\MasterAdminSecurityController;
@@ -222,27 +224,27 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('/companies/{company}/payments', [MasterAdminController::class, 'recordManualPayment'])
                 ->middleware('throttle:sensitive-mutations')
                 ->name('companies.payments');
-            Route::get('/billing', [MasterAdminController::class, 'billing'])->name('billing.index');
+            Route::get('/billing', [MasterAdminCommercialController::class, 'billing'])->name('billing.index');
         });
 
         Route::middleware('platform-capability:manage_pricing')->group(function () {
-            Route::get('/plans', [MasterAdminController::class, 'plans'])->name('plans.index');
-            Route::get('/plans/create', [MasterAdminController::class, 'createPlan'])->name('plans.create');
-            Route::post('/plans', [MasterAdminController::class, 'storePlan'])
+            Route::get('/plans', [MasterAdminCommercialController::class, 'plans'])->name('plans.index');
+            Route::get('/plans/create', [MasterAdminCommercialController::class, 'createPlan'])->name('plans.create');
+            Route::post('/plans', [MasterAdminCommercialController::class, 'storePlan'])
                 ->middleware('throttle:sensitive-mutations')
                 ->name('plans.store');
-            Route::get('/plans/{plan}/edit', [MasterAdminController::class, 'editPlan'])->name('plans.edit');
-            Route::put('/plans/{plan}', [MasterAdminController::class, 'updatePlan'])->name('plans.update');
-            Route::post('/plans/{plan}/duplicate', [MasterAdminController::class, 'duplicatePlan'])->name('plans.duplicate');
-            Route::patch('/plans/{plan}/toggle', [MasterAdminController::class, 'togglePlanStatus'])->name('plans.toggle');
-            Route::post('/plans/{plan}/archive', [MasterAdminController::class, 'archivePlan'])->name('plans.archive');
-            Route::get('/add-ons/create', [MasterAdminController::class, 'createAddOn'])->name('add-ons.create');
-            Route::post('/add-ons', [MasterAdminController::class, 'storeAddOn'])->name('add-ons.store');
-            Route::get('/add-ons/{addOn}/edit', [MasterAdminController::class, 'editAddOn'])->name('add-ons.edit');
-            Route::put('/add-ons/{addOn}', [MasterAdminController::class, 'updateAddOn'])->name('add-ons.update');
-            Route::post('/add-ons/{addOn}/duplicate', [MasterAdminController::class, 'duplicateAddOn'])->name('add-ons.duplicate');
-            Route::patch('/add-ons/{addOn}/toggle', [MasterAdminController::class, 'toggleAddOnStatus'])->name('add-ons.toggle');
-            Route::post('/add-ons/{addOn}/archive', [MasterAdminController::class, 'archiveAddOn'])->name('add-ons.archive');
+            Route::get('/plans/{plan}/edit', [MasterAdminCommercialController::class, 'editPlan'])->name('plans.edit');
+            Route::put('/plans/{plan}', [MasterAdminCommercialController::class, 'updatePlan'])->name('plans.update');
+            Route::post('/plans/{plan}/duplicate', [MasterAdminCommercialController::class, 'duplicatePlan'])->name('plans.duplicate');
+            Route::patch('/plans/{plan}/toggle', [MasterAdminCommercialController::class, 'togglePlanStatus'])->name('plans.toggle');
+            Route::post('/plans/{plan}/archive', [MasterAdminCommercialController::class, 'archivePlan'])->name('plans.archive');
+            Route::get('/add-ons/create', [MasterAdminCommercialController::class, 'createAddOn'])->name('add-ons.create');
+            Route::post('/add-ons', [MasterAdminCommercialController::class, 'storeAddOn'])->name('add-ons.store');
+            Route::get('/add-ons/{addOn}/edit', [MasterAdminCommercialController::class, 'editAddOn'])->name('add-ons.edit');
+            Route::put('/add-ons/{addOn}', [MasterAdminCommercialController::class, 'updateAddOn'])->name('add-ons.update');
+            Route::post('/add-ons/{addOn}/duplicate', [MasterAdminCommercialController::class, 'duplicateAddOn'])->name('add-ons.duplicate');
+            Route::patch('/add-ons/{addOn}/toggle', [MasterAdminCommercialController::class, 'toggleAddOnStatus'])->name('add-ons.toggle');
+            Route::post('/add-ons/{addOn}/archive', [MasterAdminCommercialController::class, 'archiveAddOn'])->name('add-ons.archive');
         });
 
         // Master Admin — Internal Workspace Access, Directory & Account Recovery (manage_users)
@@ -271,27 +273,27 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         // Platform Integrations: Email, Google, SERP, Free Discovery (manage_integrations)
         Route::middleware('platform-capability:manage_integrations')->group(function () {
-            Route::get('/email-provider', [MasterAdminController::class, 'emailProvider'])->name('email-provider.index');
-            Route::put('/email-provider', [MasterAdminController::class, 'updateEmailProvider'])
+            Route::get('/email-provider', [MasterAdminIntegrationController::class, 'emailProvider'])->name('email-provider.index');
+            Route::put('/email-provider', [MasterAdminIntegrationController::class, 'updateEmailProvider'])
                 ->middleware('throttle:sensitive-mutations')
                 ->name('email-provider.update');
-            Route::post('/email-provider/test-connection', [MasterAdminController::class, 'testEmailConnection'])
+            Route::post('/email-provider/test-connection', [MasterAdminIntegrationController::class, 'testEmailConnection'])
                 ->middleware('throttle:sensitive-mutations')
                 ->name('email-provider.test-connection');
-            Route::post('/email-provider/test-send', [MasterAdminController::class, 'sendTestEmail'])
+            Route::post('/email-provider/test-send', [MasterAdminIntegrationController::class, 'sendTestEmail'])
                 ->middleware('throttle:sensitive-mutations')
                 ->name('email-provider.test-send');
 
-            Route::get('/google-integration', [MasterAdminController::class, 'googleIntegration'])->name('google-integration.index');
-            Route::put('/google-integration', [MasterAdminController::class, 'updateGoogleIntegration'])
+            Route::get('/google-integration', [MasterAdminIntegrationController::class, 'googleIntegration'])->name('google-integration.index');
+            Route::put('/google-integration', [MasterAdminIntegrationController::class, 'updateGoogleIntegration'])
                 ->middleware('throttle:sensitive-mutations')
                 ->name('google-integration.update');
 
-            Route::get('/serp-provider', [MasterAdminController::class, 'serpProvider'])->name('serp-provider.index');
-            Route::put('/serp-provider', [MasterAdminController::class, 'updateSerpProvider'])
+            Route::get('/serp-provider', [MasterAdminIntegrationController::class, 'serpProvider'])->name('serp-provider.index');
+            Route::put('/serp-provider', [MasterAdminIntegrationController::class, 'updateSerpProvider'])
                 ->middleware('throttle:sensitive-mutations')
                 ->name('serp-provider.update');
-            Route::post('/serp-provider/test', [MasterAdminController::class, 'testSerpProvider'])
+            Route::post('/serp-provider/test', [MasterAdminIntegrationController::class, 'testSerpProvider'])
                 ->middleware('throttle:sensitive-mutations')
                 ->name('serp-provider.test');
             Route::middleware('throttle:sensitive-mutations')->prefix('serp-providers')->name('serp-providers.')->group(function () {
