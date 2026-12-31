@@ -154,18 +154,18 @@ class ReportingAndOperationsTest extends TestCase
         $this->artisan('app:dispatch-gsc-sync')->assertSuccessful();
         Queue::assertNothingPushed();
 
-        // 2. Active connection with property -> dispatches 3 default presets to queue
+        // 2. Active connection with property -> dispatches 4 default presets (incl. Query + Page mapping) to queue
         GscConnection::factory()->create([
             'property_url' => 'sc-domain:demo.example.test',
         ]);
 
         $this->artisan('app:dispatch-gsc-sync')->assertSuccessful();
-        Queue::assertPushed(SyncGscPerformanceJob::class, 3);
+        Queue::assertPushed(SyncGscPerformanceJob::class, 4);
         Http::assertNothingSent();
 
-        // 3. Re-running while queued runs exist -> skips duplicates (still 3 total)
+        // 3. Re-running while queued runs exist -> skips duplicates (still 4 total)
         $this->artisan('app:dispatch-gsc-sync')->assertSuccessful();
-        Queue::assertPushed(SyncGscPerformanceJob::class, 3);
+        Queue::assertPushed(SyncGscPerformanceJob::class, 4);
 
         // 4. Verify command is registered in Laravel Scheduler
         $events = app(Schedule::class)->events();

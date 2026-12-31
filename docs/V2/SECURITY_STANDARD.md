@@ -1,0 +1,10 @@
+# SEO TRACKER V2 — Security Standard & Hardening Record
+
+Aligned with OWASP ASVS 5.0 / OWASP Top 10 controls:
+1. **Zero Known Dependency Advisories (`Verified`):** `composer update` patched 38 packages (`laravel/framework 13.50.0`, `symfony/* 7.4.28`, `guzzlehttp/guzzle 8.9.1`, `masterminds/html5 2.15.1`, `egulias/email-validator 4.0.7`); `composer audit` = **0 advisories**; `npm audit --omit=dev` = **0 vulnerabilities**.
+2. **Hard Multi-Tenant Boundary (`Verified`):** All 7 legacy global admin routes (`/users`, `/admin/data-management`, `/admin/subscriptions`, `/operations`, `/settings`, `/google/connection`, `/ai-usage/admin`) are strictly locked behind `master-admin` + `platform-capability:*`. Non-Master Admin `role=admin` and `CompanyAdmin` receive HTTP 403.
+3. **Granular Platform Capabilities (`Verified`):** `EnsurePlatformCapability` middleware enforces `manage_companies`, `manage_users`, `manage_pricing`, `manage_subscriptions`, `manage_billing`, `manage_integrations`, `manage_security`, `manage_support`, `leads`, `view_system_health`, `manage_platform_settings` on backend routes AND UI navigation.
+4. **Master Admin MFA & Session Control (`Verified`):** Pure-PHP RFC 6238 TOTP (`TotpService`), encrypted secret (`Crypt`), 8 single-use hashed recovery codes, login challenge (`/login/mfa-challenge`), and active DB session revocation (`/master-admin/account`).
+5. **Mandatory Server-Side Phone Validation (`Verified`):** Removed client-controlled `phone_field_present` bypass in `RegisteredUserController::store()`.
+6. **Transport & AppSec Headers (`Verified`):** CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS on HTTPS, `no-store` on authenticated responses, SSRF DNS/IP validation, OWASP spreadsheet formula sanitization, HMAC-SHA256 pseudonymized IP/phone abuse scoring.
+7. **Remaining Security Items (Honest):** Production penetration testing / DAST not performed (`Not Implemented`); payment webhook HMAC signature verification pending live gateway selection; CSP `style-src` retains `'unsafe-inline'` for Bootstrap compatibility.

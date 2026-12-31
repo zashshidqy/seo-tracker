@@ -1,0 +1,57 @@
+name: SEO TRACKER V2 CI
+
+on:
+  push:
+    branches: [ main, feat/seo-tracker-v2 ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-and-security:
+    name: PHP 8.3 · Tests · Pint · Composer Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, xml, sqlite3, pdo_sqlite, pdo_mysql, gd, zip, curl, openssl
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Security audit (Composer)
+        run: composer audit --no-interaction
+
+      - name: Code style check (Laravel Pint)
+        run: vendor/bin/pint --test
+
+      - name: Prepare environment & run PHPUnit suite
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test --compact
+
+  frontend-build:
+    name: Node 22 · NPM Audit · Vite Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: Production NPM security audit
+        run: npm audit --omit=dev
+
+      - name: Build Vite assets
+        run: npm run build
