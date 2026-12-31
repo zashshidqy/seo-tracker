@@ -54,7 +54,11 @@ class CompanyEntitlementService
             $subscription->refresh();
         } elseif ($subscription->status === SubscriptionStatus::GracePeriod && $subscription->grace_ends_at !== null && $subscription->grace_ends_at->isPast()) {
             $old = $subscription->status->value;
-            $subscription->update(['status' => SubscriptionStatus::Expired]);
+            $retentionDays = $this->settings->retentionPurgeDays();
+            $subscription->update([
+                'status' => SubscriptionStatus::Expired,
+                'deletion_scheduled_at' => $subscription->deletion_scheduled_at ?? now()->addDays(max(1, $retentionDays - $this->settings->gracePeriodDays())),
+            ]);
             SubscriptionHistory::query()->create([
                 'subscription_id' => $subscription->id,
                 'actor_id' => null,
@@ -210,7 +214,12 @@ class CompanyEntitlementService
 
         $websitesUsed = $company->websites()->count();
         $usersUsed = $company->memberships()->where('is_active', true)->count();
-        $articlesUsed = Article::query()->where('company_id', $company->id)->count();
+        // Count canonical distinct active articles by normalized_url_hash so URL variations are never double-counted
+        $articlesUsed = Article::query()
+            ->where('company_id', $company->id)
+            ->where('is_active', true)
+            ->distinct('normalized_url_hash')
+            ->count('normalized_url_hash');
         $auditsThisMonth = Audit::query()->where('company_id', $company->id)->where('created_at', '>=', $monthStart)->count();
         $aiCreditsUsed = (int) UsageRecord::query()
             ->where('company_id', $company->id)
@@ -314,6 +323,9 @@ class CompanyEntitlementService
                 'trial_ends_at' => $effectiveStatus === SubscriptionStatus::Trial ? $now->copy()->addDays($resolvedTrialDays) : null,
                 'starts_at' => $now,
                 'ends_at' => $effectiveStatus === SubscriptionStatus::Active ? $now->copy()->addDays($resolvedDurationDays) : null,
+                'grace_ends_at' => in_array($effectiveStatus, [SubscriptionStatus::Active, SubscriptionStatus::Internal, SubscriptionStatus::Trial], true) ? null : $existing?->grace_ends_at,
+                // Upgrading or reactivating ALWAYS cancels any pending scheduled deletion and preserves 100% of company data
+                'deletion_scheduled_at' => in_array($effectiveStatus, [SubscriptionStatus::Active, SubscriptionStatus::Internal, SubscriptionStatus::Trial], true) ? null : $existing?->deletion_scheduled_at,
                 'cancelled_at' => $effectiveStatus === SubscriptionStatus::Cancelled ? $now : null,
                 'suspended_at' => $effectiveStatus === SubscriptionStatus::Suspended ? $now : null,
                 'custom_limits' => $customLimits,
@@ -492,19 +504,110 @@ class CompanyEntitlementService
         });
     }
 
+    /**
+     * Backend-computed subscription & trial status summary for the workspace sidebar.
+     * Countdown and expiry are strictly server-derived (never frontend timer controlled).
+     *
+     * @return array{
+     *     has_subscription: bool,
+     *     status_label: string,
+     *     status_variant: string,
+     *     plan_name: string,
+     *     is_trial: bool,
+     *     is_grace: bool,
+     *     is_expired: bool,
+     *     is_internal: bool,
+     *     remaining_days: ?int,
+     *     articles_used: int,
+     *     articles_limit: ?int,
+     *     can_upgrade: bool,
+     *     deletion_scheduled_label: ?string
+     * }
+     */
+    public function sidebarSubscriptionSummary(Company $company, User $user): array
+    {
+        $subscription = $this->resolveForCompany($company);
+        $usage = $this->usageSummary($company);
+        $canUpgrade = $user->isAdmin() || $user->isCompanyAdmin($company);
+
+        if ($subscription === null) {
+            return [
+                'has_subscription' => false,
+                'status_label' => $company->is_internal ? 'INTERNAL' : 'BELUM AKTIF',
+                'status_variant' => $company->is_internal ? 'info' : 'warning',
+                'plan_name' => $company->is_internal ? 'Internal Plan' : 'Belum Memilih Paket',
+                'is_trial' => false,
+                'is_grace' => false,
+                'is_expired' => false,
+                'is_internal' => $company->is_internal,
+                'remaining_days' => null,
+                'articles_used' => $usage['articles']['current'],
+                'articles_limit' => $usage['articles']['limit'],
+                'can_upgrade' => $canUpgrade && ! $company->is_internal,
+                'deletion_scheduled_label' => null,
+            ];
+        }
+
+        $isInternal = $subscription->is_internal_exempt || $subscription->status === SubscriptionStatus::Internal || $company->is_internal;
+        $isTrial = $subscription->status === SubscriptionStatus::Trial;
+        $isGrace = $subscription->status === SubscriptionStatus::GracePeriod;
+        $isExpired = $subscription->status === SubscriptionStatus::Expired;
+
+        $remainingDays = match (true) {
+            $isTrial => $subscription->remainingTrialDays(),
+            $isGrace && $subscription->grace_ends_at !== null => max(0, (int) ceil(now()->diffInSeconds($subscription->grace_ends_at, false) / 86400)),
+            default => null,
+        };
+
+        $tz = $company->timezone ?: config('app.timezone', 'Asia/Jakarta');
+
+        return [
+            'has_subscription' => true,
+            'status_label' => match (true) {
+                $isInternal => 'INTERNAL',
+                $isTrial => 'TRIAL',
+                $isGrace => 'GRACE PERIOD',
+                $isExpired => 'EXPIRED',
+                default => strtoupper($subscription->status->label()),
+            },
+            'status_variant' => match (true) {
+                $isInternal => 'info',
+                $isTrial => ($remainingDays !== null && $remainingDays <= 2) ? 'warning' : 'primary',
+                $isGrace => 'warning',
+                $isExpired => 'fail',
+                default => 'pass',
+            },
+            'plan_name' => (string) ($subscription->plan?->name ?? 'Paket Aktif'),
+            'is_trial' => $isTrial,
+            'is_grace' => $isGrace,
+            'is_expired' => $isExpired,
+            'is_internal' => $isInternal,
+            'remaining_days' => $remainingDays,
+            'articles_used' => $usage['articles']['current'],
+            'articles_limit' => $usage['articles']['limit'],
+            'can_upgrade' => $canUpgrade && ! $isInternal,
+            'deletion_scheduled_label' => $subscription->deletion_scheduled_at?->timezone($tz)->format('d M Y'),
+        ];
+    }
+
     private function transitionToExpiredOrGrace(Subscription $subscription, string $reason): void
     {
         $oldStatus = $subscription->status->value;
-        $graceDays = (int) config('seo.subscriptions.grace_period_days', 0);
+        $graceDays = $this->settings->gracePeriodDays();
+        $retentionDays = $this->settings->retentionPurgeDays();
 
-        if ($graceDays > 0 && $subscription->status === SubscriptionStatus::Active) {
+        if ($graceDays > 0 && in_array($subscription->status, [SubscriptionStatus::Trial, SubscriptionStatus::Active], true)) {
             $subscription->update([
                 'status' => SubscriptionStatus::GracePeriod,
                 'grace_ends_at' => now()->addDays($graceDays),
+                'deletion_scheduled_at' => now()->addDays(max($graceDays + 1, $retentionDays)),
             ]);
             $newStatus = SubscriptionStatus::GracePeriod->value;
         } else {
-            $subscription->update(['status' => SubscriptionStatus::Expired]);
+            $subscription->update([
+                'status' => SubscriptionStatus::Expired,
+                'deletion_scheduled_at' => $subscription->deletion_scheduled_at ?? now()->addDays($retentionDays),
+            ]);
             $newStatus = SubscriptionStatus::Expired->value;
         }
 

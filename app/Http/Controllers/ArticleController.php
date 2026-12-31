@@ -20,6 +20,7 @@ use App\Services\Seo\NativeSeoIntelligenceService;
 use App\Services\Seo\OnDemandArticleAuditService;
 use App\Services\Settings\ApplicationSettingsService;
 use App\Services\Sitemap\SitemapImporter;
+use App\Services\Subscriptions\CompanyEntitlementService;
 use App\Services\Tenancy\TenantContextService;
 use App\Services\WordPress\WordPressPostSyncService;
 use App\Services\WordPress\YoastFocusKeyphraseResolver;
@@ -35,6 +36,7 @@ class ArticleController extends Controller
         private readonly DomainAllowlistService $allowlistService,
         private readonly ApplicationSettingsService $settingsService,
         private readonly TenantContextService $tenantContext,
+        private readonly CompanyEntitlementService $entitlements,
     ) {}
 
     public function index(Request $request): View
@@ -90,8 +92,17 @@ class ArticleController extends Controller
             })
             ->count();
 
+        $articleQuota = $activeCompany
+            ? $this->entitlements->checkLimit(
+                $activeCompany,
+                'max_articles',
+                (clone $baseScope)->where('is_active', true)->distinct('normalized_url_hash')->count('normalized_url_hash')
+            )
+            : null;
+
         return view('articles.index', [
             'articles' => $articles,
+            'articleQuota' => $articleQuota,
             'allowedHosts' => $this->allowlistService->getAllowedHosts(),
             'configuredSitemapUrl' => $settings['sitemap_url'],
             'publishedPostsCount' => $publishedPostsCount,
@@ -157,9 +168,26 @@ class ArticleController extends Controller
 
     public function store(StoreArticleRequest $request): RedirectResponse
     {
+        $activeCompany = $this->tenantContext->resolveActiveCompany($request->user(), $request);
+        if ($activeCompany !== null) {
+            $canonicalCount = Article::query()
+                ->where('company_id', $activeCompany->id)
+                ->where('is_active', true)
+                ->distinct('normalized_url_hash')
+                ->count('normalized_url_hash');
+
+            $limitCheck = $this->entitlements->checkLimit($activeCompany, 'max_articles', $canonicalCount);
+            if (! $limitCheck['allowed']) {
+                return back()
+                    ->withInput()
+                    ->with('error', $limitCheck['reason'] ?? "Batas artikel paket Anda ({$limitCheck['current']} / {$limitCheck['limit']} Artikel) telah tercapai. Upgrade paket untuk menambah artikel.");
+            }
+        }
+
         $this->articleService->create(
             [
                 ...$request->validated(),
+                'company_id' => $activeCompany?->id,
                 'is_active' => $request->boolean('is_active', true),
             ],
             $request->user(),

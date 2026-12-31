@@ -7,11 +7,13 @@ use App\Enums\SubscriptionStatus;
 use App\Enums\WebsitePlatform;
 use App\Enums\WebsiteVerificationMethod;
 use App\Enums\WebsiteVerificationStatus;
+use App\Models\CustomerLead;
 use App\Models\SubscriptionPlan;
 use App\Models\Website;
 use App\Services\Email\TransactionalEmailService;
 use App\Services\Identity\CompanyIdentityProtectionService;
 use App\Services\Subscriptions\CompanyEntitlementService;
+use App\Services\Subscriptions\SubscriptionSettingsService;
 use App\Services\Tenancy\TenantContextService;
 use App\Services\Websites\WebsiteAccessService;
 use Database\Seeders\SaasCatalogSeeder;
@@ -25,6 +27,7 @@ class OnboardingController extends Controller
     public function __construct(
         private readonly TenantContextService $tenantContext,
         private readonly CompanyEntitlementService $entitlements,
+        private readonly SubscriptionSettingsService $subscriptionSettings,
         private readonly WebsiteAccessService $websiteAccess,
         private readonly TransactionalEmailService $mailer,
         private readonly CompanyIdentityProtectionService $identityProtection,
@@ -97,6 +100,10 @@ class OnboardingController extends Controller
         }
 
         $request->session()->put(TenantContextService::SESSION_KEY, $company->id);
+        CustomerLead::query()->where('user_id', $user->id)->update([
+            'company_id' => $company->id,
+            'company_name' => $company->name,
+        ]);
 
         $redirect = redirect()->route('onboarding.index')
             ->with('status', "Workspace '{$company->name}' berhasil dibuat (status: belum terverifikasi secara legal). Lanjutkan memilih Free Trial atau paket.");
@@ -134,18 +141,30 @@ class OnboardingController extends Controller
             ->first();
 
         if ($plan === null) {
-            return back()->with('error', 'Paket yang dipilih tidak tersedia. Gunakan Free Trial 14 hari atau hubungi admin.');
+            $defaultDays = $this->subscriptionSettings->defaultTrialDays();
+
+            return back()->with('error', "Paket yang dipilih tidak tersedia. Gunakan Free Trial {$defaultDays} hari atau hubungi admin.");
         }
+
+        $trialDays = $plan->is_trial_plan
+            ? $this->subscriptionSettings->defaultTrialDays()
+            : ($plan->trial_days ?: $this->subscriptionSettings->defaultTrialDays());
 
         $subscription = $this->entitlements->assignCompanySubscription(
             company: $company,
             plan: $plan,
             status: SubscriptionStatus::Trial,
             actor: $user,
-            trialDays: $plan->trial_days ?: 14,
+            trialDays: $trialDays,
             notes: 'Started via self-serve onboarding',
             ipAddress: $request->ip(),
         );
+
+        CustomerLead::query()->where('user_id', $user->id)->update([
+            'company_id' => $company->id,
+            'plan_interest' => $plan->code,
+            'trial_status' => 'trial',
+        ]);
 
         $this->mailer->send(
             recipientEmail: $user->email,
@@ -153,7 +172,7 @@ class OnboardingController extends Controller
             templateKey: 'trial_started',
             templateData: [
                 'heading' => "Free Trial {$company->name} Aktif!",
-                'intro' => "Masa percobaan paket {$plan->name} untuk {$company->name} telah aktif sampai ".($subscription->trial_ends_at?->timezone($company->timezone ?: 'Asia/Jakarta')->format('d M Y') ?? '14 hari').'.',
+                'intro' => "Masa percobaan paket {$plan->name} ({$trialDays} hari) untuk {$company->name} telah aktif sampai ".($subscription->trial_ends_at?->timezone($company->timezone ?: 'Asia/Jakarta')->format('d M Y') ?? "{$trialDays} hari").'.',
                 'action_label' => 'Tambahkan Website Pertama',
                 'action_url' => route('onboarding.index'),
             ],
@@ -162,7 +181,7 @@ class OnboardingController extends Controller
         );
 
         return redirect()->route('onboarding.index')
-            ->with('status', "Paket {$plan->name} (Trial {$plan->trial_days} hari) aktif! Sekarang tambahkan website pertama Anda.");
+            ->with('status', "Paket {$plan->name} (Trial {$trialDays} hari) aktif! Sekarang tambahkan website pertama Anda.");
     }
 
     public function storeWebsite(Request $request): RedirectResponse

@@ -118,6 +118,7 @@ class AppServiceProvider extends ServiceProvider
                     'activeCompanyRole' => null,
                     'isActiveCompanyAdmin' => false,
                     'companySubscription' => null,
+                    'sidebarSubscription' => null,
                     'masterSupportContext' => null,
                 ]);
 
@@ -130,7 +131,9 @@ class AppServiceProvider extends ServiceProvider
                 $accessibleCompanies = $tenantContext->accessibleCompanies($user);
                 $activeCompanyRole = $activeCompany ? $user->companyRoleFor($activeCompany) : null;
                 $isActiveCompanyAdmin = $activeCompany ? $tenantContext->canManageCompany($user, $activeCompany) : false;
-                $companySubscription = $activeCompany ? app(CompanyEntitlementService::class)->resolveForCompany($activeCompany) : null;
+                $entitlementSvc = app(CompanyEntitlementService::class);
+                $companySubscription = $activeCompany ? $entitlementSvc->resolveForCompany($activeCompany) : null;
+                $sidebarSubscription = $activeCompany ? $entitlementSvc->sidebarSubscriptionSummary($activeCompany, $user) : null;
                 $masterSupportContext = $tenantContext->supportContext($user, request());
 
                 $view->with([
@@ -139,6 +142,7 @@ class AppServiceProvider extends ServiceProvider
                     'activeCompanyRole' => $activeCompanyRole,
                     'isActiveCompanyAdmin' => $isActiveCompanyAdmin,
                     'companySubscription' => $companySubscription,
+                    'sidebarSubscription' => $sidebarSubscription,
                     'masterSupportContext' => $masterSupportContext,
                 ]);
             } catch (\Throwable) {
@@ -148,6 +152,7 @@ class AppServiceProvider extends ServiceProvider
                     'activeCompanyRole' => null,
                     'isActiveCompanyAdmin' => false,
                     'companySubscription' => null,
+                    'sidebarSubscription' => null,
                     'masterSupportContext' => null,
                 ]);
             }

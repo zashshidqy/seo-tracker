@@ -20,6 +20,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'starts_at',
     'ends_at',
     'grace_ends_at',
+    'deletion_scheduled_at',
+    'deleted_data_at',
+    'last_reminder_key',
+    'last_reminder_sent_at',
     'cancelled_at',
     'suspended_at',
     'auto_renew',
@@ -44,11 +48,27 @@ class Subscription extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'grace_ends_at' => 'datetime',
+            'deletion_scheduled_at' => 'datetime',
+            'deleted_data_at' => 'datetime',
+            'last_reminder_sent_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'suspended_at' => 'datetime',
             'custom_limits' => 'array',
             'plan_snapshot' => 'array',
         ];
+    }
+
+    public function remainingTrialDays(): ?int
+    {
+        if ($this->status !== SubscriptionStatus::Trial || $this->trial_ends_at === null) {
+            return null;
+        }
+
+        if ($this->trial_ends_at->isPast()) {
+            return 0;
+        }
+
+        return max(1, (int) ceil(now()->diffInSeconds($this->trial_ends_at) / 86400));
     }
 
     public function isTrialExpired(): bool

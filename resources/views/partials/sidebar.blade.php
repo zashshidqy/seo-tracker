@@ -55,6 +55,7 @@
         'company_subscription' => request()->routeIs('company.subscription.*'),
         'company_settings' => request()->routeIs('company.settings.*'),
         'company_verification' => request()->routeIs('company.verification.*'),
+        'support_tickets' => request()->routeIs('support-tickets.*'),
         'profile' => request()->routeIs('profile.show'),
     ];
 
@@ -121,6 +122,7 @@
             $settingsItems[] = ['label' => 'AI Admin &amp; Quotas', 'route' => 'ai.usage.admin', 'icon' => 'bi-cpu', 'active' => $navActive['ai_admin']];
         }
     }
+    $settingsItems[] = ['label' => 'Support Tickets', 'route' => 'support-tickets.index', 'icon' => 'bi-life-preserver', 'active' => $navActive['support_tickets']];
     $settingsItems[] = ['label' => 'Profile', 'route' => 'profile.show', 'icon' => 'bi-person-badge', 'active' => $navActive['profile']];
     $navModel[] = ['type' => 'group', 'id' => 'nbAdminSettingsSubmenu', 'label' => 'Team &amp; Settings', 'icon' => 'bi-sliders', 'items' => $settingsItems];
 @endphp
@@ -200,6 +202,29 @@
                     <span>Master Admin Panel</span>
                 </a>
             @endif
+
+            @if (! empty($sidebarSubscription) && ! ($sidebarSubscription['is_internal'] ?? false))
+                <div class="p-2 mb-2 border border-dark rounded bg-light" data-trial-status-card>
+                    <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
+                        <span class="fw-bold small text-uppercase">{{ $sidebarSubscription['status_label'] }}</span>
+                        @if ($sidebarSubscription['remaining_days'] !== null)
+                            <span class="small fw-semibold">Sisa {{ $sidebarSubscription['remaining_days'] }} hari</span>
+                        @endif
+                    </div>
+                    @if ($sidebarSubscription['articles_limit'] !== null)
+                        <div class="small text-muted mb-1">
+                            {{ number_format((int) $sidebarSubscription['articles_used']) }} / {{ number_format((int) $sidebarSubscription['articles_limit']) }} Artikel
+                        </div>
+                    @endif
+                    @if ($sidebarSubscription['can_upgrade'] && Route::has('company.subscription.index'))
+                        <a href="{{ route('company.subscription.index') }}" class="btn-nb btn-nb-sm btn-nb-primary w-100 mt-1">
+                            <i class="bi bi-arrow-up-circle" aria-hidden="true"></i>
+                            <span>Upgrade Plan</span>
+                        </a>
+                    @endif
+                </div>
+            @endif
+
             <div class="fw-bold mb-1">{{ isset($activeCompany) && $activeCompany ? $activeCompany->name : 'Sistem Internal' }}</div>
             <div class="text-muted">
                 Zona waktu: <span class="fw-semibold text-dark">{{ config('app.timezone') }}</span>

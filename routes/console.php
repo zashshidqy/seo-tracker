@@ -33,3 +33,9 @@ Schedule::command('app:monitor-competitor-changes --max-pages=10')
     ->weeklyOn(1, '04:30')
     ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
+
+// Daily Trial Lifecycle, Grace Period reminders, Scheduled Purge & IP signal retention pruning
+Schedule::command('app:process-trial-lifecycle')
+    ->dailyAt('01:30')
+    ->timezone((string) config('app.timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();
