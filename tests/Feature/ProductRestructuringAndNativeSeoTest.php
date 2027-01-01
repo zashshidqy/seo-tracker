@@ -180,7 +180,7 @@ class ProductRestructuringAndNativeSeoTest extends TestCase
         $this->actingAs($admin)
             ->get(route('seo-analysis.index'))
             ->assertOk()
-            ->assertSee('Native SEO Intelligence Engine')
+            ->assertSee('SEO Overview')
             ->assertSee('Technical Health')
             ->assertSee('On-Page Health')
             ->assertSee('Content Signals')

@@ -59,6 +59,9 @@
                     System Health
                 </x-nb.button>
             @endif
+            <x-nb.button :href="route('seo-analysis.index')" size="sm" icon="bi-speedometer2">
+                SEO Overview
+            </x-nb.button>
             <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
                 Pages &amp; Content
             </x-nb.button>

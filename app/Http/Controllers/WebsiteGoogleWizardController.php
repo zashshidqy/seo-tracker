@@ -137,13 +137,17 @@ class WebsiteGoogleWizardController extends Controller
         $connection = $this->connectionService->activeConnection($website->company, $website);
         Gate::authorize('sync', [GscConnection::class, $connection]);
 
+        $returnToSeoAnalysis = $request->input('return_to') === 'seo_analysis';
         $targetRoute = $request->input('return_to') === 'overview'
             ? ['website' => $website, 'view' => 'overview']
             : ['website' => $website, 'step' => 3];
 
+        $redirectToTarget = static fn (): RedirectResponse => $returnToSeoAnalysis
+            ? redirect()->route('seo-analysis.index')
+            : redirect()->route('websites.show', $targetRoute);
+
         if ($connection === null || blank($website->gsc_property_url)) {
-            return redirect()
-                ->route('websites.show', $targetRoute)
+            return $redirectToTarget()
                 ->with('error', 'Hubungkan Google Search Console terlebih dahulu sebelum menjalankan sinkronisasi.');
         }
 
@@ -155,13 +159,11 @@ class WebsiteGoogleWizardController extends Controller
         );
 
         if ($syncRun === null) {
-            return redirect()
-                ->route('websites.show', $targetRoute)
+            return $redirectToTarget()
                 ->with('error', 'Tidak dapat memulai sinkronisasi Search Console. Periksa status koneksi Google Anda.');
         }
 
-        return redirect()
-            ->route('websites.show', $targetRoute)
+        return $redirectToTarget()
             ->with('status', 'Sinkronisasi Google Search Console dijadwalkan (Queued). Data Search Console Google biasanya memiliki jeda 1–2 hari.');
     }
 

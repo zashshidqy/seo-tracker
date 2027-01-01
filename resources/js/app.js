@@ -2,6 +2,7 @@ import './bootstrap';
 import * as bootstrap from 'bootstrap';
 import { Chart, registerables } from 'chart.js';
 import { initArticleAjaxSearch } from './article-search';
+import { initSeoOverviewCharts } from './seo-overview-chart';
 import { initSaasWizards } from './wizard';
 
 window.bootstrap = bootstrap;
@@ -10,6 +11,12 @@ Chart.register(...registerables);
 document.addEventListener('DOMContentLoaded', () => {
     initArticleAjaxSearch(document);
     initSaasWizards(document);
+    initSeoOverviewCharts(document);
+
+    // Initialize clean Bootstrap 5 tooltips for subtle metric explanations
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => {
+        bootstrap.Tooltip.getOrCreateInstance(el, { trigger: 'hover focus' });
+    });
 
     const shell = document.querySelector('.nb-shell');
     const collapseBtn = document.getElementById('nbSidebarCollapse');
@@ -708,25 +715,28 @@ document.addEventListener('DOMContentLoaded', () => {
                         {
                             label: 'Clicks',
                             data: data.clicks || [],
-                            borderColor: '#171717',
-                            backgroundColor: '#FACC15',
-                            borderWidth: chartType === 'bar' ? 2 : 3,
-                            pointRadius: 4,
-                            pointBorderColor: '#171717',
-                            pointBackgroundColor: '#FACC15',
-                            tension: 0.15,
+                            borderColor: '#2563EB',
+                            backgroundColor: chartType === 'bar' ? 'rgba(37, 99, 235, 0.85)' : 'rgba(37, 99, 235, 0.08)',
+                            borderWidth: 2,
+                            fill: chartType === 'line',
+                            pointRadius: chartType === 'line' ? 0 : 3,
+                            pointHoverRadius: 4,
+                            pointHoverBackgroundColor: '#2563EB',
+                            tension: 0.25,
                             yAxisID: 'yClicks',
                         },
                         {
                             label: 'Impressions',
                             data: data.impressions || [],
-                            borderColor: '#171717',
-                            backgroundColor: '#93C5FD',
-                            borderWidth: 2,
-                            pointRadius: 3,
-                            pointBorderColor: '#171717',
-                            pointBackgroundColor: '#93C5FD',
-                            tension: 0.15,
+                            borderColor: '#6366F1',
+                            backgroundColor: chartType === 'bar' ? 'rgba(99, 102, 241, 0.35)' : 'transparent',
+                            borderWidth: 1.75,
+                            borderDash: chartType === 'line' ? [4, 3] : [],
+                            fill: false,
+                            pointRadius: 0,
+                            pointHoverRadius: 4,
+                            pointHoverBackgroundColor: '#6366F1',
+                            tension: 0.25,
                             yAxisID: 'yImpressions',
                         },
                     ],
@@ -738,12 +748,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     plugins: {
                         legend: {
                             position: 'top',
+                            align: 'end',
                             labels: {
-                                color: '#171717',
-                                font: { family: 'Plus Jakarta Sans', weight: 'bold' },
+                                color: '#334155',
+                                usePointStyle: true,
+                                pointStyle: 'circle',
+                                boxWidth: 7,
+                                boxHeight: 7,
+                                font: { family: 'Plus Jakarta Sans', size: 12, weight: '600' },
                             },
                         },
                         tooltip: {
+                            backgroundColor: '#0F172A',
+                            titleColor: '#F8FAFC',
+                            bodyColor: '#E2E8F0',
+                            padding: 10,
+                            cornerRadius: 8,
                             callbacks: {
                                 title: (items) => {
                                     const idx = items[0]?.dataIndex ?? 0;
@@ -755,26 +775,31 @@ document.addEventListener('DOMContentLoaded', () => {
                     scales: {
                         x: {
                             ticks: {
-                                color: '#171717',
-                                maxRotation: 35,
+                                color: '#64748B',
+                                maxRotation: 0,
                                 autoSkip: true,
+                                maxTicksLimit: 8,
+                                font: { family: 'Plus Jakarta Sans', size: 11 },
                             },
-                            grid: { color: '#E5E7EB' },
+                            grid: { display: false },
                         },
                         yClicks: {
                             type: 'linear',
                             position: 'left',
                             beginAtZero: true,
-                            title: { display: true, text: 'Clicks', color: '#171717' },
-                            ticks: { color: '#171717', precision: 0 },
+                            border: { display: false },
+                            grid: { color: 'rgba(15, 23, 42, 0.06)' },
+                            title: { display: true, text: 'Clicks', color: '#64748B', font: { size: 11 } },
+                            ticks: { color: '#64748B', precision: 0, font: { size: 11 } },
                         },
                         yImpressions: {
                             type: 'linear',
                             position: 'right',
                             beginAtZero: true,
-                            title: { display: true, text: 'Impressions', color: '#171717' },
+                            border: { display: false },
+                            title: { display: true, text: 'Impressions', color: '#64748B', font: { size: 11 } },
                             grid: { drawOnChartArea: false },
-                            ticks: { color: '#171717', precision: 0 },
+                            ticks: { color: '#64748B', precision: 0, font: { size: 11 } },
                         },
                     },
                 },
