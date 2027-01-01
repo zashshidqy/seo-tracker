@@ -323,7 +323,7 @@ class KeywordInventoryService
                 ->where('is_active', true)
                 ->whereNotNull('focus_keyword')
                 ->where('focus_keyword', '!=', '')
-                ->get(['id', 'focus_keyword', 'normalized_url']);
+                ->get(['id', 'title', 'focus_keyword', 'normalized_url']);
 
             foreach ($articles as $article) {
                 $kw = trim((string) $article->focus_keyword);
@@ -338,29 +338,64 @@ class KeywordInventoryService
                     ->first();
 
                 if ($existing !== null) {
-                    if ($existing->article_id === null) {
+                    if ($existing->article_id === null || blank($existing->page_url)) {
                         $existing->update([
-                            'article_id' => $article->id,
+                            'article_id' => $existing->article_id ?? $article->id,
                             'page_url' => $existing->page_url ?: $article->normalized_url,
                         ]);
                     }
-
-                    continue;
+                    $itemModel = $existing;
+                } else {
+                    $itemModel = KeywordInventoryItem::query()->create([
+                        'company_id' => $website->company_id,
+                        'website_id' => $website->id,
+                        'article_id' => $article->id,
+                        'keyword' => $kw,
+                        'keyword_hash' => $hash,
+                        'page_url' => $article->normalized_url,
+                        'category' => KeywordCategory::Uncategorized,
+                        'status' => 'active',
+                        'data_source' => KeywordDataSource::InternalAnalysis,
+                        'last_synced_at' => now(),
+                        'created_by' => $actor?->id,
+                    ]);
+                    $syncedInternal++;
                 }
 
-                KeywordInventoryItem::query()->create([
-                    'website_id' => $website->id,
-                    'article_id' => $article->id,
-                    'keyword' => $kw,
-                    'keyword_hash' => $hash,
-                    'page_url' => $article->normalized_url,
-                    'category' => KeywordCategory::Uncategorized,
-                    'status' => 'active',
-                    'data_source' => KeywordDataSource::InternalAnalysis,
-                    'last_synced_at' => now(),
-                    'created_by' => $actor?->id,
-                ]);
-                $syncedInternal++;
+                // Ensure linked internal article is recorded in KeywordPageAppearance so Own Pages is never falsely 0
+                if (filled($article->normalized_url)) {
+                    $pHash = KeywordPageAppearance::hashUrl((string) $article->normalized_url);
+                    $existingApp = KeywordPageAppearance::query()
+                        ->where('keyword_inventory_item_id', $itemModel->id)
+                        ->where('normalized_url_hash', $pHash)
+                        ->first();
+
+                    KeywordPageAppearance::query()->updateOrCreate(
+                        [
+                            'keyword_inventory_item_id' => $itemModel->id,
+                            'normalized_url_hash' => $pHash,
+                        ],
+                        [
+                            'company_id' => $website->company_id,
+                            'website_id' => $website->id,
+                            'article_id' => $article->id,
+                            'url' => (string) $article->normalized_url,
+                            'page_title' => $article->title ?: $existingApp?->page_title,
+                            'page_type' => $classifier->detectPageType((string) $article->normalized_url),
+                            'source' => $existingApp?->source ?: 'internal',
+                            'has_matching_focus_keyword' => true,
+                            'focus_keyword' => $kw,
+                            'last_seen_at' => $existingApp?->last_seen_at ?? now(),
+                        ]
+                    );
+
+                    $ownPagesTotal = KeywordPageAppearance::query()
+                        ->where('keyword_inventory_item_id', $itemModel->id)
+                        ->count();
+                    if ($ownPagesTotal !== (int) $itemModel->own_pages_count) {
+                        $itemModel->update(['own_pages_count' => $ownPagesTotal]);
+                    }
+                }
             }
         });
 

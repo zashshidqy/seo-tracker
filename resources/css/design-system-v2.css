@@ -1793,7 +1793,335 @@ html, body {
     .apc-stage,
     .apc-stage-dot,
     .apc-stage-line::after,
-    .apc-progress-fill {
+    .apc-progress-fill,
+    .nb-sidebar,
+    .nb-drawer-backdrop,
+    .nb-filter-chevron {
         transition: none !important;
+    }
+}
+
+/* ==========================================================================
+   FASE 1 — UNIVERSAL RESPONSIVE SYSTEM (360 / 390 / 768 / 1024 / 1366 / 1920)
+   - Sidebar as off-canvas drawer on Mobile & Tablet (<= 1024px)
+   - Zero body horizontal overflow
+   - KPI grid: 4 cols (>= 1200px) -> 2 cols (576..1199px) -> 1 col (<= 575px)
+   - Aligned metric card baselines (tabular-nums)
+   - Collapsible filter panel on mobile (< 768px)
+   - Touch targets >= 44px on mobile & tablet (<= 1024px)
+   ========================================================================== */
+
+html,
+body {
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+.nb-main-wrapper,
+.nb-content,
+.nb-content-inner {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.table-responsive {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Aligned Metric Cards */
+.nb-metric-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.nb-metric-label {
+    min-height: 1.85rem;
+}
+
+.nb-metric-value {
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+
+.nb-metric-meta {
+    margin-top: auto;
+    padding-top: 0.45rem;
+    min-height: 1.5rem;
+}
+
+/* Universal KPI Grid Breakpoints: 4 cols desktop -> 2 cols tablet -> 1 col narrow */
+@media (max-width: 575.98px) {
+    .nb-kpi-row > [class*="col-"],
+    .row:has(> [class*="col-"] > .nb-metric-card) > [class*="col-"] {
+        flex: 0 0 100%;
+        max-width: 100%;
+        width: 100%;
+    }
+
+    .seo-ov-kpi-strip {
+        grid-template-columns: 1fr !important;
+    }
+
+    .seo-ov-kpi-cell {
+        border-right: 0 !important;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .seo-ov-kpi-cell:last-child {
+        border-bottom: 0;
+    }
+}
+
+@media (min-width: 576px) and (max-width: 1199.98px) {
+    .nb-kpi-row > [class*="col-"],
+    .row:has(> [class*="col-xl-3"] > .nb-metric-card) > [class*="col-"],
+    .row:has(> [class*="col-lg-3"] > .nb-metric-card) > [class*="col-"] {
+        flex: 0 0 50%;
+        max-width: 50%;
+        width: 50%;
+    }
+}
+
+/* Drawer Trigger, Close, and Backdrop */
+.nb-drawer-trigger,
+.nb-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 1.2rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 180ms ease, transform 140ms ease, border-color 180ms ease;
+}
+
+.nb-drawer-trigger:hover,
+.nb-drawer-close:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+
+.nb-drawer-trigger:active,
+.nb-drawer-close:active {
+    transform: scale(0.96);
+}
+
+.nb-drawer-trigger:focus-visible,
+.nb-drawer-close:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.ma-drawer-close {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: #f8fafc;
+}
+
+.ma-drawer-close:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.nb-topbar-mobile-spacer {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+}
+
+.nb-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.48);
+    z-index: 1045;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 240ms ease;
+}
+
+.nb-drawer-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* Desktop >= 1025px: Persistent sidebar, hide mobile drawer controls */
+@media (min-width: 1025px) {
+    .nb-sidebar {
+        display: flex !important;
+    }
+
+    .nb-topbar-desktop {
+        display: flex !important;
+    }
+
+    .nb-topbar-mobile,
+    .nb-drawer-close,
+    .nb-drawer-backdrop {
+        display: none !important;
+    }
+}
+
+/* Mobile & Tablet <= 1024px: Off-canvas slide-over Sidebar Drawer + >= 44px touch targets */
+@media (max-width: 1024px) {
+    .nb-topbar-desktop {
+        display: none !important;
+    }
+
+    .nb-topbar-mobile {
+        display: flex !important;
+    }
+
+    .nb-sidebar {
+        display: flex !important;
+        position: fixed !important;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: min(296px, 86vw) !important;
+        max-width: 86vw;
+        height: 100dvh;
+        z-index: 1055;
+        transform: translateX(-104%);
+        opacity: 0;
+        visibility: hidden;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+        transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, visibility 280ms ease;
+    }
+
+    .nb-sidebar.is-drawer-open {
+        transform: translateX(0);
+        opacity: 1;
+        visibility: visible;
+    }
+
+    /* Reset any collapsed desktop class when used as tablet/mobile drawer */
+    .nb-shell.is-sidebar-collapsed .nb-sidebar {
+        width: min(296px, 86vw) !important;
+    }
+
+    .nb-shell.is-sidebar-collapsed .nb-sidebar-text,
+    .nb-shell.is-sidebar-collapsed .nb-sidebar-badge,
+    .nb-shell.is-sidebar-collapsed .nb-sidebar-footer {
+        display: initial !important;
+    }
+
+    .nb-shell.is-sidebar-collapsed .nb-sidebar-footer {
+        display: block !important;
+    }
+
+    /* Enforce >= 44px touch targets across all interactive controls on mobile & tablet */
+    .btn-nb,
+    .btn-nb-sm,
+    .nb-nav-link,
+    .nb-mobile-nav-item,
+    .nb-segmented-item,
+    .nb-preset-tab,
+    .nb-filter-toggle,
+    .page-link,
+    .form-control.nb-input,
+    .form-select.nb-input {
+        min-height: 44px !important;
+    }
+
+    .btn-nb-sm {
+        padding: 0.5rem 0.85rem !important;
+    }
+}
+
+/* Hide mobile bottom bar on tablet (768..1024px) where drawer provides full navigation */
+@media (min-width: 768px) and (max-width: 1024px) {
+    .nb-mobile-nav {
+        display: none !important;
+    }
+
+    .nb-content {
+        padding-bottom: 1.5rem !important;
+    }
+}
+
+/* Collapsible Mobile Filter Panel (< 768px collapsed by default; >= 768px always open) */
+.nb-filter-panel {
+    overflow: hidden;
+}
+
+.nb-filter-panel-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+.nb-filter-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: #0f172a;
+    padding: 0.25rem 0;
+    font-size: 0.92rem;
+    cursor: pointer;
+    text-align: left;
+}
+
+.nb-filter-toggle-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.nb-filter-chevron {
+    transition: transform 220ms ease;
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.nb-filter-panel.is-open .nb-filter-chevron {
+    transform: rotate(180deg);
+}
+
+.nb-filter-panel-body {
+    padding: 1rem 1.15rem;
+}
+
+@media (min-width: 768px) {
+    .nb-filter-toggle {
+        cursor: default;
+        pointer-events: none;
+    }
+
+    .nb-filter-chevron {
+        display: none;
+    }
+
+    .nb-filter-panel-body {
+        display: block !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .nb-filter-panel:not(.is-open) .nb-filter-panel-bar {
+        border-bottom: 0;
+    }
+
+    .nb-filter-panel:not(.is-open) .nb-filter-panel-body {
+        display: none;
     }
 }

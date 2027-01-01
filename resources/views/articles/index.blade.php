@@ -136,52 +136,60 @@
         </x-nb.card>
     @endif
 
-    <x-nb.table caption="Daftar artikel WordPress yang dimonitor">
-        <x-slot:toolbar>
-            <form method="GET" action="{{ route('articles.index') }}" class="row g-2 align-items-end">
-                <div class="col-12 col-lg-4">
-                    <label for="q" class="nb-label mb-1">Cari Judul / URL / Keyword</label>
-                    <input
-                        id="q"
-                        type="search"
-                        name="q"
-                        value="{{ $filters['q'] }}"
-                        class="form-control nb-input"
-                        placeholder="Cari artikel..."
-                    >
-                </div>
-                <div class="col-12 col-sm-6 col-lg-3">
-                    <label for="source" class="nb-label mb-1">Sumber</label>
-                    <select id="source" name="source" class="form-select nb-input">
-                        <option value="">Semua Sumber</option>
-                        @foreach ($sources as $sourceOption)
-                            <option value="{{ $sourceOption->value }}" @selected($filters['source'] === $sourceOption->value)>
-                                {{ $sourceOption->label() }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-12 col-sm-6 col-lg-3">
-                    <label for="status" class="nb-label mb-1">Status</label>
-                    <select id="status" name="status" class="form-select nb-input">
-                        <option value="" @selected($filters['status'] === '')>Published Posts Aktif</option>
-                        <option value="active" @selected($filters['status'] === 'active')>Aktif (Post Publish)</option>
-                        <option value="inactive" @selected($filters['status'] === 'inactive')>Nonaktif</option>
-                        <option value="non_post" @selected($filters['status'] === 'non_post')>Histori Non-Post / Draft</option>
-                    </select>
-                </div>
-                <div class="col-12 col-lg-2 d-flex gap-2">
-                    <x-nb.button type="submit" variant="primary" class="flex-grow-1" icon="bi-funnel-fill">
-                        Filter
+    @php
+        $articleActiveFilters = collect([$filters['q'], $filters['source'], $filters['status']])->filter(fn ($v) => $v !== '' && $v !== null)->count();
+    @endphp
+    <x-nb.filter-panel
+        title="Filter &amp; Pencarian Artikel"
+        :active-count="$articleActiveFilters"
+        :reset-url="route('articles.index')"
+    >
+        <form method="GET" action="{{ route('articles.index') }}" class="row g-2 align-items-end">
+            <div class="col-12 col-lg-4">
+                <label for="q" class="nb-label mb-1">Cari Judul / URL / Keyword</label>
+                <input
+                    id="q"
+                    type="search"
+                    name="q"
+                    value="{{ $filters['q'] }}"
+                    class="form-control nb-input"
+                    placeholder="Cari artikel..."
+                >
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label for="source" class="nb-label mb-1">Sumber</label>
+                <select id="source" name="source" class="form-select nb-input">
+                    <option value="">Semua Sumber</option>
+                    @foreach ($sources as $sourceOption)
+                        <option value="{{ $sourceOption->value }}" @selected($filters['source'] === $sourceOption->value)>
+                            {{ $sourceOption->label() }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label for="status" class="nb-label mb-1">Status</label>
+                <select id="status" name="status" class="form-select nb-input">
+                    <option value="" @selected($filters['status'] === '')>Published Posts Aktif</option>
+                    <option value="active" @selected($filters['status'] === 'active')>Aktif (Post Publish)</option>
+                    <option value="inactive" @selected($filters['status'] === 'inactive')>Nonaktif</option>
+                    <option value="non_post" @selected($filters['status'] === 'non_post')>Histori Non-Post / Draft</option>
+                </select>
+            </div>
+            <div class="col-12 col-lg-2 d-flex gap-2">
+                <x-nb.button type="submit" variant="primary" class="flex-grow-1" icon="bi-funnel-fill">
+                    Filter
+                </x-nb.button>
+                @if ($articleActiveFilters > 0)
+                    <x-nb.button :href="route('articles.index')" size="sm" title="Reset filter">
+                        Reset
                     </x-nb.button>
-                    @if ($filters['q'] !== '' || $filters['source'] !== '' || $filters['status'] !== '')
-                        <x-nb.button :href="route('articles.index')" size="sm" title="Reset filter">
-                            Reset
-                        </x-nb.button>
-                    @endif
-                </div>
-            </form>
-        </x-slot:toolbar>
+                @endif
+            </div>
+        </form>
+    </x-nb.filter-panel>
+
+    <x-nb.table caption="Daftar artikel WordPress yang dimonitor">
 
         <x-slot:mobileCards>
             @forelse ($articles as $article)

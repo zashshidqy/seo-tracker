@@ -24,32 +24,40 @@
         SEO Score adalah <strong>skor internal berbasis aturan aplikasi (v{{ config('seo.scoring.version') }})</strong>, bukan skor resmi Google dan bukan prediksi ranking. Setiap audit tersimpan sebagai snapshot permanen bersama persentase coverage.
     </x-nb.alert>
 
+    @php
+        $auditActiveFilters = collect([$filters['q'], $filters['status']])->filter(fn ($v) => $v !== '' && $v !== null)->count();
+    @endphp
+    <x-nb.filter-panel
+        title="Filter Snapshot Audit"
+        :active-count="$auditActiveFilters"
+        :reset-url="route('audits.index')"
+    >
+        <form method="GET" action="{{ route('audits.index') }}" class="row g-2 align-items-end">
+            <div class="col-12 col-md-6">
+                <label for="q" class="nb-label mb-1">Cari Artikel / URL</label>
+                <input id="q" type="search" name="q" value="{{ $filters['q'] }}" class="form-control nb-input" placeholder="Cari artikel...">
+            </div>
+            <div class="col-12 col-md-4">
+                <label for="status" class="nb-label mb-1">Status Audit</label>
+                <select id="status" name="status" class="form-select nb-input">
+                    <option value="">Semua Status</option>
+                    @foreach ($statuses as $statusOption)
+                        <option value="{{ $statusOption->value }}" @selected($filters['status'] === $statusOption->value)>
+                            {{ $statusOption->label() }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <x-nb.button type="submit" variant="primary" class="flex-grow-1" icon="bi-funnel-fill">Filter</x-nb.button>
+                @if ($auditActiveFilters > 0)
+                    <x-nb.button :href="route('audits.index')" size="sm">Reset</x-nb.button>
+                @endif
+            </div>
+        </form>
+    </x-nb.filter-panel>
+
     <x-nb.table caption="Riwayat snapshot audit SEO artikel">
-        <x-slot:toolbar>
-            <form method="GET" action="{{ route('audits.index') }}" class="row g-2 align-items-end">
-                <div class="col-12 col-md-6">
-                    <label for="q" class="nb-label mb-1">Cari Artikel / URL</label>
-                    <input id="q" type="search" name="q" value="{{ $filters['q'] }}" class="form-control nb-input" placeholder="Cari artikel...">
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="status" class="nb-label mb-1">Status Audit</label>
-                    <select id="status" name="status" class="form-select nb-input">
-                        <option value="">Semua Status</option>
-                        @foreach ($statuses as $statusOption)
-                            <option value="{{ $statusOption->value }}" @selected($filters['status'] === $statusOption->value)>
-                                {{ $statusOption->label() }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-12 col-md-2 d-flex gap-2">
-                    <x-nb.button type="submit" variant="primary" class="flex-grow-1" icon="bi-funnel-fill">Filter</x-nb.button>
-                    @if ($filters['q'] !== '' || $filters['status'] !== '')
-                        <x-nb.button :href="route('audits.index')" size="sm">Reset</x-nb.button>
-                    @endif
-                </div>
-            </form>
-        </x-slot:toolbar>
 
         <x-slot:mobileCards>
             @forelse ($audits as $audit)

@@ -70,6 +70,20 @@ class KeywordInventoryItem extends Model
     }
 
     /**
+     * Authoritative own-pages count: uses persisted KeywordPageAppearance count,
+     * and falls back to 1 when a real internal article or page URL is already linked.
+     */
+    public function effectiveOwnPagesCount(): int
+    {
+        $recorded = max(0, (int) $this->own_pages_count);
+        if ($recorded > 0) {
+            return $recorded;
+        }
+
+        return ($this->article_id !== null || filled($this->page_url)) ? 1 : 0;
+    }
+
+    /**
      * @return BelongsTo<Website, $this>
      */
     public function website(): BelongsTo

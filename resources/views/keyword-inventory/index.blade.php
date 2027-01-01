@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Keyword Inventory')
-@section('breadcrumb', 'SEO TRACKER / Search Performance / Keyword Inventory')
+@section('breadcrumb', 'SEO TRACKER / Search Intelligence / Keyword Inventory')
 @section('page_title', 'Keyword Inventory')
 
 @section('content')
@@ -48,19 +48,25 @@
             @endif
         </x-nb.state>
     @else
-        {{-- Real Keyword Overview Metrics (Max 4 Clean Summary Cards) --}}
-        <div class="row g-3 mb-4">
-            <div class="col-6 col-xl-3">
-                <x-nb.metric-card label="Total Keyword" :value="number_format($overview['total'])" icon="bi-key-fill" accent="primary" />
+        {{-- Real Keyword Overview Metrics (4 -> 2 -> 1 responsive grid, aligned card baselines) --}}
+        @php
+            $unsyncedCount = (int) ($overview['without_fresh_data'] ?? 0);
+            $totalKwMeta = $unsyncedCount > 0
+                ? number_format($unsyncedCount).' belum tersinkron'
+                : 'Semua keyword tersinkron';
+        @endphp
+        <div class="row g-3 mb-4 nb-kpi-row">
+            <div class="col-12 col-sm-6 col-xl-3">
+                <x-nb.metric-card label="Total Keyword" :value="number_format($overview['total'])" icon="bi-key-fill" accent="primary" :meta="$totalKwMeta" />
             </div>
-            <div class="col-6 col-xl-3">
+            <div class="col-12 col-sm-6 col-xl-3">
                 <x-nb.metric-card label="Dengan Clicks (GSC)" :value="number_format($overview['with_clicks'])" icon="bi-cursor-fill" :meta="number_format($overview['with_impressions']).' dengan impressions'" />
             </div>
-            <div class="col-6 col-xl-3">
+            <div class="col-12 col-sm-6 col-xl-3">
                 <x-nb.metric-card label="Tren Meningkat" :value="number_format($overview['rising'])" icon="bi-graph-up-arrow" meta="vs periode sebelumnya" />
             </div>
-            <div class="col-6 col-xl-3">
-                <x-nb.metric-card label="Tren Menurun" :value="number_format($overview['declining'])" icon="bi-graph-down-arrow" :meta="number_format($overview['without_fresh_data']).' belum tersinkron'" />
+            <div class="col-12 col-sm-6 col-xl-3">
+                <x-nb.metric-card label="Tren Menurun" :value="number_format($overview['declining'])" icon="bi-graph-down-arrow" meta="vs periode sebelumnya" />
             </div>
         </div>
 
@@ -70,31 +76,62 @@
             </x-nb.alert>
         @endif
 
-        <x-nb.card title="Filter Keyword & Periode" class="mb-4">
-            {{-- Quick Period Preset Pills --}}
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                <span class="small fw-bold text-muted me-1">Periode:</span>
-                @foreach ($periodPresets as $preset)
-                    @php
-                        $isActivePreset = $filters['period'] === $preset->value;
-                    @endphp
-                    @if ($preset->value !== 'custom')
-                        <a
-                            href="{{ route('keyword-inventory.index', array_merge(request()->except(['page', 'start_date', 'end_date']), ['website_id' => $selectedWebsite?->id, 'period' => $preset->value])) }}"
-                            class="btn-nb btn-nb-sm {{ $isActivePreset ? 'btn-nb-primary' : '' }}"
-                        >
-                            {{ $preset->label() }}
-                        </a>
-                    @endif
-                @endforeach
-                @if ($filters['period'] !== '' || $filters['start_date'] !== '' || $filters['end_date'] !== '')
+        @php
+            $isAllPeriodActive = $filters['period'] === '' && $filters['start_date'] === '' && $filters['end_date'] === '';
+            $isCustomPeriodActive = ! $isAllPeriodActive && ($filters['period'] === '' || $filters['period'] === 'custom');
+            $activePeriodLabel = 'Semua Periode';
+            if ($activePeriodRange && $activePeriodRange->isValid) {
+                $activePeriodLabel = $activePeriodRange->label.' ('.$activePeriodRange->startDate.' s.d. '.$activePeriodRange->endDate.')';
+            } elseif ($filters['start_date'] !== '' || $filters['end_date'] !== '') {
+                $activePeriodLabel = trim(($filters['start_date'] ?: '…').' s.d. '.($filters['end_date'] ?: '…'));
+            }
+            $activeFilterCount = collect([
+                $filters['q'],
+                $filters['category'],
+                $filters['status'],
+                $filters['source'],
+                $filters['article_id'] > 0 ? 'article' : '',
+                $isAllPeriodActive ? '' : 'period',
+            ])->filter(fn ($v) => $v !== '' && $v !== null)->count();
+        @endphp
+
+        <x-nb.filter-panel
+            title="Filter Keyword & Periode"
+            :active-count="$activeFilterCount"
+            :reset-url="route('keyword-inventory.index', ['website_id' => $selectedWebsite?->id])"
+        >
+            {{-- Quick Period Preset Pills with clear active state --}}
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div class="d-flex flex-wrap align-items-center gap-2" role="group" aria-label="Pilih periode keyword">
+                    <span class="small fw-bold text-muted me-1">Periode:</span>
                     <a
                         href="{{ route('keyword-inventory.index', array_merge(request()->except(['page', 'period', 'start_date', 'end_date']), ['website_id' => $selectedWebsite?->id])) }}"
-                        class="btn-nb btn-nb-sm"
+                        class="btn-nb btn-nb-sm {{ $isAllPeriodActive ? 'btn-nb-primary is-period-active' : '' }}"
+                        @if ($isAllPeriodActive) aria-current="true" @endif
                     >
                         Semua Periode
                     </a>
-                @endif
+                    @foreach ($periodPresets as $preset)
+                        @php
+                            $isActivePreset = $filters['period'] === $preset->value;
+                        @endphp
+                        @if ($preset->value !== 'custom')
+                            <a
+                                href="{{ route('keyword-inventory.index', array_merge(request()->except(['page', 'start_date', 'end_date']), ['website_id' => $selectedWebsite?->id, 'period' => $preset->value])) }}"
+                                class="btn-nb btn-nb-sm {{ $isActivePreset ? 'btn-nb-primary is-period-active' : '' }}"
+                                @if ($isActivePreset) aria-current="true" @endif
+                            >
+                                {{ $preset->label() }}
+                            </a>
+                        @endif
+                    @endforeach
+                    @if ($isCustomPeriodActive)
+                        <span class="nb-badge nb-badge-primary">Kustom Aktif</span>
+                    @endif
+                </div>
+                <span class="small text-muted" data-active-period-indicator>
+                    Periode aktif: <strong class="text-dark">{{ $activePeriodLabel }}</strong>
+                </span>
             </div>
 
             <form method="GET" action="{{ route('keyword-inventory.index') }}" class="row g-3 align-items-end">
@@ -200,7 +237,7 @@
                     <x-nb.button type="submit" variant="primary" size="sm" icon="bi-funnel-fill">Terapkan Filter</x-nb.button>
                 </div>
             </form>
-        </x-nb.card>
+        </x-nb.filter-panel>
 
         @if (! ($serpConfig['enabled'] ?? false))
             <x-nb.alert variant="info" title="Status SERP Provider: Belum Dikonfigurasi" class="mb-4">
@@ -233,7 +270,7 @@
                             @endif
                             <span>GSC Avg: <strong class="text-dark">{{ $item->avg_position !== null ? number_format($item->avg_position, 1) : '—' }}</strong></span>
                             <span>Clicks: <strong class="text-dark">{{ $item->clicks !== null ? number_format($item->clicks) : '—' }}</strong></span>
-                            <span>Own Pages: <strong class="text-dark">{{ (int) $item->own_pages_count }}</strong></span>
+                            <span>Own Pages: <strong class="text-dark">{{ $item->effectiveOwnPagesCount() }}</strong></span>
                             <span>Competitors: <strong class="text-dark">{{ (int) $item->competitors_count }}</strong></span>
                         </div>
                     </div>
@@ -287,7 +324,7 @@
                     <td class="text-end tabular-nums">{{ $item->avg_position !== null ? number_format($item->avg_position, 2) : '—' }}</td>
                     <td class="text-end tabular-nums fw-semibold">{{ $item->clicks !== null ? number_format($item->clicks) : '—' }}</td>
                     <td class="text-end tabular-nums">{{ $item->impressions !== null ? number_format($item->impressions) : '—' }}</td>
-                    <td class="text-end tabular-nums fw-semibold">{{ (int) $item->own_pages_count }}</td>
+                    <td class="text-end tabular-nums fw-semibold">{{ $item->effectiveOwnPagesCount() }}</td>
                     <td class="text-end tabular-nums">
                         @if ((int) $item->competitors_count > 0)
                             <strong>{{ (int) $item->competitors_count }}</strong>

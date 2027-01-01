@@ -131,6 +131,85 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Responsive Sidebar Drawer for Mobile & Tablet (<= 1024px) — Customer & Master Admin
+    const drawerBackdrops = Array.from(document.querySelectorAll('[data-drawer-backdrop]'));
+    let lastDrawerTrigger = null;
+
+    const closeAllDrawers = (restoreFocus = false) => {
+        document.querySelectorAll('[data-drawer-panel].is-drawer-open').forEach((panel) => {
+            panel.classList.remove('is-drawer-open');
+        });
+        document.querySelectorAll('[data-drawer-open]').forEach((btn) => {
+            btn.setAttribute('aria-expanded', 'false');
+        });
+        drawerBackdrops.forEach((bd) => {
+            bd.classList.remove('is-open');
+            bd.setAttribute('aria-hidden', 'true');
+        });
+        document.body.classList.remove('nb-body-lock');
+        if (restoreFocus && lastDrawerTrigger instanceof HTMLElement) {
+            lastDrawerTrigger.focus();
+            lastDrawerTrigger = null;
+        }
+    };
+
+    document.querySelectorAll('[data-drawer-open]').forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+            const targetId = trigger.getAttribute('data-drawer-open');
+            const panel = targetId ? document.getElementById(targetId) : null;
+            if (!panel) {
+                return;
+            }
+            const isOpen = panel.classList.contains('is-drawer-open');
+            closeAllSheets();
+            closeAllDrawers(false);
+            if (!isOpen) {
+                lastDrawerTrigger = trigger;
+                panel.classList.add('is-drawer-open');
+                trigger.setAttribute('aria-expanded', 'true');
+                drawerBackdrops.forEach((bd) => {
+                    bd.classList.add('is-open');
+                    bd.setAttribute('aria-hidden', 'false');
+                });
+                document.body.classList.add('nb-body-lock');
+                const closeBtn = panel.querySelector('[data-drawer-close]');
+                if (closeBtn instanceof HTMLElement) {
+                    closeBtn.focus();
+                }
+            }
+        });
+    });
+
+    document.querySelectorAll('[data-drawer-close]').forEach((btn) => {
+        btn.addEventListener('click', () => closeAllDrawers(true));
+    });
+    drawerBackdrops.forEach((bd) => {
+        bd.addEventListener('click', () => closeAllDrawers(true));
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && document.querySelector('[data-drawer-panel].is-drawer-open')) {
+            closeAllDrawers(true);
+        }
+    });
+    window.addEventListener('resize', () => {
+        if (window.innerWidth > 1024 && document.querySelector('[data-drawer-panel].is-drawer-open')) {
+            closeAllDrawers(false);
+        }
+    }, { passive: true });
+
+    // Collapsible Mobile Filter Panels (< 768px)
+    document.querySelectorAll('[data-filter-toggle]').forEach((toggle) => {
+        toggle.addEventListener('click', () => {
+            const panel = toggle.closest('[data-filter-panel]');
+            if (!panel) {
+                return;
+            }
+            const willOpen = !panel.classList.contains('is-open');
+            panel.classList.toggle('is-open', willOpen);
+            toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        });
+    });
+
     // Collapsible sidebar navigation groups (strictly independent of top-level items & active route state)
     document.querySelectorAll('[data-nav-accordion]').forEach((toggle) => {
         toggle.addEventListener('click', (event) => {

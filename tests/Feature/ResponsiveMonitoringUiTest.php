@@ -224,14 +224,13 @@ class ResponsiveMonitoringUiTest extends TestCase
             'position' => 4.5,
         ]);
 
-        // Mobile header strictly renders logo-only brand bar without hamburger or off-canvas sidebar
+        // Mobile & tablet header renders drawer menu trigger + brand logo, with off-canvas sidebar drawer
         $dashboard = $this->actingAs($admin)->get(route('dashboard'));
         $dashboard->assertOk();
-        $dashboard->assertSee('nb-topbar-mobile d-flex d-lg-none', false);
-        $dashboard->assertSee('nb-topbar-desktop d-none d-lg-flex', false);
-        $dashboard->assertSee('class="nb-sidebar d-none d-lg-flex"', false);
-        $dashboard->assertDontSee('id="nbSidebarToggle"', false);
-        $dashboard->assertDontSee('id="nbSidebarBackdrop"', false);
+        $dashboard->assertSee('nb-topbar-mobile', false);
+        $dashboard->assertSee('nb-topbar-desktop', false);
+        $dashboard->assertSee('data-drawer-open="nbSidebar"', false);
+        $dashboard->assertSee('id="nbSidebarBackdrop"', false);
         $dashboard->assertSee('nb-sheet-account', false);
         $dashboard->assertSee('Keluar Akun');
         $dashboard->assertSee('seo-ov-kpi-strip', false);

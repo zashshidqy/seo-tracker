@@ -279,6 +279,36 @@ class SerpSnapshotService
                 ->where('keyword_inventory_item_id', $item->id)
                 ->count();
 
+            // Preserve linked internal article/page_url in Own Pages count even if not in SERP Top N
+            if ($totalOwnPages === 0 && ($item->article_id !== null || filled($item->page_url))) {
+                $linkedUrl = (string) ($item->article?->normalized_url ?: $item->page_url);
+                if ($linkedUrl !== '') {
+                    $linkedHash = KeywordPageAppearance::hashUrl($linkedUrl);
+                    KeywordPageAppearance::query()->firstOrCreate(
+                        [
+                            'keyword_inventory_item_id' => $item->id,
+                            'normalized_url_hash' => $linkedHash,
+                        ],
+                        [
+                            'company_id' => $item->company_id ?? $website?->company_id,
+                            'website_id' => $item->website_id,
+                            'article_id' => $item->article_id,
+                            'url' => $linkedUrl,
+                            'page_title' => $item->article?->title,
+                            'page_type' => $this->classifier->detectPageType($linkedUrl),
+                            'source' => 'internal',
+                            'has_matching_focus_keyword' => filled($item->article?->focus_keyword)
+                                && mb_strtolower(trim((string) $item->article->focus_keyword), 'UTF-8') === mb_strtolower(trim($item->keyword), 'UTF-8'),
+                            'focus_keyword' => $item->article?->focus_keyword,
+                            'last_seen_at' => now(),
+                        ]
+                    );
+                    $totalOwnPages = KeywordPageAppearance::query()
+                        ->where('keyword_inventory_item_id', $item->id)
+                        ->count();
+                }
+            }
+
             $item->update([
                 'best_own_position' => $bestOwnPos,
                 'own_pages_count' => $totalOwnPages,

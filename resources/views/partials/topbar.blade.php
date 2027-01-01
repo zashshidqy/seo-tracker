@@ -10,8 +10,19 @@
 @endphp
 
 <header class="nb-topbar">
-    {{-- Mobile & Portrait Tablet Header (< 992px): Logo SEO TRACKER only (no hamburger, no long breadcrumb, no account dropdown) --}}
-    <div class="nb-topbar-mobile d-flex d-lg-none align-items-center justify-content-center w-100">
+    {{-- Mobile & Tablet Header (<= 1024px): Drawer Menu Button + Brand Logo --}}
+    <div class="nb-topbar-mobile align-items-center justify-content-between w-100 gap-2">
+        <button
+            type="button"
+            class="nb-drawer-trigger"
+            data-drawer-open="nbSidebar"
+            aria-controls="nbSidebar"
+            aria-expanded="false"
+            aria-label="Buka menu navigasi"
+        >
+            <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+
         <a
             href="{{ route('dashboard') }}"
             class="nb-mobile-brand"
@@ -20,10 +31,12 @@
             <x-nb.brand-logo size="sm" />
             <span class="nb-mobile-brand-title">{{ config('app.name', 'SEO TRACKER') }}</span>
         </a>
+
+        <span class="nb-topbar-mobile-spacer" aria-hidden="true"></span>
     </div>
 
-    {{-- Desktop & Landscape Tablet Header (>= 992px) --}}
-    <div class="nb-topbar-desktop d-none d-lg-flex align-items-center justify-content-between gap-3 w-100 min-w-0">
+    {{-- Desktop Header (>= 1025px) --}}
+    <div class="nb-topbar-desktop align-items-center justify-content-between gap-3 w-100 min-w-0">
         <div class="nb-topbar-left">
             <button
                 type="button"

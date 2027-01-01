@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', $item->keyword.' — Keyword Detail')
-@section('breadcrumb', 'SEO TRACKER / Keyword Inventory / '.$item->keyword)
+@section('breadcrumb', 'SEO TRACKER / Search Intelligence / Keyword Inventory / '.$item->keyword)
 @section('page_title', $item->keyword)
 
 @section('content')
@@ -40,8 +40,8 @@
     </div>
 
     {{-- Top Separated Metrics (SERP Snapshot vs GSC Average Position — NEVER mixed!) --}}
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-lg-3">
+    <div class="row g-3 mb-4 nb-kpi-row">
+        <div class="col-12 col-sm-6 col-xl-3">
             <x-nb.metric-card
                 label="Best Own Position (SERP)"
                 :value="$item->best_own_position !== null ? '#'.$item->best_own_position : 'Belum tersedia'"
@@ -285,7 +285,11 @@
                                 <div class="fw-bold small">{{ $page->page_title ?: $page->article?->title ?: 'Halaman Website' }}</div>
                                 <a href="{{ $page->url }}" target="_blank" rel="noopener" class="small text-muted text-break">{{ $page->url }}</a>
                                 <div class="mt-1">
-                                    <x-nb.badge variant="info">Page found for this keyword</x-nb.badge>
+                                    @if ($page->source === 'internal')
+                                        <x-nb.badge variant="neutral">Artikel Internal Terkait</x-nb.badge>
+                                    @else
+                                        <x-nb.badge variant="info">Page found for this keyword</x-nb.badge>
+                                    @endif
                                 </div>
                             </td>
                             <td class="small">

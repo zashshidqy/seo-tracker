@@ -10,43 +10,51 @@
         description="Kelola temuan audit SEO berdasarkan tingkat keparahan (Critical, High, Medium, Low) dan pantau progres perbaikannya."
         :accent="true"
     />
+    @php
+        $issueActiveFilters = collect([$filters['q'], $filters['severity'], $filters['status']])->filter(fn ($v) => $v !== '' && $v !== null)->count();
+    @endphp
+    <x-nb.filter-panel
+        title="Filter SEO Issues"
+        :active-count="$issueActiveFilters"
+        :reset-url="route('seo-issues.index')"
+    >
+        <form method="GET" action="{{ route('seo-issues.index') }}" class="row g-2 align-items-end">
+            <div class="col-12 col-lg-4">
+                <label for="q" class="nb-label mb-1">Cari Issue / Rule / Artikel</label>
+                <input id="q" type="search" name="q" value="{{ $filters['q'] }}" class="form-control nb-input" placeholder="Cari issue...">
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label for="severity" class="nb-label mb-1">Severity</label>
+                <select id="severity" name="severity" class="form-select nb-input">
+                    <option value="">Semua Severity</option>
+                    @foreach ($severities as $sev)
+                        <option value="{{ $sev->value }}" @selected($filters['severity'] === $sev->value)>
+                            {{ $sev->label() }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label for="status" class="nb-label mb-1">Status</label>
+                <select id="status" name="status" class="form-select nb-input">
+                    <option value="">Semua Status</option>
+                    @foreach ($statuses as $st)
+                        <option value="{{ $st->value }}" @selected($filters['status'] === $st->value)>
+                            {{ $st->label() }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-12 col-lg-2 d-flex gap-2">
+                <x-nb.button type="submit" variant="primary" class="flex-grow-1" icon="bi-funnel-fill">Filter</x-nb.button>
+                @if ($issueActiveFilters > 0)
+                    <x-nb.button :href="route('seo-issues.index')" size="sm">Reset</x-nb.button>
+                @endif
+            </div>
+        </form>
+    </x-nb.filter-panel>
+
     <x-nb.table caption="Daftar SEO Issues dari seluruh snapshot audit">
-        <x-slot:toolbar>
-            <form method="GET" action="{{ route('seo-issues.index') }}" class="row g-2 align-items-end">
-                <div class="col-12 col-lg-4">
-                    <label for="q" class="nb-label mb-1">Cari Issue / Rule / Artikel</label>
-                    <input id="q" type="search" name="q" value="{{ $filters['q'] }}" class="form-control nb-input" placeholder="Cari issue...">
-                </div>
-                <div class="col-12 col-sm-6 col-lg-3">
-                    <label for="severity" class="nb-label mb-1">Severity</label>
-                    <select id="severity" name="severity" class="form-select nb-input">
-                        <option value="">Semua Severity</option>
-                        @foreach ($severities as $sev)
-                            <option value="{{ $sev->value }}" @selected($filters['severity'] === $sev->value)>
-                                {{ $sev->label() }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-12 col-sm-6 col-lg-3">
-                    <label for="status" class="nb-label mb-1">Status</label>
-                    <select id="status" name="status" class="form-select nb-input">
-                        <option value="">Semua Status</option>
-                        @foreach ($statuses as $st)
-                            <option value="{{ $st->value }}" @selected($filters['status'] === $st->value)>
-                                {{ $st->label() }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-12 col-lg-2 d-flex gap-2">
-                    <x-nb.button type="submit" variant="primary" class="flex-grow-1" icon="bi-funnel-fill">Filter</x-nb.button>
-                    @if ($filters['q'] !== '' || $filters['severity'] !== '' || $filters['status'] !== '')
-                        <x-nb.button :href="route('seo-issues.index')" size="sm">Reset</x-nb.button>
-                    @endif
-                </div>
-            </form>
-        </x-slot:toolbar>
 
         <x-slot:mobileCards>
             @forelse ($issues as $issue)

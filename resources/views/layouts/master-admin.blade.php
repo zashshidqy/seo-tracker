@@ -11,7 +11,7 @@
     <a href="#main-content" class="nb-skip-link">Lewati ke konten utama</a>
 
     <div class="nb-shell ma-shell">
-        <aside id="nbMasterSidebar" class="nb-sidebar ma-sidebar d-none d-lg-flex" aria-label="Navigasi Master Admin Console">
+        <aside id="nbMasterSidebar" class="nb-sidebar ma-sidebar" data-drawer-panel aria-label="Navigasi Master Admin Console">
             <div class="nb-sidebar-header ma-sidebar-header">
                 <a href="{{ route('master-admin.dashboard') }}" class="nb-sidebar-brand flex-grow-1">
                     <x-nb.brand-logo size="md" />
@@ -20,6 +20,14 @@
                         <span class="d-block ma-console-tag text-truncate">MASTER ADMIN CONSOLE</span>
                     </span>
                 </a>
+                <button
+                    type="button"
+                    class="nb-drawer-close ma-drawer-close"
+                    data-drawer-close
+                    aria-label="Tutup menu Master Admin"
+                >
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
             </div>
 
             @php $maUser = auth()->user(); @endphp
@@ -263,18 +271,33 @@
             </div>
         </aside>
 
+        <div id="nbMasterSidebarBackdrop" class="nb-drawer-backdrop" data-drawer-backdrop aria-hidden="true"></div>
+
         <div class="nb-main-wrapper">
             <header class="nb-topbar ma-topbar">
-                {{-- Mobile Header: Logo SEO TRACKER only --}}
-                <div class="nb-topbar-mobile d-flex d-lg-none align-items-center justify-content-center w-100">
+                {{-- Mobile & Tablet Header (<= 1024px): Drawer Menu + Brand --}}
+                <div class="nb-topbar-mobile align-items-center justify-content-between w-100 gap-2">
+                    <button
+                        type="button"
+                        class="nb-drawer-trigger"
+                        data-drawer-open="nbMasterSidebar"
+                        aria-controls="nbMasterSidebar"
+                        aria-expanded="false"
+                        aria-label="Buka menu Master Admin"
+                    >
+                        <i class="bi bi-list" aria-hidden="true"></i>
+                    </button>
+
                     <a href="{{ route('master-admin.dashboard') }}" class="nb-mobile-brand" aria-label="Master Admin Console">
                         <x-nb.brand-logo size="sm" />
                         <span class="nb-mobile-brand-title">{{ config('app.name', 'SEO TRACKER') }}</span>
                     </a>
+
+                    <span class="nb-topbar-mobile-spacer" aria-hidden="true"></span>
                 </div>
 
-                {{-- Desktop Header --}}
-                <div class="nb-topbar-desktop d-none d-lg-flex align-items-center justify-content-between gap-3 w-100 min-w-0">
+                {{-- Desktop Header (>= 1025px) --}}
+                <div class="nb-topbar-desktop align-items-center justify-content-between gap-3 w-100 min-w-0">
                     <div class="nb-topbar-left">
                         <span class="ma-pill-badge">
                             <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>

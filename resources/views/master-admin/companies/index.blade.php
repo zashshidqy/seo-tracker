@@ -15,13 +15,20 @@
         </a>
     </div>
 
-    <x-nb.card class="mb-4">
+    @php
+        $companyActiveFilters = collect([$filters['q'], $filters['status']])->filter(fn ($v) => $v !== '' && $v !== null)->count();
+    @endphp
+    <x-nb.filter-panel
+        title="Filter Perusahaan"
+        :active-count="$companyActiveFilters"
+        :reset-url="route('master-admin.companies.index')"
+    >
         <form method="GET" action="{{ route('master-admin.companies.index') }}" class="row g-2 align-items-end">
             <div class="col-12 col-md-6">
                 <label for="q" class="nb-label">Cari Nama / Slug / Email Billing</label>
                 <input id="q" type="text" name="q" value="{{ $filters['q'] }}" class="form-control nb-input" placeholder="Cari perusahaan...">
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-12 col-sm-6 col-md-3">
                 <label for="status" class="nb-label">Status</label>
                 <select id="status" name="status" class="form-select nb-input">
                     <option value="">Semua Status</option>
@@ -30,12 +37,12 @@
                     <option value="suspended" @selected($filters['status'] === 'suspended')>Suspended</option>
                 </select>
             </div>
-            <div class="col-6 col-md-3 d-flex gap-2">
+            <div class="col-12 col-sm-6 col-md-3 d-flex gap-2">
                 <button type="submit" class="btn-nb btn-nb-primary flex-grow-1">Filter</button>
                 <a href="{{ route('master-admin.companies.index') }}" class="btn-nb">Reset</a>
             </div>
         </form>
-    </x-nb.card>
+    </x-nb.filter-panel>
 
     <x-nb.card title="Perusahaan Terdaftar ({{ $companies->total() }})">
         @if ($companies->isEmpty())

@@ -8,6 +8,7 @@ use App\Enums\PeriodPreset;
 use App\Models\Article;
 use App\Models\KeywordCompetitor;
 use App\Models\KeywordInventoryItem;
+use App\Models\KeywordPageAppearance;
 use App\Models\KeywordPageComparison;
 use App\Models\KeywordSerpResult;
 use App\Models\KeywordSerpSnapshot;
@@ -313,8 +314,34 @@ class KeywordInventoryController extends Controller
             default => $serpResults,
         };
 
-        // Own pages list combines keyword_page_appearances + fallback primary page_url if no appearances recorded yet
+        // Own pages list combines keyword_page_appearances + fallback primary linked article/page_url if no appearances recorded yet
         $ownPages = $keywordItem->pageAppearances;
+        if ($ownPages->isEmpty() && ($keywordItem->article !== null || filled($keywordItem->page_url))) {
+            $fallbackUrl = (string) ($keywordItem->article?->normalized_url ?: $keywordItem->page_url);
+            if ($fallbackUrl !== '') {
+                $fallbackAppearance = new KeywordPageAppearance([
+                    'company_id' => $keywordItem->company_id,
+                    'website_id' => $keywordItem->website_id,
+                    'keyword_inventory_item_id' => $keywordItem->id,
+                    'article_id' => $keywordItem->article_id,
+                    'url' => $fallbackUrl,
+                    'page_title' => $keywordItem->article?->title,
+                    'page_type' => 'article',
+                    'source' => 'internal',
+                    'gsc_clicks' => $keywordItem->clicks,
+                    'gsc_impressions' => $keywordItem->impressions,
+                    'gsc_ctr' => $keywordItem->ctr,
+                    'gsc_avg_position' => $keywordItem->avg_position,
+                    'has_matching_focus_keyword' => filled($keywordItem->article?->focus_keyword)
+                        && mb_strtolower(trim((string) $keywordItem->article->focus_keyword), 'UTF-8') === mb_strtolower(trim($keywordItem->keyword), 'UTF-8'),
+                    'focus_keyword' => $keywordItem->article?->focus_keyword,
+                ]);
+                if ($keywordItem->article !== null) {
+                    $fallbackAppearance->setRelation('article', $keywordItem->article);
+                }
+                $ownPages = collect([$fallbackAppearance]);
+            }
+        }
         $competitorCandidates = $serpResults
             ->filter(static fn ($row): bool => ! (bool) ($row->is_sponsored ?? false)
                 && $row->category === 'competitor'

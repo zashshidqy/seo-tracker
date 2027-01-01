@@ -137,7 +137,7 @@
     $navModel[] = ['type' => 'group', 'id' => 'nbAdminSettingsSubmenu', 'label' => 'Team &amp; Settings', 'icon' => 'bi-sliders', 'items' => $settingsItems];
 @endphp
 
-<aside id="nbSidebar" class="nb-sidebar d-none d-lg-flex" aria-label="Navigasi utama">
+<aside id="nbSidebar" class="nb-sidebar" data-drawer-panel aria-label="Navigasi utama">
     <div class="nb-sidebar-header">
         <a
             href="{{ route('dashboard') }}"
@@ -151,6 +151,14 @@
                 <span class="d-block nb-brand-subtitle text-truncate">SEO Audit &amp; Search Console</span>
             </span>
         </a>
+        <button
+            type="button"
+            class="nb-drawer-close"
+            data-drawer-close
+            aria-label="Tutup menu navigasi"
+        >
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
     </div>
 
     <div id="nbSidebarScroll" class="nb-sidebar-scroll" data-sidebar-scroll>
