@@ -75,7 +75,7 @@
             <div class="saas-wizard-progress-fill" data-wizard-progress-fill style="width: {{ $totalSteps > 0 ? round(($startStep / $totalSteps) * 100) : 100 }}%;"></div>
         </div>
 
-        {{-- Compact Step Pills (Completed = clickable, Active = highlighted, Upcoming = subtle) --}}
+        {{-- Non-clickable Step Indicator (Navigation strictly via Back & Next only) --}}
         <ol class="saas-wizard-stepper" aria-label="Tahapan proses">
             @foreach ($steps as $idx => $step)
                 @php $stepNum = $idx + 1; @endphp
@@ -83,19 +83,15 @@
                     class="saas-wizard-stepper-item {{ $stepNum === $startStep ? 'is-active' : ($stepNum < $startStep ? 'is-done' : '') }}"
                     data-wizard-indicator="{{ $stepNum }}"
                     data-step-title="{{ $step['title'] }}"
+                    @if ($stepNum === $startStep) aria-current="step" @endif
                 >
-                    <button
-                        type="button"
-                        class="saas-wizard-stepper-btn"
-                        data-wizard-jump="{{ $stepNum }}"
-                        @if ($stepNum > $startStep) disabled @endif
-                    >
+                    <div class="saas-wizard-stepper-static">
                         <span class="saas-wizard-stepper-num">
                             <span class="step-index">{{ $stepNum }}</span>
                             <i class="bi bi-check-lg step-check" aria-hidden="true"></i>
                         </span>
                         <span class="saas-wizard-stepper-label">{{ $step['title'] }}</span>
-                    </button>
+                    </div>
                 </li>
             @endforeach
         </ol>
@@ -168,7 +164,7 @@
                 </button>
 
                 <button type="button" class="btn-nb btn-nb-primary" data-wizard-next>
-                    <span>Continue</span>
+                    <span>Next</span>
                     <i class="bi bi-arrow-right" aria-hidden="true"></i>
                 </button>
 

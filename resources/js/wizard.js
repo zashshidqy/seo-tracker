@@ -141,6 +141,43 @@ function clearStepErrors(stepEl) {
     stepEl.querySelectorAll('.saas-wizard-field-error').forEach((el) => el.remove());
 }
 
+function isStepSilentlyValid(stepEl, form) {
+    if (!stepEl) {
+        return true;
+    }
+    if (stepEl.dataset.wizardOptional === '1') {
+        return true;
+    }
+
+    const fields = Array.from(stepEl.querySelectorAll('input, select, textarea')).filter((el) => {
+        if (el.disabled || el.type === 'hidden') {
+            return false;
+        }
+        if (el.closest('.d-none, [hidden]')) {
+            return false;
+        }
+        return true;
+    });
+
+    for (const field of fields) {
+        if (!field.checkValidity()) {
+            return false;
+        }
+        if (field.dataset.wizardRule === 'commercial-price') {
+            const statusField = form.querySelector('[name="status"]');
+            const isInternal = form.dataset.isInternalPlan === '1';
+            const isTrial = form.dataset.isTrialPlan === '1';
+            const statusValue = statusField ? statusField.value : 'draft';
+            const numericPrice = Number(field.value || 0);
+            if (!isInternal && !isTrial && statusValue === 'active' && numericPrice <= 0) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
 function validateStep(stepEl, form) {
     clearStepErrors(stepEl);
 
@@ -279,7 +316,7 @@ export function initSaasWizards(root = document) {
             draftStatusEl.innerHTML = `<span class="saas-draft-pill ${clsMap[state] || ''}"><i class="bi ${iconMap[state] || 'bi-cloud'}" aria-hidden="true"></i><span>${label}</span></span>`;
         };
 
-        const saveDraft = async ({ silent = false } = {}) => {
+        const saveDraft = async ({ silent = false, previousStep = null } = {}) => {
             if (!draftUrl) {
                 return true;
             }
@@ -289,6 +326,14 @@ export function initSaasWizards(root = document) {
             }
 
             try {
+                const bodyPayload = {
+                    current_step: currentStep,
+                    payload: serializeFormData(form),
+                };
+                if (previousStep !== null) {
+                    bodyPayload.previous_step = previousStep;
+                }
+
                 const response = await fetch(draftUrl, {
                     method: 'PUT',
                     headers: {
@@ -297,10 +342,7 @@ export function initSaasWizards(root = document) {
                         'X-CSRF-TOKEN': csrfToken(),
                         'X-Requested-With': 'XMLHttpRequest',
                     },
-                    body: JSON.stringify({
-                        current_step: currentStep,
-                        payload: serializeFormData(form),
-                    }),
+                    body: JSON.stringify(bodyPayload),
                 });
 
                 if (!response.ok) {
@@ -377,28 +419,26 @@ export function initSaasWizards(root = document) {
                 progressFill.style.width = `${pct}%`;
             }
 
-            // Update stepper indicators
+            // Update non-clickable step indicators strictly for visual progress
             wizardEl.querySelectorAll('[data-wizard-indicator]').forEach((item) => {
                 const idx = Number(item.dataset.wizardIndicator);
-                const btn = item.querySelector('[data-wizard-jump]');
                 item.classList.toggle('is-active', idx === currentStep);
                 item.classList.toggle('is-done', idx < currentStep);
-                if (btn) {
-                    btn.disabled = idx > highestUnlockedStep;
-                    if (idx === currentStep) {
-                        btn.setAttribute('aria-current', 'step');
-                    } else {
-                        btn.removeAttribute('aria-current');
-                    }
+                if (idx === currentStep) {
+                    item.setAttribute('aria-current', 'step');
+                } else {
+                    item.removeAttribute('aria-current');
                 }
             });
 
-            // Footer buttons state
+            // Footer buttons state (Navigation strictly via Back and Next)
             cancelBtn?.classList.toggle('d-none', !isFirst);
             backBtn?.classList.toggle('d-none', isFirst);
             skipBtn?.classList.toggle('d-none', !isOptional || isLast);
             nextBtn?.classList.toggle('d-none', isLast);
             submitBtn?.classList.toggle('d-none', !isLast);
+
+            syncNextButtonState();
 
             if (isLast) {
                 updateReviewBindings();
@@ -413,7 +453,17 @@ export function initSaasWizards(root = document) {
             }
         };
 
-        // Mark dirty on input change & clear field error live
+        const syncNextButtonState = () => {
+            if (!nextBtn) {
+                return;
+            }
+            const activeStepEl = steps.find((s) => Number(s.dataset.wizardStep) === currentStep);
+            const valid = isStepSilentlyValid(activeStepEl, form);
+            nextBtn.disabled = !valid;
+            nextBtn.setAttribute('aria-disabled', valid ? 'false' : 'true');
+        };
+
+        // Mark dirty on input change, clear field error live & update Next button enabled state
         form.addEventListener('input', (event) => {
             isDirty = true;
             const target = event.target;
@@ -425,12 +475,14 @@ export function initSaasWizards(root = document) {
                     err.remove();
                 }
             }
+            syncNextButtonState();
         });
         form.addEventListener('change', () => {
             isDirty = true;
+            syncNextButtonState();
         });
 
-        // Continue button: validate active step -> auto-save draft -> next step
+        // Next button: validate active step -> advance strictly by +1 -> persist draft with sequence check
         nextBtn?.addEventListener('click', async () => {
             const activeStepEl = steps.find((s) => Number(s.dataset.wizardStep) === currentStep);
             if (!activeStepEl) {
@@ -438,6 +490,7 @@ export function initSaasWizards(root = document) {
             }
             const result = validateStep(activeStepEl, form);
             if (!result.valid) {
+                syncNextButtonState();
                 if (errorBanner && errorText) {
                     errorText.textContent = result.message;
                     errorBanner.classList.remove('d-none');
@@ -445,46 +498,33 @@ export function initSaasWizards(root = document) {
                 return;
             }
 
+            const prevStep = currentStep;
             const nextStep = Math.min(totalSteps, currentStep + 1);
             renderStep(nextStep, { scrollTop: true });
             if (draftUrl) {
-                await saveDraft({ silent: true });
+                await saveDraft({ silent: true, previousStep: prevStep });
             }
         });
 
         // Optional step Skip button
         skipBtn?.addEventListener('click', async () => {
+            const prevStep = currentStep;
             const nextStep = Math.min(totalSteps, currentStep + 1);
             renderStep(nextStep, { scrollTop: true });
             if (draftUrl) {
-                await saveDraft({ silent: true });
+                await saveDraft({ silent: true, previousStep: prevStep });
             }
         });
 
-        // Back button: no reset, no unnecessary request
+        // Back button: preserves all inputs intact, never resets form
         backBtn?.addEventListener('click', () => {
             if (currentStep > 1) {
+                const prevStep = currentStep;
                 renderStep(currentStep - 1, { scrollTop: true });
-            }
-        });
-
-        // Step jump buttons (stepper header & Review edit links)
-        wizardEl.addEventListener('click', (event) => {
-            const jumpBtn = event.target instanceof Element ? event.target.closest('[data-wizard-jump]') : null;
-            if (!jumpBtn || jumpBtn.hasAttribute('disabled')) {
-                return;
-            }
-            const targetStep = Number(jumpBtn.getAttribute('data-wizard-jump') || 1);
-            if (targetStep === currentStep) {
-                return;
-            }
-            if (targetStep > currentStep) {
-                const activeStepEl = steps.find((s) => Number(s.dataset.wizardStep) === currentStep);
-                if (activeStepEl && !validateStep(activeStepEl, form).valid) {
-                    return;
+                if (draftUrl) {
+                    saveDraft({ silent: true, previousStep: prevStep });
                 }
             }
-            renderStep(targetStep, { scrollTop: true });
         });
 
         // Save Draft button

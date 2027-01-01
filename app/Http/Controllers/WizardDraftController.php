@@ -42,8 +42,30 @@ class WizardDraftController extends Controller
 
         $validated = $request->validate([
             'current_step' => ['required', 'integer', 'min:1', 'max:20'],
+            'previous_step' => ['nullable', 'integer', 'min:1', 'max:20'],
             'payload' => ['required', 'array', 'max:80'],
         ]);
+
+        $requestedStep = (int) $validated['current_step'];
+        $existingDraft = WizardDraft::forUser($request->user(), $key);
+
+        // Backend sequential step-order validation: forbid skipping more than +1 step forward
+        if (isset($validated['previous_step'])) {
+            $prevStep = (int) $validated['previous_step'];
+            if ($requestedStep > $prevStep + 1) {
+                return response()->json([
+                    'saved' => false,
+                    'message' => 'Urutan langkah tidak valid. Selesaikan langkah sebelumnya terlebih dahulu.',
+                ], 422);
+            }
+        }
+
+        if ($existingDraft !== null && $requestedStep > ((int) $existingDraft->current_step + 1)) {
+            return response()->json([
+                'saved' => false,
+                'message' => 'Urutan langkah tidak valid. Tidak dapat melompati langkah sebelum menyelesaikan tahap sebelumnya.',
+            ], 422);
+        }
 
         // Strip any sensitive password/secret/token keys defensively so secrets are never persisted in draft JSON
         $sanitizedPayload = $this->stripSensitiveKeys($validated['payload']);

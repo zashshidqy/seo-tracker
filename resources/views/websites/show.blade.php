@@ -237,8 +237,8 @@
                     <div class="saas-wizard-progress-fill" style="width: {{ $progressPct }}%;"></div>
                 </div>
 
-                {{-- Clean Inline Stage Status Links (Completed / Current / Pending) --}}
-                <div class="small d-flex flex-wrap gap-3">
+                {{-- Strictly Non-Clickable Step Indicators (Navigation via Back & Next only) --}}
+                <div class="small d-flex flex-wrap gap-3" role="list" aria-label="Tahapan setup website">
                     @foreach ($stepTitles as $num => $label)
                         @php
                             $isCurrent = $num === $stepNum;
@@ -249,9 +249,10 @@
                                 4 => $step4Done,
                             };
                         @endphp
-                        <a
-                            href="{{ route('websites.show', ['website' => $website, 'step' => $num]) }}"
-                            class="text-decoration-none d-inline-flex align-items-center gap-1 {{ $isCurrent ? 'fw-bold text-primary' : ($isCompleted ? 'text-success fw-medium' : 'text-muted') }}"
+                        <span
+                            role="listitem"
+                            @if ($isCurrent) aria-current="step" @endif
+                            class="saas-wizard-stepper-static px-2 py-1 {{ $isCurrent ? 'fw-bold text-primary bg-primary-subtle' : ($isCompleted ? 'text-success fw-medium' : 'text-muted') }}"
                         >
                             @if ($isCompleted && ! $isCurrent)
                                 <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
@@ -259,7 +260,7 @@
                                 <span>{{ $num }}.</span>
                             @endif
                             <span>{{ $label }}</span>
-                        </a>
+                        </span>
                     @endforeach
                 </div>
             </div>
@@ -733,23 +734,23 @@
                     <div class="saas-wizard-footer-right">
                         @if ($stepNum === 1)
                             <a href="{{ route('websites.show', ['website' => $website, 'step' => 2]) }}" class="btn-nb btn-nb-primary">
-                                <span>Continue</span>
+                                <span>Next</span>
                                 <i class="bi bi-arrow-right" aria-hidden="true"></i>
                             </a>
                         @elseif ($stepNum === 2)
                             <a href="{{ route('websites.show', ['website' => $website, 'step' => 3]) }}" class="btn-nb {{ $stepVerifyDone ? 'btn-nb-primary' : 'btn-nb-outline' }}">
-                                <span>{{ $stepVerifyDone ? 'Continue' : 'Lanjut ke Google Search Console' }}</span>
+                                <span>Next</span>
                                 <i class="bi bi-arrow-right" aria-hidden="true"></i>
                             </a>
                         @elseif ($stepNum === 3)
                             @if ($gscStatus['connected'])
                                 <a href="{{ route('websites.show', ['website' => $website, 'step' => 4]) }}" class="btn-nb btn-nb-primary">
-                                    <span>Continue</span>
+                                    <span>Next</span>
                                     <i class="bi bi-arrow-right" aria-hidden="true"></i>
                                 </a>
                             @else
-                                <a href="{{ route('websites.show', ['website' => $website, 'step' => 4]) }}" class="btn-nb btn-nb-ghost">
-                                    <span>Skip for Now</span>
+                                <a href="{{ route('websites.show', ['website' => $website, 'step' => 4]) }}" class="btn-nb btn-nb-outline">
+                                    <span>Next (Lewati GSC Sementara)</span>
                                     <i class="bi bi-arrow-right" aria-hidden="true"></i>
                                 </a>
                             @endif

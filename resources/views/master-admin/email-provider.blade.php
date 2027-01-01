@@ -159,7 +159,6 @@
                 <div class="saas-review-section">
                     <div class="saas-review-section-header">
                         <span class="small fw-bold text-uppercase text-muted">1. Provider &amp; Sender</span>
-                        <button type="button" class="btn-nb btn-nb-ghost btn-nb-sm" data-wizard-jump="1">Ubah</button>
                     </div>
                     <dl class="saas-review-grid mb-0">
                         <div class="saas-review-item"><dt>Provider</dt><dd data-review-field="provider">—</dd></div>
@@ -172,7 +171,6 @@
                 <div class="saas-review-section mb-0">
                     <div class="saas-review-section-header">
                         <span class="small fw-bold text-uppercase text-muted">2. Server / API</span>
-                        <button type="button" class="btn-nb btn-nb-ghost btn-nb-sm" data-wizard-jump="2">Ubah</button>
                     </div>
                     <dl class="saas-review-grid mb-0">
                         <div class="saas-review-item"><dt>SMTP Host</dt><dd data-review-field="host" data-review-fallback="Tidak digunakan">—</dd></div>
