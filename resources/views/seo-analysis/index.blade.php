@@ -318,6 +318,9 @@
                         @if ($kpis['active_pages']['value'] !== null)
                             · {{ $kpis['active_pages']['formatted'] }} halaman menerima impresi
                         @endif
+                        @if (! empty($chart['coverage_note']))
+                            <span class="d-block mt-1 text-muted">{{ $chart['coverage_note'] }}</span>
+                        @endif
                     </p>
                 </div>
 

@@ -91,16 +91,20 @@ class SeoOverviewDashboardService
         }
         $compareEnabled = (bool) ($options['compare'] ?? true);
 
-        // Cache-key fingerprint includes latest sync run & latest audit ID so data refreshes immediately after any sync/audit
-        $latestSyncId = $connection !== null
-            ? (int) (GscSyncRun::query()->where('connection_id', $connection->id)->max('id') ?? 0)
+        // Collect all connection IDs belonging strictly to the same tenant + active connection
+        // so reconnecting Google OAuth for the same property preserves historical daily/comparison data.
+        $propertyConnectionIds = $this->resolvePropertyConnectionIds($company, $connection);
+
+        // Cache-key fingerprint includes latest sync run across tenant's property connections & latest audit ID
+        $latestSyncId = $propertyConnectionIds !== []
+            ? (int) (GscSyncRun::query()->whereIn('connection_id', $propertyConnectionIds)->max('id') ?? 0)
             : 0;
         $latestAuditId = (int) (Audit::query()
             ->when($company !== null, fn ($q) => $q->where('company_id', $company->id))
             ->max('id') ?? 0);
 
         $cacheKey = sprintf(
-            'seo_overview_v2:c%d:w%d:conn%d:sync%d:aud%d:%s:%s:%s',
+            'seo_overview_v3:c%d:w%d:conn%d:sync%d:aud%d:%s:%s:%s',
             $company?->id ?? 0,
             $website?->id ?? 0,
             $connection?->id ?? 0,
@@ -116,12 +120,13 @@ class SeoOverviewDashboardService
             $company,
             $website,
             $connection,
+            $propertyConnectionIds,
             $propertyUrl,
             $gscStatus,
             $periodRange,
             $compareEnabled
         ): array {
-            $gscPayload = $this->buildGscDataset($connection, $propertyUrl, $gscStatus, $periodRange, $compareEnabled);
+            $gscPayload = $this->buildGscDataset($connection, $propertyConnectionIds, $propertyUrl, $gscStatus, $periodRange, $compareEnabled);
             $siteHealth = $this->buildSiteHealth($company, $website);
             $trackedUrlMap = $this->buildTrackedArticleMap($company, $website);
             $trackedKeywordMap = $this->buildTrackedKeywordMap($company, $website);
@@ -236,11 +241,42 @@ class SeoOverviewDashboardService
     }
 
     /**
+     * Resolve connection IDs strictly scoped to the same tenant so reconnecting OAuth
+     * for the same GSC property never orphans historical daily/comparison rows.
+     *
+     * @return list<int>
+     */
+    private function resolvePropertyConnectionIds(?Company $company, ?GscConnection $connection): array
+    {
+        if ($connection === null) {
+            return [];
+        }
+
+        if ($company === null) {
+            return [(int) $connection->id];
+        }
+
+        $ids = GscConnection::query()
+            ->where('company_id', $company->id)
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        if (! in_array((int) $connection->id, $ids, true)) {
+            $ids[] = (int) $connection->id;
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @param  list<int>  $propertyConnectionIds
      * @param  array<string, mixed>  $gscStatus
      * @return array<string, mixed>
      */
     private function buildGscDataset(
         ?GscConnection $connection,
+        array $propertyConnectionIds,
         ?string $propertyUrl,
         array $gscStatus,
         PeriodRange $periodRange,
@@ -250,6 +286,7 @@ class SeoOverviewDashboardService
         $emptyChart = [
             'has_data' => false,
             'has_comparison' => false,
+            'coverage_note' => null,
             'dates' => [],
             'labels' => [],
             'clicks' => [],
@@ -289,7 +326,7 @@ class SeoOverviewDashboardService
         $propertyHash = GscPerformanceRow::hashProperty((string) $propertyUrl);
 
         $latestRun = GscSyncRun::query()
-            ->where('connection_id', $connection->id)
+            ->whereIn('connection_id', $propertyConnectionIds)
             ->where('report_type', GscReportType::Web->value)
             ->latest('id')
             ->first();
@@ -309,9 +346,9 @@ class SeoOverviewDashboardService
             );
         }
 
-        // 1. Daily time-series (deduplicated strictly by date, taking latest sync_run_id per date)
+        // 1. Daily time-series across tenant's property connections (deduplicated strictly by date, latest sync_run_id wins)
         $currentDaily = $this->loadDailySeries(
-            connectionId: $connection->id,
+            connectionIds: $propertyConnectionIds,
             propertyHash: $propertyHash,
             startDate: $periodRange->startDate,
             endDate: $periodRange->endDate,
@@ -319,7 +356,7 @@ class SeoOverviewDashboardService
 
         $previousDaily = $compareEnabled
             ? $this->loadDailySeries(
-                connectionId: $connection->id,
+                connectionIds: $propertyConnectionIds,
                 propertyHash: $propertyHash,
                 startDate: $periodRange->previousStartDate,
                 endDate: $periodRange->previousEndDate,
@@ -327,48 +364,52 @@ class SeoOverviewDashboardService
             : collect();
 
         // 2. Page-level rows (latest completed/partial sync run for ['page'] overlapping/matching period)
-        $currentPagesRaw = $this->loadDimensionalRows(
-            connectionId: $connection->id,
+        [$currentPagesRaw, $currentPagesRun] = $this->loadDimensionalRowsWithRun(
+            connectionIds: $propertyConnectionIds,
             propertyHash: $propertyHash,
             preset: GscDimensionPreset::PagePerformance,
             startDate: $periodRange->startDate,
             endDate: $periodRange->endDate,
         );
 
-        $previousPagesRaw = $compareEnabled
-            ? $this->loadDimensionalRows(
-                connectionId: $connection->id,
+        [$previousPagesRaw] = $compareEnabled
+            ? $this->loadDimensionalRowsWithRun(
+                connectionIds: $propertyConnectionIds,
                 propertyHash: $propertyHash,
                 preset: GscDimensionPreset::PagePerformance,
                 startDate: $periodRange->previousStartDate,
                 endDate: $periodRange->previousEndDate,
                 strictPeriodMatch: true,
+                excludeRunId: $currentPagesRun?->id,
+                allowEarlierRunFallback: true,
             )
-            : collect();
+            : [collect(), null];
 
         // 3. Query-level rows
-        $currentQueriesRaw = $this->loadDimensionalRows(
-            connectionId: $connection->id,
+        [$currentQueriesRaw, $currentQueriesRun] = $this->loadDimensionalRowsWithRun(
+            connectionIds: $propertyConnectionIds,
             propertyHash: $propertyHash,
             preset: GscDimensionPreset::QueryPerformance,
             startDate: $periodRange->startDate,
             endDate: $periodRange->endDate,
         );
 
-        $previousQueriesRaw = $compareEnabled
-            ? $this->loadDimensionalRows(
-                connectionId: $connection->id,
+        [$previousQueriesRaw] = $compareEnabled
+            ? $this->loadDimensionalRowsWithRun(
+                connectionIds: $propertyConnectionIds,
                 propertyHash: $propertyHash,
                 preset: GscDimensionPreset::QueryPerformance,
                 startDate: $periodRange->previousStartDate,
                 endDate: $periodRange->previousEndDate,
                 strictPeriodMatch: true,
+                excludeRunId: $currentQueriesRun?->id,
+                allowEarlierRunFallback: true,
             )
-            : collect();
+            : [collect(), null];
 
         // 4. Query + Page mapping (for query drilldown)
-        $queryPageRows = $this->loadDimensionalRows(
-            connectionId: $connection->id,
+        [$queryPageRows] = $this->loadDimensionalRowsWithRun(
+            connectionIds: $propertyConnectionIds,
             propertyHash: $propertyHash,
             preset: GscDimensionPreset::QueryPagePerformance,
             startDate: $periodRange->startDate,
@@ -396,19 +437,34 @@ class SeoOverviewDashboardService
             $queryPagesMap[$qKey] = array_slice($mapped, 0, 5);
         }
 
-        // Compute authoritative KPI totals (prefer daily series when present; otherwise fallback to page rows)
-        $currentSummary = $currentDaily->isNotEmpty()
+        // Compute authoritative KPI totals honestly:
+        // Prefer daily series whenever daily data is up-to-date relative to the page sync (so 7d/1m/custom always recalculate).
+        // Only fall back to fuller page-level totals when daily rows are stale (e.g., page run synced newer dates after OAuth reconnect).
+        $requestedDays = max(1, (int) CarbonImmutable::parse($periodRange->startDate)->diffInDays(CarbonImmutable::parse($periodRange->endDate)) + 1);
+        $latestDailyDate = $currentDaily->isNotEmpty() ? (string) $currentDaily->last()['date'] : null;
+        $pageRunEnd = $currentPagesRun?->end_date?->toDateString();
+        $dailyIsStaleVsPages = $latestDailyDate !== null
+            && $pageRunEnd !== null
+            && $requestedDays > 14
+            && $latestDailyDate < CarbonImmutable::parse($pageRunEnd)->subDays(3)->toDateString();
+        $dailyCoversBetterOrEqual = $currentDaily->isNotEmpty() && ! $dailyIsStaleVsPages;
+
+        $currentSummary = $dailyCoversBetterOrEqual
             ? $this->aggregateDailyCollection($currentDaily)
             : ($currentPagesRaw->isNotEmpty()
                 ? $this->aggregatePerformanceRows($currentPagesRaw)
-                : ($currentQueriesRaw->isNotEmpty() ? $this->aggregatePerformanceRows($currentQueriesRaw) : null));
+                : ($currentDaily->isNotEmpty()
+                    ? $this->aggregateDailyCollection($currentDaily)
+                    : ($currentQueriesRaw->isNotEmpty() ? $this->aggregatePerformanceRows($currentQueriesRaw) : null)));
 
         $previousSummary = null;
         if ($compareEnabled) {
-            if ($previousDaily->isNotEmpty()) {
+            if ($dailyCoversBetterOrEqual && $previousDaily->isNotEmpty()) {
                 $previousSummary = $this->aggregateDailyCollection($previousDaily);
-            } elseif ($previousPagesRaw->isNotEmpty()) {
+            } elseif (! $dailyCoversBetterOrEqual && $previousPagesRaw->isNotEmpty()) {
                 $previousSummary = $this->aggregatePerformanceRows($previousPagesRaw);
+            } elseif ($previousDaily->isNotEmpty() && $currentDaily->isNotEmpty()) {
+                $previousSummary = $this->aggregateDailyCollection($previousDaily);
             }
         }
 
@@ -501,10 +557,15 @@ class SeoOverviewDashboardService
         // Build Chart payload strictly from real daily points
         $prevDailyValues = $previousDaily->values();
         $hasChartComparison = $compareEnabled && $currentDaily->isNotEmpty() && $prevDailyValues->isNotEmpty();
+        $latestDailyDate = $currentDaily->isNotEmpty() ? (string) $currentDaily->last()['date'] : null;
+        $coverageNote = ($latestDailyDate !== null && $latestDailyDate < CarbonImmutable::parse($periodRange->endDate)->subDays(3)->toDateString())
+            ? 'Data tren harian tersedia hingga '.CarbonImmutable::parse($latestDailyDate)->format('d M Y').' · Klik Sinkronkan GSC untuk memperbarui.'
+            : null;
 
         $chart = [
             'has_data' => $currentDaily->isNotEmpty(),
             'has_comparison' => $hasChartComparison,
+            'coverage_note' => $coverageNote,
             'dates' => $currentDaily->pluck('date')->values()->all(),
             'labels' => $currentDaily->map(static fn (array $d): string => CarbonImmutable::parse($d['date'])->format('d M'))->values()->all(),
             'clicks' => $currentDaily->pluck('clicks')->values()->all(),
@@ -538,16 +599,21 @@ class SeoOverviewDashboardService
      * Load deduplicated daily GSC rows strictly inside [startDate, endDate].
      * When multiple sync runs contain the same date, always take the row from the latest sync_run_id (never double-sum).
      *
+     * @param  list<int>  $connectionIds
      * @return Collection<int, array{date: string, clicks: int, impressions: int, ctr: float, position: ?float}>
      */
     private function loadDailySeries(
-        int $connectionId,
+        array $connectionIds,
         string $propertyHash,
         string $startDate,
         string $endDate,
     ): Collection {
+        if ($connectionIds === []) {
+            return collect();
+        }
+
         $rows = GscPerformanceRow::query()
-            ->where('connection_id', $connectionId)
+            ->whereIn('connection_id', $connectionIds)
             ->where('property_hash', $propertyHash)
             ->where('report_type', GscReportType::Web->value)
             ->where('end_date', '>=', $startDate)
@@ -589,30 +655,38 @@ class SeoOverviewDashboardService
     /**
      * Load rows for a single non-daily dimension preset from the best matching single sync run (zero double-counting).
      *
-     * @return Collection<int, GscPerformanceRow>
+     * @param  list<int>  $connectionIds
+     * @return array{0: Collection<int, GscPerformanceRow>, 1: ?GscSyncRun}
      */
-    private function loadDimensionalRows(
-        int $connectionId,
+    private function loadDimensionalRowsWithRun(
+        array $connectionIds,
         string $propertyHash,
         GscDimensionPreset $preset,
         string $startDate,
         string $endDate,
         bool $strictPeriodMatch = false,
-    ): Collection {
+        ?int $excludeRunId = null,
+        bool $allowEarlierRunFallback = false,
+    ): array {
+        if ($connectionIds === []) {
+            return [collect(), null];
+        }
+
         $targetSchema = $preset->dimensions();
 
         $runs = GscSyncRun::query()
-            ->where('connection_id', $connectionId)
+            ->whereIn('connection_id', $connectionIds)
             ->where('report_type', GscReportType::Web->value)
             ->whereIn('status', [SyncStatus::Completed->value, SyncStatus::Partial->value])
+            ->when($excludeRunId !== null, fn ($q) => $q->where('id', '!=', $excludeRunId))
             ->latest('id')
-            ->limit(40)
+            ->limit(60)
             ->get()
             ->filter(static fn (GscSyncRun $run): bool => $run->dimension_schema === $targetSchema)
             ->values();
 
         if ($runs->isEmpty()) {
-            return collect();
+            return [collect(), null];
         }
 
         // Priority 1: Exact date range match
@@ -631,16 +705,29 @@ class SeoOverviewDashboardService
             );
         }
 
-        if ($selectedRun === null) {
-            return collect();
+        // Priority 3 (Comparison fallback): Earlier distinct run covering the previous window
+        if ($selectedRun === null && $allowEarlierRunFallback) {
+            $selectedRun = $runs->first(
+                static fn (GscSyncRun $run): bool => $run->start_date !== null
+                    && $run->end_date !== null
+                    && $run->start_date->toDateString() <= $endDate
+                    && $run->end_date->toDateString() >= $startDate
+                    && $run->start_date->toDateString() <= CarbonImmutable::parse($endDate)->subDays(7)->toDateString()
+            );
         }
 
-        return GscPerformanceRow::query()
-            ->where('connection_id', $connectionId)
+        if ($selectedRun === null) {
+            return [collect(), null];
+        }
+
+        $rows = GscPerformanceRow::query()
+            ->where('connection_id', $selectedRun->connection_id)
             ->where('property_hash', $propertyHash)
             ->where('report_type', GscReportType::Web->value)
             ->where('sync_run_id', $selectedRun->id)
             ->get();
+
+        return [$rows, $selectedRun];
     }
 
     /**
@@ -1106,6 +1193,10 @@ class SeoOverviewDashboardService
             $cmp = is_string($va)
                 ? strcasecmp($va, (string) $vb)
                 : ($va <=> $vb);
+
+            if ($cmp === 0 && $sortBy === 'clicks') {
+                return ($b['impressions'] ?? 0) <=> ($a['impressions'] ?? 0);
+            }
 
             return $asc ? $cmp : -$cmp;
         })->values();

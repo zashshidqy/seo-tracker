@@ -275,4 +275,141 @@ class SeoOverviewDashboardTest extends TestCase
         $otherRes->assertDontSee('jasa audit seo b2b');
         $otherRes->assertDontSee('https://datadriven.example.test/low-ctr-guide');
     }
+
+    public function test_reconnected_gsc_connection_retains_historical_daily_chart_and_comparison_for_same_company_property(): void
+    {
+        $owner = User::factory()->management()->create();
+        $company = app(TenantContextService::class)->createCompanyForUser($owner, 'PT Reconnect History');
+        $propertyUrl = 'https://reconnect.example.test/';
+
+        // Older disconnected OAuth connection holds historical daily & previous-period page rows
+        $oldConn = GscConnection::factory()->disconnected()->create([
+            'company_id' => $company->id,
+            'user_id' => $owner->id,
+            'property_url' => $propertyUrl,
+        ]);
+
+        // Newer active OAuth connection only synced current page rows so far
+        $newConn = GscConnection::factory()->create([
+            'company_id' => $company->id,
+            'user_id' => $owner->id,
+            'property_url' => $propertyUrl,
+            'connection_status' => GscConnectionStatus::Connected->value,
+            'last_synced_at' => now()->subMinutes(5),
+        ]);
+
+        Website::query()->create([
+            'company_id' => $company->id,
+            'created_by' => $owner->id,
+            'name' => 'Reconnect Site',
+            'domain' => 'reconnect.example.test',
+            'base_url' => 'https://reconnect.example.test',
+            'platform' => 'wordpress',
+            'is_active' => true,
+            'gsc_connection_id' => $newConn->id,
+            'gsc_property_url' => $propertyUrl,
+            'gsc_connection_status' => GscConnectionStatus::Connected->value,
+            'gsc_last_synced_at' => now()->subMinutes(5),
+        ]);
+
+        $today = CarbonImmutable::now((string) config('app.timezone', 'Asia/Jakarta'))->startOfDay();
+        $curStart = $today->subMonthNoOverflow();
+        $curEnd = $today;
+        $prevEnd = $curStart->subDay();
+        $prevStart = $prevEnd->subMonthNoOverflow();
+
+        $oldDailyRun = GscSyncRun::query()->create([
+            'connection_id' => $oldConn->id,
+            'triggered_by' => $owner->id,
+            'property_url' => $propertyUrl,
+            'report_type' => GscReportType::Web->value,
+            'dimension_preset' => GscDimensionPreset::DailyOverview->value,
+            'dimension_schema' => ['date'],
+            'data_state' => GscDataState::Final->value,
+            'start_date' => $prevStart->toDateString(),
+            'end_date' => $curStart->addDays(5)->toDateString(),
+            'status' => SyncStatus::Completed->value,
+            'finished_at' => now()->subDays(5),
+        ]);
+
+        GscPerformanceRow::query()->create([
+            'connection_id' => $oldConn->id,
+            'sync_run_id' => $oldDailyRun->id,
+            'property_url' => $propertyUrl,
+            'report_type' => GscReportType::Web->value,
+            'start_date' => $prevStart->toDateString(),
+            'end_date' => $curStart->addDays(5)->toDateString(),
+            'dimension_schema' => ['date'],
+            'dimensions' => ['date' => $curStart->addDays(2)->toDateString()],
+            'clicks' => 12,
+            'impressions' => 400,
+            'ctr' => 0.03,
+            'position' => 10.0,
+        ]);
+
+        $oldPagesRun = GscSyncRun::query()->create([
+            'connection_id' => $oldConn->id,
+            'triggered_by' => $owner->id,
+            'property_url' => $propertyUrl,
+            'report_type' => GscReportType::Web->value,
+            'dimension_preset' => GscDimensionPreset::PagePerformance->value,
+            'dimension_schema' => ['page'],
+            'data_state' => GscDataState::Final->value,
+            'start_date' => $prevStart->toDateString(),
+            'end_date' => $prevEnd->toDateString(),
+            'status' => SyncStatus::Completed->value,
+            'finished_at' => now()->subDays(20),
+        ]);
+
+        GscPerformanceRow::query()->create([
+            'connection_id' => $oldConn->id,
+            'sync_run_id' => $oldPagesRun->id,
+            'property_url' => $propertyUrl,
+            'report_type' => GscReportType::Web->value,
+            'start_date' => $prevStart->toDateString(),
+            'end_date' => $prevEnd->toDateString(),
+            'dimension_schema' => ['page'],
+            'dimensions' => ['page' => 'https://reconnect.example.test/'],
+            'clicks' => 50,
+            'impressions' => 1000,
+            'ctr' => 0.05,
+            'position' => 12.0,
+        ]);
+
+        $newPagesRun = GscSyncRun::query()->create([
+            'connection_id' => $newConn->id,
+            'triggered_by' => $owner->id,
+            'property_url' => $propertyUrl,
+            'report_type' => GscReportType::Web->value,
+            'dimension_preset' => GscDimensionPreset::PagePerformance->value,
+            'dimension_schema' => ['page'],
+            'data_state' => GscDataState::Final->value,
+            'start_date' => $curStart->toDateString(),
+            'end_date' => $curEnd->toDateString(),
+            'status' => SyncStatus::Completed->value,
+            'finished_at' => now()->subMinutes(5),
+        ]);
+
+        GscPerformanceRow::query()->create([
+            'connection_id' => $newConn->id,
+            'sync_run_id' => $newPagesRun->id,
+            'property_url' => $propertyUrl,
+            'report_type' => GscReportType::Web->value,
+            'start_date' => $curStart->toDateString(),
+            'end_date' => $curEnd->toDateString(),
+            'dimension_schema' => ['page'],
+            'dimensions' => ['page' => 'https://reconnect.example.test/'],
+            'clicks' => 75,
+            'impressions' => 1500,
+            'ctr' => 0.05,
+            'position' => 10.0,
+        ]);
+
+        $response = $this->actingAs($owner)->get(route('seo-analysis.index', ['period' => '1m']));
+        $response->assertOk();
+        $response->assertSee('75');
+        $response->assertSee('+50,0% dibanding periode sebelumnya');
+        $response->assertSee('Membaik 2,0 posisi');
+        $response->assertSee('data-seo-overview-chart=', false);
+    }
 }
