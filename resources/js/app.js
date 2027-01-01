@@ -3,6 +3,7 @@ import * as bootstrap from 'bootstrap';
 import { Chart, registerables } from 'chart.js';
 import { initArticleAjaxSearch } from './article-search';
 import { initAuditProgressCards } from './audit-progress';
+import { initLandingPage } from './landing';
 import { initSeoOverviewCharts } from './seo-overview-chart';
 import { initSaasWizards } from './wizard';
 
@@ -10,6 +11,7 @@ window.bootstrap = bootstrap;
 Chart.register(...registerables);
 
 document.addEventListener('DOMContentLoaded', () => {
+    initLandingPage(document);
     initArticleAjaxSearch(document);
     initAuditProgressCards(document);
     initSaasWizards(document);

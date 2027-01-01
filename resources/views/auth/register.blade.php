@@ -70,7 +70,7 @@
                             id="email"
                             type="email"
                             name="email"
-                            value="{{ old('email') }}"
+                            value="{{ old('email', request('email')) }}"
                             class="form-control nb-input @error('email') is-invalid @enderror"
                             required
                             autocomplete="email"

@@ -81,7 +81,7 @@
             $isCustomPeriodActive = ! $isAllPeriodActive && ($filters['period'] === '' || $filters['period'] === 'custom');
             $activePeriodLabel = 'Semua Periode';
             if ($activePeriodRange && $activePeriodRange->isValid) {
-                $activePeriodLabel = $activePeriodRange->label.' ('.$activePeriodRange->startDate.' s.d. '.$activePeriodRange->endDate.')';
+                $activePeriodLabel = $activePeriodRange->preset->label().' ('.$activePeriodRange->displayRange().')';
             } elseif ($filters['start_date'] !== '' || $filters['end_date'] !== '') {
                 $activePeriodLabel = trim(($filters['start_date'] ?: '…').' s.d. '.($filters['end_date'] ?: '…'));
             }
