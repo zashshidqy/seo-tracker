@@ -1201,3 +1201,81 @@ html, body {
     color: var(--v2-ink);
     font-variant-numeric: tabular-nums;
 }
+
+/* ==========================================================================
+   PHASE 4 — UNIFIED BUTTON STATES, ACCESSIBLE FOCUS & LOADING FEEDBACK
+   ========================================================================== */
+
+.btn-nb,
+.seo-ov-seg-btn,
+.nb-period-pill {
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.08s ease;
+}
+
+.btn-nb:active:not(:disabled):not([aria-disabled="true"]),
+.seo-ov-seg-btn:active:not(:disabled),
+.nb-period-pill:active:not(:disabled) {
+    transform: translateY(0.5px) scale(0.99);
+}
+
+.btn-nb:focus-visible,
+.seo-ov-seg-btn:focus-visible,
+.nb-period-pill:focus-visible,
+.nb-nav-link:focus-visible,
+.seo-ov-tab:focus-visible,
+.seo-ov-info-trigger:focus-visible {
+    outline: 2px solid var(--v2-primary) !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22) !important;
+}
+
+.btn-nb:disabled,
+.btn-nb[aria-disabled="true"],
+.btn-nb.disabled,
+.seo-ov-seg-btn:disabled,
+.nb-period-pill:disabled {
+    opacity: 0.52 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+.btn-nb.is-loading,
+.seo-ov-seg-btn.is-loading,
+.nb-period-pill.is-loading {
+    opacity: 0.78 !important;
+    cursor: progress !important;
+    pointer-events: none !important;
+}
+
+/* Consistent Empty State Surface across all modules */
+.nb-state {
+    background: #fcfdff !important;
+    border: 1px dashed var(--v2-border-strong) !important;
+    border-radius: var(--v2-radius-md) !important;
+    box-shadow: none !important;
+}
+
+/* Non-interactive Step Indicator (Phase 5 Strict Step-by-Step UX) */
+.saas-wizard-stepper-static {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--v2-radius-sm);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--v2-ink-muted);
+    cursor: default;
+    user-select: none;
+}
+
+.saas-wizard-stepper-item.is-active .saas-wizard-stepper-static {
+    color: var(--v2-ink);
+    background: var(--v2-primary-soft);
+}
+
+.saas-wizard-stepper-item.is-done .saas-wizard-stepper-static {
+    color: var(--v2-success);
+}

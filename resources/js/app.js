@@ -191,16 +191,40 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Prevent accidental double submission on forms marked with data-submit-lock (and safely reset on bfcache back)
-    document.querySelectorAll('form[data-submit-lock]').forEach((form) => {
-        form.addEventListener('submit', () => {
-            const submitButton = form.querySelector('button[type="submit"]');
+    // Universal double-submission protection + loading state for ALL mutating forms & [data-submit-lock] forms
+    document.querySelectorAll('form').forEach((form) => {
+        if (form.hasAttribute('data-wizard-form') || form.hasAttribute('data-no-submit-lock')) {
+            return;
+        }
+        const method = (form.getAttribute('method') || 'GET').toUpperCase();
+        const isMutating = method !== 'GET' || form.hasAttribute('data-submit-lock');
+        if (!isMutating) {
+            return;
+        }
+
+        form.addEventListener('submit', (event) => {
+            if (event.defaultPrevented) {
+                return;
+            }
+            if (form.dataset.submitting === '1') {
+                event.preventDefault();
+                return;
+            }
+
+            const submitButton = event.submitter instanceof HTMLElement
+                ? event.submitter
+                : form.querySelector('button[type="submit"], input[type="submit"]');
+
+            form.dataset.submitting = '1';
+
             if (submitButton && !submitButton.disabled) {
                 submitButton.dataset.originalHtml = submitButton.innerHTML;
                 submitButton.disabled = true;
+                submitButton.classList.add('is-loading');
+                submitButton.setAttribute('aria-busy', 'true');
                 const loadingText = submitButton.getAttribute('data-loading-text');
-                if (loadingText) {
-                    submitButton.textContent = loadingText;
+                if (loadingText && submitButton.tagName === 'BUTTON') {
+                    submitButton.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span><span>${loadingText}</span>`;
                 }
             }
         });
@@ -210,11 +234,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!event.persisted) {
             return;
         }
-        document.querySelectorAll('form[data-submit-lock] button[type="submit"]').forEach((btn) => {
-            if (btn.dataset.originalHtml) {
-                btn.innerHTML = btn.dataset.originalHtml;
-                btn.disabled = false;
-            }
+        document.querySelectorAll('form[data-submitting="1"]').forEach((form) => {
+            delete form.dataset.submitting;
+        });
+        document.querySelectorAll('button.is-loading[data-original-html]').forEach((btn) => {
+            btn.innerHTML = btn.dataset.originalHtml;
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+            btn.removeAttribute('aria-busy');
         });
     });
 
