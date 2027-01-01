@@ -1279,3 +1279,521 @@ html, body {
 .saas-wizard-stepper-item.is-done .saas-wizard-stepper-static {
     color: var(--v2-success);
 }
+
+/* ==========================================================================
+   LIVE AUDIT PROGRESS CARD (/articles/{id}) — GPU transform/opacity only
+   ========================================================================== */
+
+.apc-card {
+    background: var(--v2-surface);
+    border: 1px solid var(--v2-border);
+    border-radius: var(--v2-radius-md);
+    padding: 1.15rem 1.25rem;
+    box-shadow: var(--v2-shadow-xs);
+    transition: border-color 0.3s ease, background-color 0.3s ease;
+    overflow: hidden;
+}
+
+.apc-card.is-stage-queued,
+.apc-card.is-stage-running {
+    border-color: rgba(37, 99, 235, 0.28);
+    background: linear-gradient(180deg, #f8fbff 0%, #ffffff 65%);
+}
+
+.apc-card.is-stage-completed {
+    border-color: rgba(22, 163, 74, 0.32);
+    background: linear-gradient(180deg, #f4fdf7 0%, #ffffff 65%);
+}
+
+.apc-card.is-stage-failed {
+    border-color: rgba(220, 38, 38, 0.32);
+    background: linear-gradient(180deg, #fef6f6 0%, #ffffff 65%);
+}
+
+.apc-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+@media (max-width: 639.98px) {
+    .apc-card {
+        padding: 0.95rem 1rem;
+    }
+    .apc-head {
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+    .apc-right {
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
+
+/* Animated Emblem (48x48) */
+.apc-emblem {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: var(--v2-primary);
+    transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.apc-card.is-stage-completed .apc-emblem {
+    background: #dcfce7;
+    color: #16a34a;
+}
+
+.apc-card.is-stage-failed .apc-emblem {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.apc-emblem-pulse {
+    position: absolute;
+    inset: -4px;
+    border-radius: 999px;
+    border: 2px solid rgba(37, 99, 235, 0.28);
+    opacity: 0;
+    transform: scale(0.92);
+    pointer-events: none;
+}
+
+.apc-card.is-stage-queued .apc-emblem-pulse,
+.apc-card.is-stage-running .apc-emblem-pulse {
+    animation: apcPulse 2s ease-out infinite;
+}
+
+.apc-emblem-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    border: 2.5px solid rgba(37, 99, 235, 0.14);
+    border-top-color: #2563eb;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+}
+
+.apc-card.is-stage-queued .apc-emblem-ring {
+    opacity: 0.7;
+    animation: apcSpin 1.6s linear infinite;
+}
+
+.apc-card.is-stage-running .apc-emblem-ring {
+    opacity: 1;
+    animation: apcSpin 0.95s linear infinite;
+}
+
+.apc-icon-active,
+.apc-icon-done,
+.apc-icon-fail {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    opacity: 0;
+    transform: scale(0.75);
+    transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.apc-card.is-stage-queued .apc-icon-active,
+.apc-card.is-stage-running .apc-icon-active {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.apc-card.is-stage-completed .apc-icon-done {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.apc-card.is-stage-failed .apc-icon-fail {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.apc-check-svg {
+    width: 24px;
+    height: 24px;
+}
+
+.apc-check-path {
+    stroke-dasharray: 28;
+    stroke-dashoffset: 28;
+}
+
+.apc-card.is-stage-completed .apc-check-path {
+    animation: apcCheckDraw 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Header Text & Long-Title Safe Wrapping */
+.apc-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.6rem;
+}
+
+.apc-title {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--v2-ink);
+    margin: 0;
+    line-height: 1.25;
+}
+
+.apc-status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    background: var(--v2-surface-muted);
+    color: var(--v2-ink-secondary);
+}
+
+.apc-status-pill.is-queued {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.apc-status-pill.is-running {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.apc-status-pill.is-completed {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.apc-status-pill.is-failed {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.apc-duration {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--v2-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.apc-article-ref {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.45rem;
+    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--v2-ink-secondary);
+    min-width: 0;
+}
+
+.apc-article-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    min-width: 0;
+}
+
+.apc-message {
+    margin: 0.35rem 0 0 0;
+    font-size: 0.83rem;
+    color: var(--v2-ink-muted);
+    line-height: 1.45;
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 0.24s ease, transform 0.24s ease;
+}
+
+.apc-message.is-fading {
+    opacity: 0;
+    transform: translateY(3px);
+}
+
+.apc-card.is-stage-failed .apc-message {
+    color: #991b1b;
+    font-weight: 500;
+}
+
+.apc-right {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-shrink: 0;
+}
+
+.apc-score-box {
+    text-align: right;
+    padding: 0.3rem 0.65rem;
+    border-radius: var(--v2-radius-sm);
+    background: #dcfce7;
+    border: 1px solid rgba(22, 163, 74, 0.25);
+    animation: apcPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.apc-score-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #15803d;
+}
+
+.apc-score-val {
+    font-size: 1.25rem;
+    font-weight: 800;
+    line-height: 1.1;
+    color: #14532d;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Non-Clickable 3-Stage Stepper */
+.apc-stages {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    list-style: none;
+    padding: 0;
+    margin: 0.95rem 0 0.7rem 0;
+    user-select: none;
+}
+
+.apc-stage {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--v2-ink-muted);
+    cursor: default;
+    flex-shrink: 0;
+    transition: color 0.25s ease;
+}
+
+.apc-stage-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1.5px solid var(--v2-border-strong);
+    background: var(--v2-surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, transform 0.25s ease;
+}
+
+.apc-stage-check {
+    display: none;
+}
+
+.apc-stage.is-active {
+    color: var(--v2-primary);
+}
+
+.apc-stage.is-active .apc-stage-dot {
+    border-color: var(--v2-primary);
+    background: #eff6ff;
+    color: var(--v2-primary);
+    transform: scale(1.06);
+}
+
+.apc-stage.is-done {
+    color: #15803d;
+}
+
+.apc-stage.is-done .apc-stage-dot {
+    border-color: #16a34a;
+    background: #16a34a;
+    color: #ffffff;
+}
+
+.apc-stage.is-done .apc-stage-num {
+    display: none;
+}
+
+.apc-stage.is-done .apc-stage-check {
+    display: inline-flex;
+}
+
+.apc-stage.is-failed {
+    color: #dc2626;
+}
+
+.apc-stage.is-failed .apc-stage-dot {
+    border-color: #dc2626;
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.apc-stage-line {
+    flex: 1 1 24px;
+    height: 2px;
+    background: var(--v2-border);
+    border-radius: 999px;
+    overflow: hidden;
+    position: relative;
+}
+
+.apc-stage-line::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #16a34a;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.35s ease;
+}
+
+.apc-stage-line.is-done::after {
+    transform: scaleX(1);
+}
+
+/* Blue Gradient Progress Bar with GPU Shimmer (NO fake %) */
+.apc-progress-track {
+    position: relative;
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.07);
+    overflow: hidden;
+}
+
+.apc-progress-fill {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 50%, #60a5fa 100%);
+    transform-origin: left center;
+    transform: scaleX(0.28);
+    transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
+    overflow: hidden;
+}
+
+.apc-card.is-stage-queued .apc-progress-fill {
+    transform: scaleX(0.32);
+}
+
+.apc-card.is-stage-running .apc-progress-fill {
+    transform: scaleX(0.68);
+}
+
+.apc-card.is-stage-completed .apc-progress-fill {
+    background: linear-gradient(90deg, #15803d 0%, #16a34a 60%, #4ade80 100%);
+    transform: scaleX(1);
+}
+
+.apc-card.is-stage-failed .apc-progress-fill {
+    background: linear-gradient(90deg, #b91c1c 0%, #dc2626 100%);
+    transform: scaleX(1);
+}
+
+.apc-progress-shimmer {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.55) 50%,
+        rgba(255, 255, 255, 0) 100%
+    );
+    transform: translateX(-100%);
+    opacity: 0;
+}
+
+.apc-card.is-stage-queued .apc-progress-shimmer,
+.apc-card.is-stage-running .apc-progress-shimmer {
+    opacity: 1;
+    animation: apcShimmer 1.6s ease-in-out infinite;
+}
+
+.apc-queue-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--v2-radius-sm);
+    background: #fffbeb;
+    border: 1px solid rgba(217, 119, 6, 0.32);
+    color: #92400e;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
+
+.apc-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem 1rem;
+    margin-top: 0.7rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--v2-border);
+    font-size: 0.74rem;
+    color: var(--v2-ink-muted);
+}
+
+@keyframes apcSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+@keyframes apcPulse {
+    0% { transform: scale(0.92); opacity: 0.65; }
+    70% { transform: scale(1.22); opacity: 0; }
+    100% { transform: scale(1.22); opacity: 0; }
+}
+
+@keyframes apcShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(180%); }
+}
+
+@keyframes apcCheckDraw {
+    from { stroke-dashoffset: 28; }
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes apcPopIn {
+    from { opacity: 0; transform: scale(0.9); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .apc-emblem-pulse,
+    .apc-emblem-ring,
+    .apc-progress-shimmer,
+    .apc-check-path,
+    .apc-score-box {
+        animation: none !important;
+    }
+    .apc-card.is-stage-completed .apc-check-path {
+        stroke-dashoffset: 0;
+    }
+    .apc-card,
+    .apc-emblem,
+    .apc-message,
+    .apc-stage,
+    .apc-stage-dot,
+    .apc-stage-line::after,
+    .apc-progress-fill {
+        transition: none !important;
+    }
+}

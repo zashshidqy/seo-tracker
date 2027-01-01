@@ -2,6 +2,7 @@ import './bootstrap';
 import * as bootstrap from 'bootstrap';
 import { Chart, registerables } from 'chart.js';
 import { initArticleAjaxSearch } from './article-search';
+import { initAuditProgressCards } from './audit-progress';
 import { initSeoOverviewCharts } from './seo-overview-chart';
 import { initSaasWizards } from './wizard';
 
@@ -10,6 +11,7 @@ Chart.register(...registerables);
 
 document.addEventListener('DOMContentLoaded', () => {
     initArticleAjaxSearch(document);
+    initAuditProgressCards(document);
     initSaasWizards(document);
     initSeoOverviewCharts(document);
 
@@ -872,9 +874,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return `${m}m ${s}d`;
         };
 
+        const suppressArticleId = Number(queueRegion.getAttribute('data-suppress-article-id') || 0);
         const renderQueueJobs = (jobs) => {
             const dismissed = getDismissed();
-            const visible = (Array.isArray(jobs) ? jobs : []).filter((job) => !(job.is_terminal && dismissed.has(job.uuid)));
+            const visible = (Array.isArray(jobs) ? jobs : []).filter((job) => {
+                if (suppressArticleId > 0 && Number(job.article_id || 0) === suppressArticleId) {
+                    return false;
+                }
+                return !(job.is_terminal && dismissed.has(job.uuid));
+            });
             if (visible.length === 0) {
                 queueRegion.classList.add('d-none');
                 queueList.innerHTML = '';

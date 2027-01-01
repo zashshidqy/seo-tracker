@@ -81,6 +81,11 @@ class AuditController extends Controller
                 ->with('status', "Audit SEO selesai dijalankan dengan status: {$audit->status->label()}.");
         }
 
+        if ($request->input('return_to') === 'article') {
+            return redirect()
+                ->route('articles.show', $article);
+        }
+
         return redirect()
             ->route('audits.show', $audit)
             ->with('status', 'Audit SEO berhasil masuk antrean (queued). Jalankan queue worker untuk memproses.');
@@ -127,16 +132,81 @@ class AuditController extends Controller
         Gate::authorize('view', $audit);
         $this->tenantContext->assertBelongsToActiveCompany($request->user(), $audit->company_id ?? $audit->article?->company_id, $request);
 
-        $isTerminal = ! in_array($audit->status, [AuditStatus::Queued, AuditStatus::Running], true);
+        $auditStatus = $audit->status ?? AuditStatus::Queued;
+        $isTerminal = $auditStatus->isTerminal();
+        $tz = (string) config('app.timezone', 'Asia/Jakarta');
+
+        $stage = match ($auditStatus) {
+            AuditStatus::Queued => 'queued',
+            AuditStatus::Running => 'running',
+            AuditStatus::Completed, AuditStatus::Partial => 'completed',
+            AuditStatus::Failed, AuditStatus::Blocked, AuditStatus::Cancelled => 'failed',
+        };
+
+        $displayLabel = match ($auditStatus) {
+            AuditStatus::Queued => 'Antrean',
+            AuditStatus::Running => 'Memeriksa',
+            default => $auditStatus->label(),
+        };
+
+        $badgeVariant = match ($auditStatus) {
+            AuditStatus::Queued => 'neutral',
+            AuditStatus::Running => 'info',
+            AuditStatus::Completed => 'pass',
+            AuditStatus::Partial => 'warning',
+            AuditStatus::Failed, AuditStatus::Blocked => 'fail',
+            AuditStatus::Cancelled => 'neutral',
+        };
+
+        $startRef = $audit->started_at ?? $audit->created_at;
+        $endRef = $isTerminal ? ($audit->completed_at ?? $audit->updated_at ?? now()) : now();
+        $elapsedSeconds = $startRef ? max(0, (int) $startRef->diffInSeconds($endRef)) : 0;
+        $queuedSeconds = ($auditStatus === AuditStatus::Queued && $audit->created_at !== null)
+            ? max(0, (int) $audit->created_at->diffInSeconds(now()))
+            : 0;
+        $queueWarning = $auditStatus === AuditStatus::Queued && $queuedSeconds >= 25;
+
+        // Coverage MUST be null/'—' unless the audit actually completed/partial (never misleading 0.0% or failed value)
+        $hasResult = in_array($auditStatus, [AuditStatus::Completed, AuditStatus::Partial], true);
+        $hasCoverage = $hasResult && $audit->coverage_pct !== null && (float) $audit->coverage_pct > 0.0;
+        $coveragePct = $hasCoverage ? round((float) $audit->coverage_pct, 1) : null;
+
+        $safeError = filled($audit->error_message)
+            ? trim((string) preg_replace(
+                ['/ya29\.[A-Za-z0-9\-_.]+/i', '/1\/\/[A-Za-z0-9\-_.]+/i', '/GOCSPX-[A-Za-z0-9\-_.]+/i', '/Bearer\s+\S+/i'],
+                '[REDACTED]',
+                (string) $audit->error_message
+            ))
+            : null;
 
         return response()->json([
             'id' => $audit->id,
-            'status' => $audit->status->value,
-            'label' => $audit->status->label(),
+            'article_id' => $audit->article_id,
+            'status' => $auditStatus->value,
+            'stage' => $stage,
+            'label' => $displayLabel,
+            'badge_variant' => $badgeVariant,
             'is_terminal' => $isTerminal,
-            'seo_score' => $audit->seo_score,
+            'seo_score' => $audit->seo_score !== null ? round((float) $audit->seo_score, 1) : null,
+            'seo_score_formatted' => $audit->seo_score !== null ? number_format((float) $audit->seo_score, 1) : '—',
+            'coverage_pct' => $coveragePct,
+            'coverage_formatted' => $coveragePct !== null ? number_format($coveragePct, 1).'%' : '—',
             'error_code' => $audit->error_code,
+            'error_message' => $safeError,
+            'created_at' => $audit->created_at?->toIso8601String(),
+            'started_at' => ($audit->started_at ?? $audit->created_at)?->toIso8601String(),
             'completed_at' => $audit->completed_at?->toIso8601String(),
+            'completed_at_formatted' => $audit->completed_at?->timezone($tz)->format('d M Y H:i')
+                ?? ($auditStatus === AuditStatus::Running ? 'Memeriksa...' : ($isTerminal ? '—' : 'Menunggu')),
+            'elapsed_seconds' => $elapsedSeconds,
+            'queued_seconds' => $queuedSeconds,
+            'queue_warning' => $queueWarning,
+            'queue_warning_message' => $queueWarning
+                ? 'Audit menunggu cukup lama di antrean. Periksa apakah queue worker (php artisan queue:work) sedang berjalan.'
+                : null,
+            'detail_url' => route('audits.show', $audit),
+            'rules_version' => $audit->scoring_version ?: (string) config('seo.scoring.version', '1.0'),
+            'crawler_version' => $audit->crawler_version ?: '1.0',
         ]);
     }
 

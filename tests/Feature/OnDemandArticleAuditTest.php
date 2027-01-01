@@ -65,7 +65,8 @@ class OnDemandArticleAuditTest extends TestCase
         $this->actingAs($admin)
             ->get(route('articles.show', $article))
             ->assertOk()
-            ->assertSee('Sedang memeriksa artikel');
+            ->assertSee('Audit SEO dalam Antrean')
+            ->assertSee('Antrean');
 
         $this->assertSame(1, Audit::query()->where('article_id', $article->id)->count());
         $audit = Audit::query()->where('article_id', $article->id)->firstOrFail();
@@ -88,7 +89,7 @@ class OnDemandArticleAuditTest extends TestCase
             ->get(route('articles.show', $article))
             ->assertOk()
             ->assertSee('Audit Terbaru')
-            ->assertDontSee('Sedang memeriksa artikel');
+            ->assertDontSee('Audit SEO dalam Antrean');
 
         $this->assertSame(1, Audit::query()->where('article_id', $article->id)->count());
         Queue::assertPushed(RunSeoAuditJob::class, 1);
@@ -111,7 +112,7 @@ class OnDemandArticleAuditTest extends TestCase
             $this->actingAs($u)
                 ->get(route('articles.show', $article))
                 ->assertOk()
-                ->assertSee('Sedang memeriksa artikel');
+                ->assertSee('Audit SEO dalam Antrean');
         }
 
         // Navigate away & return (Test 9)
@@ -245,8 +246,8 @@ class OnDemandArticleAuditTest extends TestCase
         $this->actingAs($admin)
             ->get(route('articles.show', $article))
             ->assertOk()
-            ->assertSee('Pemeriksaan terbaru belum berhasil')
-            ->assertSee('Retry Audit')
+            ->assertSee('Pemeriksaan SEO Belum Berhasil')
+            ->assertSee('Coba lagi')
             ->assertSee('Snapshot #'.$goodAudit->id);
 
         // No infinite retry loop within cooldown window!

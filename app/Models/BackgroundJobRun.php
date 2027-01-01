@@ -88,6 +88,8 @@ class BackgroundJobRun extends Model
             'uuid' => $this->uuid,
             'module' => $this->module,
             'job_name' => $this->job_name,
+            'subject_type' => $this->subject_type,
+            'subject_id' => $this->subject_id,
             'status' => $this->status?->value ?? JobRunStatus::Pending->value,
             'status_label' => $this->status?->label() ?? JobRunStatus::Pending->label(),
             'badge_variant' => $this->status?->badgeVariant() ?? 'neutral',

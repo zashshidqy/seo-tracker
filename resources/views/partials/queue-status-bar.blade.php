@@ -1,8 +1,17 @@
 @php
     $queueUser = auth()->user();
+    $suppressArticleAuditId = isset($suppressQueueAuditArticleId) && is_numeric($suppressQueueAuditArticleId)
+        ? (int) $suppressQueueAuditArticleId
+        : null;
     $initialQueueJobs = $queueUser
         ? app(\App\Services\Queue\JobProgressTracker::class)->snapshotForUser($queueUser)
         : [];
+    if ($suppressArticleAuditId !== null) {
+        $initialQueueJobs = array_values(array_filter(
+            $initialQueueJobs,
+            static fn (array $job): bool => (int) ($job['article_id'] ?? 0) !== $suppressArticleAuditId
+        ));
+    }
     $hasActiveQueueJobs = collect($initialQueueJobs)->contains(static fn (array $job): bool => ! ($job['is_terminal'] ?? false));
 @endphp
 
@@ -14,6 +23,7 @@
         aria-live="polite"
         data-queue-poll-url="{{ route('jobs.status') }}"
         data-queue-has-active="{{ $hasActiveQueueJobs ? '1' : '0' }}"
+        @if ($suppressArticleAuditId !== null) data-suppress-article-id="{{ $suppressArticleAuditId }}" @endif
     >
         <div id="nbQueueStatusList" class="nb-queue-list">
             @foreach ($initialQueueJobs as $job)

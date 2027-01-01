@@ -154,6 +154,7 @@ class ArticleController extends Controller
             'findings' => $findings,
             'improvementLogs' => $improvementLogs,
             'openIssues' => $openIssues,
+            'suppressQueueAuditArticleId' => $article->id,
         ]);
     }
 

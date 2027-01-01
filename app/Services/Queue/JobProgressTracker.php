@@ -148,13 +148,42 @@ class JobProgressTracker
             $runs = $query->orderByDesc('id')->limit(6)->get();
 
             foreach ($runs as $run) {
-                $items[] = $run->toFrontendPayload();
+                $payload = $run->toFrontendPayload();
 
                 if ($run->subject_type === Audit::class && $run->subject_id !== null) {
                     $trackedAuditIds[] = (int) $run->subject_id;
+                    $linkedAudit = Audit::query()->select(['id', 'article_id', 'status', 'completed_at'])->find((int) $run->subject_id);
+                    if ($linkedAudit !== null) {
+                        $payload['article_id'] = (int) $linkedAudit->article_id;
+                        // Keep status label strictly synchronized with actual Audit status (never say "Sedang diproses" while queued)
+                        if ($linkedAudit->status === AuditStatus::Queued) {
+                            $payload['status'] = JobRunStatus::Pending->value;
+                            $payload['status_label'] = 'Antrean';
+                            $payload['badge_variant'] = 'neutral';
+                        } elseif ($linkedAudit->status === AuditStatus::Running) {
+                            $payload['status'] = JobRunStatus::Processing->value;
+                            $payload['status_label'] = 'Memeriksa';
+                            $payload['badge_variant'] = 'info';
+                        } elseif ($linkedAudit->status?->isTerminal()) {
+                            // If linked audit already reached a terminal state, never linger as pending/processing
+                            if ($linkedAudit->completed_at !== null && $linkedAudit->completed_at->lt($recentCutoff)) {
+                                continue;
+                            }
+                            $payload['status'] = in_array($linkedAudit->status, [AuditStatus::Completed, AuditStatus::Partial], true)
+                                ? JobRunStatus::Completed->value
+                                : JobRunStatus::Failed->value;
+                            $payload['status_label'] = $linkedAudit->status->label();
+                            $payload['badge_variant'] = in_array($linkedAudit->status, [AuditStatus::Completed, AuditStatus::Partial], true)
+                                ? 'pass'
+                                : 'fail';
+                            $payload['is_terminal'] = true;
+                        }
+                    }
                 } elseif ($run->subject_type === GscSyncRun::class && $run->subject_id !== null) {
                     $trackedSyncRunIds[] = (int) $run->subject_id;
                 }
+
+                $items[] = $payload;
             }
         }
 
@@ -179,8 +208,11 @@ class JobProgressTracker
                 'uuid' => 'audit-'.$audit->id,
                 'module' => 'SEO Checker',
                 'job_name' => 'Audit SEO #'.$audit->id.($audit->article?->title ? ' — '.Str::limit($audit->article->title, 48) : ''),
+                'subject_type' => Audit::class,
+                'subject_id' => $audit->id,
+                'article_id' => $audit->article_id,
                 'status' => $isRunning ? JobRunStatus::Processing->value : JobRunStatus::Pending->value,
-                'status_label' => $isRunning ? JobRunStatus::Processing->label() : JobRunStatus::Pending->label(),
+                'status_label' => $isRunning ? 'Memeriksa' : 'Antrean',
                 'badge_variant' => $isRunning ? 'info' : 'neutral',
                 'is_terminal' => false,
                 'total_items' => null,

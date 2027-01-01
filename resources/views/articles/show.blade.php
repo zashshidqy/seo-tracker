@@ -11,6 +11,10 @@
         'manual' => 'Tersedia (Fallback Manual)',
         default => 'Belum Ditentukan',
     };
+    $state = $auditState['state'] ?? 'not_audited';
+    $inFlight = $auditState['in_flight_audit'] ?? null;
+    $failedAudit = $auditState['latest_failed_audit'] ?? null;
+    $hasInFlightAudit = $inFlight !== null && in_array($state, ['queued', 'updating'], true);
 @endphp
 
 @section('content')
@@ -39,9 +43,18 @@
                 <form method="POST" action="{{ route('articles.audits.store', $article) }}">
                     @csrf
                     <input type="hidden" name="run_mode" value="queue">
-                    <x-nb.button type="submit" size="sm" variant="primary" icon="bi-search">
-                        Jalankan Audit (Queue)
-                    </x-nb.button>
+                    <input type="hidden" name="return_to" value="article">
+                    <button
+                        type="submit"
+                        class="btn-nb btn-nb-sm btn-nb-primary"
+                        data-article-audit-trigger="{{ $article->id }}"
+                        data-default-label="Jalankan Audit"
+                        data-loading-text="Menjadwalkan..."
+                        @if ($hasInFlightAudit) disabled aria-disabled="true" @endif
+                    >
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <span data-audit-btn-label>{{ $hasInFlightAudit ? 'Audit Berjalan...' : 'Jalankan Audit' }}</span>
+                    </button>
                 </form>
             @endcan
             @can('update', $article)
@@ -52,40 +65,21 @@
         </x-slot:actions>
     </x-nb.page-header>
 
-    {{-- Automatic On-Demand Audit Status (Non-blocking, Shared Result, Preserves Previous Findings) --}}
-    @php
-        $state = $auditState['state'] ?? 'not_audited';
-        $inFlight = $auditState['in_flight_audit'] ?? null;
-        $failedAudit = $auditState['latest_failed_audit'] ?? null;
-    @endphp
-
-    @if ($state === 'queued' && $inFlight)
-        <x-nb.alert variant="info" title="Sedang memeriksa artikel" class="mb-4" data-job-poll-url="{{ route('audits.status', $inFlight) }}">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <span>Audit SEO otomatis telah dijadwalkan di latar belakang (Run #{{ $inFlight->id }}, Status: <strong>{{ $inFlight->status->label() }}</strong>). Anda dapat meninggalkan halaman ini tanpa menghentikan pemeriksaan.</span>
-                <span class="small text-muted">Rules v{{ $auditState['rules_version'] }} · Crawler v{{ $auditState['crawler_version'] }}</span>
-            </div>
-        </x-nb.alert>
-    @elseif ($state === 'updating' && $inFlight)
-        <x-nb.alert variant="warning" title="Outdated — Sedang memeriksa pembaruan artikel" class="mb-4" data-job-poll-url="{{ route('audits.status', $inFlight) }}">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <span>Hasil audit sebelumnya tetap ditampilkan di bawah sementara pemeriksaan terbaru (Run #{{ $inFlight->id }}) berjalan di latar belakang.</span>
-                <x-nb.badge variant="warning">Updating</x-nb.badge>
-            </div>
-        </x-nb.alert>
-    @elseif ($state === 'failed_with_fallback' && $failedAudit)
-        <x-nb.alert variant="fail" title="Pemeriksaan terbaru belum berhasil" class="mb-4">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <span>Pemeriksaan terbaru belum berhasil ({{ $failedAudit->error_message ?: 'gangguan crawl' }}). {{ $displayAudit ? 'Hasil sebelumnya tetap tersedia di bawah.' : '' }}</span>
-                @can('audit', $article)
-                    <form method="POST" action="{{ route('articles.audits.store', $article) }}" data-submit-lock>
-                        @csrf
-                        <input type="hidden" name="run_mode" value="queue">
-                        <button type="submit" class="btn-nb btn-nb-sm btn-nb-outline" data-loading-text="Menjadwalkan...">Retry Audit</button>
-                    </form>
-                @endcan
-            </div>
-        </x-nb.alert>
+    {{-- Unified Single-Source-of-Truth Live Audit Progress Card (replaces duplicate queue card + blue banner) --}}
+    @if ($hasInFlightAudit)
+        <x-nb.audit-progress-card
+            :article="$article"
+            :audit="$inFlight"
+            :audit-state="$auditState"
+            :display-audit="$displayAudit"
+        />
+    @elseif ($failedAudit !== null)
+        <x-nb.audit-progress-card
+            :article="$article"
+            :audit="$failedAudit"
+            :audit-state="$auditState"
+            :display-audit="$displayAudit"
+        />
     @elseif ($state === 'fresh' && $displayAudit)
         <div class="nb-card mb-4">
             <div class="nb-card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small">
@@ -216,30 +210,45 @@
         <x-slot:mobileCards>
             @forelse ($recentAudits as $audit)
                 @php
+                    $rowIsTerminal = $audit->status?->isTerminal() ?? false;
                     $auditVariant = match ($audit->status?->value) {
+                        'queued' => 'neutral',
+                        'running' => 'info',
                         'completed' => 'pass',
                         'partial' => 'warning',
                         'failed', 'blocked' => 'fail',
-                        default => 'info',
+                        default => 'neutral',
                     };
+                    $auditDisplayLabel = match ($audit->status?->value) {
+                        'queued' => 'Antrean',
+                        'running' => 'Memeriksa',
+                        default => $audit->status?->label() ?? '—',
+                    };
+                    $hasRowResult = in_array($audit->status?->value, ['completed', 'partial'], true);
+                    $coverageDisplay = ($hasRowResult && $audit->coverage_pct !== null && (float) $audit->coverage_pct > 0.0)
+                        ? number_format((float) $audit->coverage_pct, 1).'%'
+                        : '—';
+                    $scoreDisplay = ($hasRowResult && $audit->seo_score !== null)
+                        ? number_format((float) $audit->seo_score, 1)
+                        : '—';
                 @endphp
-                <div class="nb-mobile-card-item">
+                <div class="nb-mobile-card-item" data-audit-row-id="{{ $audit->id }}">
                     <div class="d-flex align-items-center justify-content-between gap-2">
                         <span class="nb-mobile-card-title">Snapshot #{{ $audit->id }}</span>
-                        <x-nb.badge :variant="$auditVariant">{{ $audit->status?->label() }}</x-nb.badge>
+                        <span class="nb-badge nb-badge-{{ $auditVariant }}" data-audit-row-badge><span>{{ $auditDisplayLabel }}</span></span>
                     </div>
                     <div class="nb-mobile-metric-grid">
                         <div class="nb-mobile-metric-cell">
                             <div class="nb-mobile-metric-label">SEO Score</div>
-                            <div class="nb-mobile-metric-value">{{ $audit->seo_score !== null ? number_format((float) $audit->seo_score, 1) : '—' }}</div>
+                            <div class="nb-mobile-metric-value" data-audit-row-score>{{ $scoreDisplay }}</div>
                         </div>
                         <div class="nb-mobile-metric-cell">
                             <div class="nb-mobile-metric-label">Coverage</div>
-                            <div class="nb-mobile-metric-value">{{ number_format((float) $audit->coverage_pct, 1) }}%</div>
+                            <div class="nb-mobile-metric-value" data-audit-row-coverage>{{ $coverageDisplay }}</div>
                         </div>
                     </div>
                     <div class="nb-mobile-card-meta">
-                        <span>Selesai: {{ $audit->completed_at?->format('d M Y H:i') ?? 'Menunggu' }}</span>
+                        <span>Selesai: <span data-audit-row-completed>{{ $audit->completed_at?->timezone(config('app.timezone'))->format('d M Y H:i') ?? ($audit->status?->value === 'running' ? 'Memeriksa...' : 'Menunggu') }}</span></span>
                     </div>
                     <div class="nb-mobile-card-actions">
                         <x-nb.button :href="route('audits.show', $audit)" size="sm" variant="primary" icon="bi-eye">
@@ -252,7 +261,7 @@
                     variant="empty"
                     icon="bi-clipboard-data"
                     title="Belum ada riwayat audit untuk artikel ini"
-                    description="Klik tombol Jalankan Audit (Queue) untuk memulai pemeriksaan SEO."
+                    description="Klik tombol Jalankan Audit untuk memulai pemeriksaan SEO."
                 />
             @endforelse
         </x-slot:mobileCards>
@@ -270,21 +279,38 @@
 
         @forelse ($recentAudits as $audit)
             @php
+                $rowIsTerminal = $audit->status?->isTerminal() ?? false;
                 $auditVariant = match ($audit->status?->value) {
+                    'queued' => 'neutral',
+                    'running' => 'info',
                     'completed' => 'pass',
                     'partial' => 'warning',
                     'failed', 'blocked' => 'fail',
-                    default => 'info',
+                    default => 'neutral',
                 };
+                $auditDisplayLabel = match ($audit->status?->value) {
+                    'queued' => 'Antrean',
+                    'running' => 'Memeriksa',
+                    default => $audit->status?->label() ?? '—',
+                };
+                $hasRowResult = in_array($audit->status?->value, ['completed', 'partial'], true);
+                $coverageDisplay = ($hasRowResult && $audit->coverage_pct !== null && (float) $audit->coverage_pct > 0.0)
+                    ? number_format((float) $audit->coverage_pct, 1).'%'
+                    : '—';
+                $scoreDisplay = ($hasRowResult && $audit->seo_score !== null)
+                    ? number_format((float) $audit->seo_score, 1)
+                    : '—';
             @endphp
-            <tr>
+            <tr data-audit-row-id="{{ $audit->id }}">
                 <td class="fw-bold">#{{ $audit->id }}</td>
-                <td><x-nb.badge :variant="$auditVariant">{{ $audit->status?->label() }}</x-nb.badge></td>
-                <td class="text-end fw-bold">
-                    {{ $audit->seo_score !== null ? number_format((float) $audit->seo_score, 1) : '—' }}
+                <td>
+                    <span class="nb-badge nb-badge-{{ $auditVariant }}" data-audit-row-badge><span>{{ $auditDisplayLabel }}</span></span>
                 </td>
-                <td class="text-end">{{ number_format((float) $audit->coverage_pct, 1) }}%</td>
-                <td class="small text-muted">{{ $audit->completed_at?->format('d M Y H:i') ?? 'Menunggu' }}</td>
+                <td class="text-end fw-bold tabular-nums" data-audit-row-score>
+                    {{ $scoreDisplay }}
+                </td>
+                <td class="text-end tabular-nums" data-audit-row-coverage>{{ $coverageDisplay }}</td>
+                <td class="small text-muted" data-audit-row-completed>{{ $audit->completed_at?->timezone(config('app.timezone'))->format('d M Y H:i') ?? ($audit->status?->value === 'running' ? 'Memeriksa...' : 'Menunggu') }}</td>
                 <td class="text-end">
                     <x-nb.button :href="route('audits.show', $audit)" size="sm" icon="bi-eye">
                         Detail Audit
@@ -298,7 +324,7 @@
                         variant="empty"
                         icon="bi-clipboard-data"
                         title="Belum ada riwayat audit untuk artikel ini"
-                        description="Klik tombol Jalankan Audit (Queue) di kanan atas untuk memulai pemeriksaan SEO."
+                        description="Klik tombol Jalankan Audit di kanan atas untuk memulai pemeriksaan SEO."
                     />
                 </td>
             </tr>
