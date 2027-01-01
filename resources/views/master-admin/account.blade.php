@@ -24,7 +24,7 @@
 
     <div class="row g-3 mb-4">
         <div class="col-12 col-lg-5">
-            <x-nb.card title="Profil &amp; Otorisasi Platform">
+            <x-nb.card title="Profil & Otorisasi Platform">
                 <dl class="nb-kv-list mb-3">
                     <div class="nb-kv-row"><dt>Nama</dt><dd class="fw-semibold">{{ $user->name }}</dd></div>
                     <div class="nb-kv-row"><dt>Email</dt><dd>{{ $user->email }}</dd></div>

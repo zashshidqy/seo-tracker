@@ -72,7 +72,7 @@
             @if ($mobileActive['performance']) aria-current="true" @endif
         >
             <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
-            <span>Performance</span>
+            <span>Search</span>
         </a>
 
         <button
@@ -185,12 +185,12 @@
 
         {{-- Account Summary inside More Sheet (replaces mobile header account dropdown) --}}
         <div class="nb-sheet-account mb-3">
-            <div class="min-w-0">
+            <div class="min-w-0 flex-grow-1">
                 <div class="fw-bold small text-truncate">{{ $currentUser->name }}</div>
                 <div class="text-muted small text-truncate">{{ $currentUser->email }}</div>
             </div>
             <x-nb.badge variant="primary" icon="bi-shield-check" class="flex-shrink-0">
-                {{ $currentUser->role?->label() ?? 'User' }}
+                {{ ($activeCompanyRole ?? null)?->label() ?? $currentUser->role?->label() ?? 'User' }}
             </x-nb.badge>
         </div>
 
@@ -230,13 +230,15 @@
                     <div class="small text-muted">Akun &amp; keamanan</div>
                 </div>
             </a>
-            <a href="{{ route('monitoring.index') }}" class="nb-sheet-link {{ request()->routeIs('monitoring.index') ? 'is-active' : '' }}">
-                <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
-                <div>
-                    <div class="fw-bold">System Health</div>
-                    <div class="small text-muted">Status layanan &amp; sync</div>
-                </div>
-            </a>
+            @if ($isMasterAdmin)
+                <a href="{{ route('monitoring.index') }}" class="nb-sheet-link {{ request()->routeIs('monitoring.index') ? 'is-active' : '' }}">
+                    <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold">System Health</div>
+                        <div class="small text-muted">Status layanan &amp; sync</div>
+                    </div>
+                </a>
+            @endif
             @if ($currentUser->isMasterAdmin())
                 <a href="{{ route('master-admin.dashboard') }}" class="nb-sheet-link">
                     <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>

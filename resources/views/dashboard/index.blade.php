@@ -5,7 +5,8 @@
 @section('page_title', 'Dashboard')
 
 @php
-    $isAdmin = $user?->isAdmin() ?? false;
+    $isMasterAdmin = $user?->isMasterAdmin() ?? false;
+    $isAdmin = $isMasterAdmin;
     $tz = (string) config('app.timezone', 'Asia/Jakarta');
     $checkedAtFormatted = $health['checked_at']->timezone($tz)->format('d M Y, H:i').' '.$tz;
     $healthOverall = $health['overall'];
@@ -24,7 +25,7 @@
         'sync_failed' => ['variant' => 'fail', 'icon' => 'bi-x-circle-fill', 'text' => 'Sync Gagal'],
         'empty' => ['variant' => 'info', 'icon' => 'bi-inbox', 'text' => 'Row Kosong'],
         'never_synced' => ['variant' => 'warning', 'icon' => 'bi-clock-history', 'text' => 'Belum Pernah Sync'],
-        default => ['variant' => 'neutral', 'icon' => 'bi-plug', 'text' => 'Status: Belum Terhubung'],
+        default => ['variant' => 'neutral', 'icon' => 'bi-plug', 'text' => 'Belum Terhubung'],
     };
 
     $gscUnavailableNote = match ($gscState) {
@@ -32,84 +33,109 @@
         'syncing' => 'Sinkronisasi GSC sedang berjalan',
         'sync_failed' => 'Sinkronisasi terakhir gagal (lihat log sync)',
         'empty' => 'API berhasil, belum ada baris performa pada periode ini',
-        default => 'Data GSC belum tersedia (belum terhubung)',
+        default => 'Hubungkan Google Search Console untuk melihat data',
     };
 @endphp
 
 @section('content')
     <x-nb.page-header
-        title="Ringkasan Kondisi SEO & Performa Pencarian"
-        description="Pantau status aplikasi, koneksi Google Search Console, WordPress, skor audit SEO artikel internal, dan isu prioritas dalam satu tampilan terstruktur."
-        :accent="true"
+        title="Dashboard"
+        :description="! empty($activeWebsite) ? 'Ringkasan kesehatan SEO, isu prioritas, dan performa pencarian untuk '.$activeWebsite->name.' ('.$activeWebsite->domain.').' : 'Ringkasan kesehatan SEO, isu prioritas, dan performa pencarian workspace Anda.'"
     >
         <x-slot:badges>
-            <x-nb.badge :variant="$healthOverall['variant']">
-                {{ $healthOverall['status'] }}
+            <x-nb.badge :variant="$gscBadgeMeta['variant']" :icon="$gscBadgeMeta['icon']">
+                {{ $gscBadgeMeta['text'] }}
             </x-nb.badge>
+            @if ($isMasterAdmin)
+                <x-nb.badge :variant="$healthOverall['variant']">
+                    {{ $healthOverall['status'] }}
+                </x-nb.badge>
+            @endif
         </x-slot:badges>
 
-        <x-slot:meta>
-            <span>
-                <i class="bi bi-clock me-1" aria-hidden="true"></i>
-                Diperiksa: <strong class="text-dark">{{ $checkedAtFormatted }}</strong>
-            </span>
-            @if ($gsc['property_url'])
-                <span class="text-break">
-                    <i class="bi bi-globe2 me-1" aria-hidden="true"></i>
-                    Properti GSC: <strong class="text-dark">{{ $gsc['property_url'] }}</strong>
-                </span>
-            @endif
-        </x-slot:meta>
-
         <x-slot:actions>
-            <x-nb.button :href="route('monitoring.index')" size="sm" icon="bi-heart-pulse-fill">
-                System Health
+            @if ($isMasterAdmin)
+                <x-nb.button :href="route('monitoring.index')" size="sm" icon="bi-heart-pulse">
+                    System Health
+                </x-nb.button>
+            @endif
+            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
+                Pages &amp; Content
             </x-nb.button>
-            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text" class="d-none d-sm-inline-flex">
-                Article Management
-            </x-nb.button>
-            <x-nb.button :href="route('audits.index')" size="sm" icon="bi-search" class="d-none d-sm-inline-flex">
-                SEO Checker
-            </x-nb.button>
-            <x-nb.button :href="route('performance.index')" size="sm" variant="primary" icon="bi-graph-up-arrow">
-                GSC Performance
-            </x-nb.button>
+            @if ($gscState === 'disconnected' && ($isActiveCompanyAdmin ?? false) && ! empty($activeWebsite))
+                <x-nb.button :href="route('websites.show', ['website' => $activeWebsite, 'step' => 3])" size="sm" variant="primary" icon="bi-google">
+                    Hubungkan GSC
+                </x-nb.button>
+            @else
+                <x-nb.button :href="route('performance.index')" size="sm" variant="primary" icon="bi-graph-up-arrow">
+                    Search Performance
+                </x-nb.button>
+            @endif
         </x-slot:actions>
     </x-nb.page-header>
 
-    @if (isset($activeCompany) && $activeCompany)
-        <div class="nb-card mb-4">
-            <div class="nb-card-body py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <x-nb.badge variant="info" icon="bi-building">{{ $activeCompany->name }}</x-nb.badge>
-                    @if (! empty($activeWebsite))
-                        <x-nb.badge variant="neutral" icon="bi-globe2">{{ $activeWebsite->name }} ({{ $activeWebsite->domain }})</x-nb.badge>
-                    @endif
-                    @if (isset($companySubscription) && $companySubscription)
-                        <x-nb.badge :variant="$companySubscription->status->value === 'trial' ? 'warning' : 'pass'">
-                            {{ $companySubscription->plan?->name ?? 'Paket Aktif' }} &bull; {{ $companySubscription->status->label() }}
-                        </x-nb.badge>
-                        @if ($companySubscription->status->value === 'trial' && $companySubscription->trial_ends_at)
-                            <span class="small text-muted">
-                                Berakhir {{ $companySubscription->trial_ends_at->format('d M Y') }}
-                            </span>
-                        @endif
-                    @endif
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <a href="{{ route('seo-tools.index') }}" class="btn-nb btn-nb-sm">SEO Tools</a>
-                    @if ($isActiveCompanyAdmin ?? false)
-                        <a href="{{ route('websites.index') }}" class="btn-nb btn-nb-sm">Websites &amp; GSC</a>
-                        <a href="{{ route('company.subscription.index') }}" class="btn-nb btn-nb-sm">My Subscription</a>
-                    @endif
-                </div>
-            </div>
+    {{-- Top Above-the-Fold Executive KPI Strip (Always visible immediately on desktop & mobile) --}}
+    @php
+        $avgScore = $audit['average_score'] ?? null;
+        $criticalIssues = (int) ($audit['open_issues_by_severity']['critical'] ?? 0);
+    @endphp
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <x-nb.metric-card
+                label="Artikel Aktif"
+                :value="number_format($audit['total_articles'])"
+                icon="bi-file-earmark-text"
+                :source="number_format($audit['audited_articles']).' sudah diaudit'"
+            />
         </div>
+        <div class="col-6 col-xl-3">
+            <x-nb.metric-card
+                label="Rata-rata Skor SEO"
+                :value="$avgScore !== null ? number_format((float) $avgScore, 1) : '—'"
+                icon="bi-speedometer2"
+                :accent="$avgScore !== null ? 'primary' : 'none'"
+                :source="$avgScore !== null ? 'Audit HTML deterministik' : 'Belum ada audit selesai'"
+            />
+        </div>
+        <div class="col-6 col-xl-3">
+            <x-nb.metric-card
+                label="SEO Issues Terbuka"
+                :value="number_format($audit['open_issues_total'])"
+                icon="bi-exclamation-triangle"
+                :source="$criticalIssues > 0 ? number_format($criticalIssues).' kritikal perlu perhatian' : 'Prioritas audit terkini'"
+            />
+        </div>
+        <div class="col-6 col-xl-3">
+            <x-nb.metric-card
+                label="GSC Clicks"
+                :value="$gscMetrics ? number_format($gscMetrics['clicks']) : '—'"
+                icon="bi-cursor-fill"
+                :muted="$gscMetrics === null"
+                :source="$gscMetrics ? number_format($gscMetrics['impressions']).' impressions' : 'GSC belum terhubung'"
+            />
+        </div>
+    </div>
+
+    @if ($healthGoogle['needs_reauth'])
+        <x-nb.alert variant="fail" title="Koneksi Google Perlu Autentikasi Ulang" class="mb-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>{{ $healthGoogle['friendly_error'] }}</span>
+                @if (! empty($activeWebsite) && ($isActiveCompanyAdmin ?? $isMasterAdmin))
+                    <x-nb.button :href="route('websites.show', ['website' => $activeWebsite, 'step' => 3])" size="sm" variant="primary" icon="bi-google">
+                        Hubungkan Ulang
+                    </x-nb.button>
+                @elseif ($isMasterAdmin)
+                    <x-nb.button :href="route('google.connection.show')" size="sm" variant="primary" icon="bi-google">
+                        Hubungkan Ulang
+                    </x-nb.button>
+                @endif
+            </div>
+        </x-nb.alert>
     @endif
 
     @if (! empty($actionItems))
         <section aria-labelledby="heading-action-items" class="mb-4">
-            <x-nb.card title="Yang Perlu Dilakukan" subtitle="Tindakan prioritas berdasarkan kondisi website, koneksi GSC, dan hasil audit terbaru Anda.">
+            <x-nb.card title="Yang Perlu Dilakukan" subtitle="Tindakan prioritas berdasarkan kondisi website, koneksi GSC, dan hasil audit terbaru.">
                 <div class="d-flex flex-column gap-2">
                     @foreach ($actionItems as $item)
                         <div class="saas-action-item">
@@ -133,7 +159,8 @@
         </section>
     @endif
 
-    {{-- Section 0: Monitoring-First System & Integration Overview --}}
+    {{-- Section 0: Platform/Infrastructure Health Strip — STRICTLY Master Admin ONLY (Customers never see DB/Queue internals!) --}}
+    @if ($isMasterAdmin)
     <section aria-labelledby="heading-monitoring-overview" class="mb-4">
         <div class="nb-section-header">
             <div class="nb-section-heading">
@@ -142,7 +169,7 @@
                     <span>Monitoring Kondisi Sistem</span>
                 </h2>
                 <p class="nb-section-desc">
-                    Status langsung layanan aplikasi, koneksi Google Search Console, WordPress, dan antrean proses latar belakang.
+                    Status langsung layanan aplikasi, koneksi Google Search Console, WordPress, dan antrean proses latar belakang (Diperiksa: {{ $checkedAtFormatted }}).
                 </p>
             </div>
             <div class="nb-section-meta">
@@ -154,19 +181,6 @@
                 </a>
             </div>
         </div>
-
-        @if ($healthGoogle['needs_reauth'])
-            <x-nb.alert variant="fail" title="Koneksi Google Perlu Autentikasi Ulang" class="mb-3">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <span>{{ $healthGoogle['friendly_error'] }}</span>
-                    @if ($isAdmin)
-                        <x-nb.button :href="route('google.connection.show')" size="sm" variant="primary" icon="bi-google">
-                            Hubungkan Ulang
-                        </x-nb.button>
-                    @endif
-                </div>
-            </x-nb.alert>
-        @endif
 
         <div class="nb-health-strip">
             <div class="nb-health-tile nb-health-tile-{{ $healthDb['dot'] }}">
@@ -245,6 +259,7 @@
             </div>
         </div>
     </section>
+    @endif
 
     {{-- Section A: Google Search Console Performance (Terpisah tegas dari Internal SEO Audit) --}}
     <section aria-labelledby="heading-gsc" class="mb-4">

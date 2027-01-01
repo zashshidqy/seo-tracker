@@ -6,26 +6,82 @@
 
 @section('content')
     <x-nb.page-header
-        title="Article Management"
-        description="Kelola daftar artikel website perusahaan, sinkronkan Focus Keyword dari Yoast SEO WordPress, dan jalankan audit SEO per artikel."
-        :accent="true"
+        title="Pages & Content"
+        description="Kelola halaman dan artikel website, sinkronkan konten, dan pantau skor audit SEO."
     >
         <x-slot:meta>
             <span>
-                Published Posts Aktif:
+                Artikel Aktif:
                 <strong class="text-dark">{{ number_format($publishedPostsCount ?? 0) }}</strong>
             </span>
             @if (($nonPostHistoricalCount ?? 0) > 0)
                 <span>
-                    Histori Non-Post (dipisahkan):
+                    Histori Non-Post:
                     <strong class="text-dark">{{ number_format($nonPostHistoricalCount) }}</strong>
                 </span>
             @endif
-            <span>
-                Domain allowlist aktif:
-                <strong class="text-dark">{{ count($allowedHosts) > 0 ? implode(', ', $allowedHosts) : 'Belum diatur' }}</strong>
-            </span>
         </x-slot:meta>
+
+        @can('create', App\Models\Article::class)
+            <x-slot:actions>
+                <div class="dropdown">
+                    <button
+                        class="btn-nb btn-nb-sm dropdown-toggle"
+                        type="button"
+                        id="nbArticleBulkActions"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                    >
+                        <i class="bi bi-sliders2" aria-hidden="true"></i>
+                        <span>Import &amp; Sync</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end nb-dropdown p-2" aria-labelledby="nbArticleBulkActions" style="min-width: 240px;">
+                        <li>
+                            <form method="POST" action="{{ route('articles.sync-wordpress-posts') }}" data-submit-lock>
+                                @csrf
+                                <button type="submit" class="dropdown-item rounded" data-loading-text="Sinkronisasi Posts...">
+                                    <i class="bi bi-wordpress me-2" aria-hidden="true"></i>Sync WordPress Posts
+                                </button>
+                            </form>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item rounded" data-bs-toggle="modal" data-bs-target="#importCsvModal">
+                                <i class="bi bi-filetype-csv me-2" aria-hidden="true"></i>Import CSV
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item rounded" data-bs-toggle="modal" data-bs-target="#importSitemapModal">
+                                <i class="bi bi-diagram-3-fill me-2" aria-hidden="true"></i>Import Sitemap
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <form method="POST" action="{{ route('articles.sync-yoast-keywords') }}" data-submit-lock>
+                                @csrf
+                                <button type="submit" class="dropdown-item rounded" data-loading-text="Sinkronisasi Yoast...">
+                                    <i class="bi bi-key-fill me-2" aria-hidden="true"></i>
+                                    Sync Yoast Keyword{{ ($missingKeywordCount ?? 0) > 0 ? ' ('.$missingKeywordCount.' kosong)' : '' }}
+                                </button>
+                            </form>
+                        </li>
+                        @if (($untitledCount ?? 0) > 0)
+                            <li>
+                                <form method="POST" action="{{ route('articles.backfill-titles') }}" data-submit-lock>
+                                    @csrf
+                                    <button type="submit" class="dropdown-item rounded" data-loading-text="Mengambil Judul...">
+                                        <i class="bi bi-card-heading me-2" aria-hidden="true"></i>
+                                        Ambil Judul Kosong ({{ $untitledCount }})
+                                    </button>
+                                </form>
+                            </li>
+                        @endif
+                    </ul>
+                </div>
+                <x-nb.button :href="route('articles.create')" variant="primary" size="sm" icon="bi-plus-lg">
+                    Tambah Artikel
+                </x-nb.button>
+            </x-slot:actions>
+        @endcan
     </x-nb.page-header>
     @if (count($allowedHosts) === 0)
         <x-nb.alert variant="warning" title="Domain allowlist belum dikonfigurasi" class="mb-4">
@@ -79,65 +135,6 @@
             @endif
         </x-nb.card>
     @endif
-
-    @can('create', App\Models\Article::class)
-        <div class="nb-action-bar justify-content-start justify-content-md-end mb-3">
-            <x-nb.button :href="route('articles.create')" variant="primary" size="sm" icon="bi-plus-lg">
-                Tambah Artikel
-            </x-nb.button>
-            <form method="POST" action="{{ route('articles.sync-wordpress-posts') }}" data-submit-lock>
-                @csrf
-                <x-nb.button type="submit" size="sm" icon="bi-wordpress" loading-text="Sinkronisasi Posts...">
-                    Sync WordPress Posts
-                </x-nb.button>
-            </form>
-            <div class="dropdown">
-                <button
-                    class="btn-nb btn-nb-sm dropdown-toggle"
-                    type="button"
-                    id="nbArticleBulkActions"
-                    data-bs-toggle="dropdown"
-                    aria-expanded="false"
-                >
-                    <i class="bi bi-sliders2" aria-hidden="true"></i>
-                    <span>Import &amp; Sinkronisasi</span>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end nb-dropdown p-2" aria-labelledby="nbArticleBulkActions" style="min-width: 240px;">
-                    <li>
-                        <button type="button" class="dropdown-item rounded" data-bs-toggle="modal" data-bs-target="#importCsvModal">
-                            <i class="bi bi-filetype-csv me-2" aria-hidden="true"></i>Import CSV
-                        </button>
-                    </li>
-                    <li>
-                        <button type="button" class="dropdown-item rounded" data-bs-toggle="modal" data-bs-target="#importSitemapModal">
-                            <i class="bi bi-diagram-3-fill me-2" aria-hidden="true"></i>Import Sitemap
-                        </button>
-                    </li>
-                    <li><hr class="dropdown-divider my-1"></li>
-                    <li>
-                        <form method="POST" action="{{ route('articles.sync-yoast-keywords') }}" data-submit-lock>
-                            @csrf
-                            <button type="submit" class="dropdown-item rounded" data-loading-text="Sinkronisasi Yoast...">
-                                <i class="bi bi-key-fill me-2" aria-hidden="true"></i>
-                                Sync Yoast Keyword{{ ($missingKeywordCount ?? 0) > 0 ? ' ('.$missingKeywordCount.' kosong)' : '' }}
-                            </button>
-                        </form>
-                    </li>
-                    @if (($untitledCount ?? 0) > 0)
-                        <li>
-                            <form method="POST" action="{{ route('articles.backfill-titles') }}" data-submit-lock>
-                                @csrf
-                                <button type="submit" class="dropdown-item rounded" data-loading-text="Mengambil Judul...">
-                                    <i class="bi bi-card-heading me-2" aria-hidden="true"></i>
-                                    Ambil Judul Kosong ({{ $untitledCount }})
-                                </button>
-                            </form>
-                        </li>
-                    @endif
-                </ul>
-            </div>
-        </div>
-    @endcan
 
     <x-nb.table caption="Daftar artikel WordPress yang dimonitor">
         <x-slot:toolbar>
@@ -328,13 +325,10 @@
                         <x-nb.badge variant="neutral">Nonaktif</x-nb.badge>
                     @endif
                 </td>
-                <td class="text-end">
-                    <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
-                        <x-nb.button :href="route('articles.show', $article)" size="sm" icon="bi-eye">
-                            Detail
-                        </x-nb.button>
+                <td class="text-end text-nowrap">
+                    <div class="d-inline-flex align-items-center gap-1">
                         @can('audit', $article)
-                            <form method="POST" action="{{ route('articles.audits.store', $article) }}">
+                            <form method="POST" action="{{ route('articles.audits.store', $article) }}" class="m-0">
                                 @csrf
                                 <input type="hidden" name="run_mode" value="queue">
                                 <x-nb.button type="submit" variant="primary" size="sm" icon="bi-search">
@@ -342,20 +336,26 @@
                                 </x-nb.button>
                             </form>
                         @endcan
-                        @can('update', $article)
-                            <x-nb.button :href="route('articles.edit', $article)" size="sm" icon="bi-pencil-square">
-                                Edit
-                            </x-nb.button>
-                        @endcan
-                        @can('delete', $article)
-                            <form method="POST" action="{{ route('articles.destroy', $article) }}" data-confirm="Arsipkan artikel ini? Riwayat audit tetap dipertahankan.">
-                                @csrf
-                                @method('DELETE')
-                                <x-nb.button type="submit" variant="danger" size="sm" icon="bi-archive">
-                                    Arsipkan
-                                </x-nb.button>
-                            </form>
-                        @endcan
+                        <x-nb.action-menu label="Aksi untuk {{ $article->title ?: $article->normalized_url }}">
+                            <a href="{{ route('articles.show', $article) }}" class="dropdown-item">
+                                <i class="bi bi-eye" aria-hidden="true"></i> Detail &amp; Hasil Audit
+                            </a>
+                            @can('update', $article)
+                                <a href="{{ route('articles.edit', $article) }}" class="dropdown-item">
+                                    <i class="bi bi-pencil-square" aria-hidden="true"></i> Edit Artikel
+                                </a>
+                            @endcan
+                            @can('delete', $article)
+                                <li><hr class="dropdown-divider my-1"></li>
+                                <form method="POST" action="{{ route('articles.destroy', $article) }}" data-confirm="Arsipkan artikel ini? Riwayat audit tetap dipertahankan.">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="dropdown-item text-danger">
+                                        <i class="bi bi-archive" aria-hidden="true"></i> Arsipkan
+                                    </button>
+                                </form>
+                            @endcan
+                        </x-nb.action-menu>
                     </div>
                 </td>
             </tr>

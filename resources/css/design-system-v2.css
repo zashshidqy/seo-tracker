@@ -364,3 +364,184 @@ html, body {
         padding: 0.85rem;
     }
 }
+
+
+/* ============================================================================
+ * Linear / Stripe / Vercel Layout Precision Overhaul (Observed Real-Browser Fixes)
+ * ============================================================================ */
+
+/* 1. Borderless Linear-style Page Header (kills bulky outer card around page titles) */
+.nb-page-header,
+.nb-page-header-accent {
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 1px solid var(--v2-border) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 0 1rem 0 !important;
+    margin-bottom: 1.25rem !important;
+}
+
+.nb-page-header-title {
+    font-size: 1.35rem !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+    color: var(--v2-ink) !important;
+    line-height: 1.25 !important;
+}
+
+.nb-page-header-desc {
+    font-size: 0.875rem !important;
+    color: var(--v2-ink-muted) !important;
+    margin-top: 0.25rem !important;
+    max-width: 72ch;
+}
+
+/* 2. Crisp 56px Topbar (subtle breadcrumb context, no competing oversized H1) */
+.nb-topbar {
+    min-height: 56px !important;
+    padding-block: 0.5rem !important;
+}
+
+.nb-topbar .nb-breadcrumb {
+    font-size: 0.72rem !important;
+    color: var(--v2-ink-muted) !important;
+    margin-bottom: 0 !important;
+}
+
+.nb-topbar .nb-page-title {
+    font-size: 0.92rem !important;
+    font-weight: 700 !important;
+    color: var(--v2-ink) !important;
+    line-height: 1.2 !important;
+}
+
+/* 3. Eliminate unnecessary inner vertical scrollbars on tables */
+.nb-table-wrap,
+.nb-table-responsive,
+.nb-sticky-table-wrap,
+.table-responsive {
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    max-height: none !important;
+}
+
+.table-responsive > .table,
+.nb-table-wrap > .table,
+.nb-sticky-table-wrap > .table {
+    margin-bottom: 0 !important;
+}
+
+.nb-table-card {
+    background: var(--v2-surface) !important;
+    border: 1px solid var(--v2-border) !important;
+    border-radius: var(--v2-radius-md) !important;
+    box-shadow: var(--v2-shadow-xs) !important;
+}
+
+/* 4. Subtle dark scrollbar on Master Admin dark-slate sidebar */
+.ma-sidebar .nb-sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.ma-sidebar .nb-sidebar-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.ma-sidebar .nb-sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.ma-sidebar .nb-sidebar-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.28);
+    border-radius: 999px;
+}
+
+.ma-sidebar .nb-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.48);
+}
+
+/* 5. Linear-style compact action rows (Dashboard Priority Queue) */
+.saas-action-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.875rem;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--v2-border);
+    border-radius: var(--v2-radius-sm);
+    background: var(--v2-surface);
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.saas-action-item:hover {
+    border-color: var(--v2-border-strong);
+    background: #fcfdff;
+}
+
+@media (max-width: 639.98px) {
+    .saas-action-item {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
+/* 6. Fix Mobile More Sheet account card flex overflow */
+.nb-sheet-account {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.65rem !important;
+    flex-wrap: wrap !important;
+    padding: 0.75rem !important;
+    border: 1px solid var(--v2-border) !important;
+    border-radius: var(--v2-radius-sm) !important;
+    background: var(--v2-bg) !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+}
+
+.nb-sheet-account > .min-w-0 {
+    flex: 1 1 170px;
+    min-width: 0;
+}
+
+/* 7. Neutral rule pill for SEO Issues (replaces jarring pink monospace code) */
+.v2-rule-tag {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.72rem;
+    color: var(--v2-ink-secondary);
+    background: var(--v2-surface-muted);
+    border: 1px solid var(--v2-border);
+    border-radius: 4px;
+    padding: 0.08rem 0.4rem;
+}
+
+/* 8. Master Admin Plans & Entity Cards cleaner Stripe rhythm */
+.saas-entity-card {
+    background: var(--v2-surface) !important;
+    border: 1px solid var(--v2-border) !important;
+    border-radius: var(--v2-radius-md) !important;
+    box-shadow: var(--v2-shadow-xs) !important;
+}
+
+.saas-entity-card:hover {
+    border-color: var(--v2-border-strong) !important;
+    box-shadow: var(--v2-shadow-sm) !important;
+}
+
+.saas-limit-pill {
+    background: var(--v2-bg) !important;
+    border: 1px solid var(--v2-border) !important;
+    border-radius: var(--v2-radius-sm) !important;
+}
+
+/* 9. Wider sidebar slightly so labels never truncate awkwardly */
+@media (min-width: 992px) {
+    .nb-sidebar {
+        width: 256px !important;
+        min-width: 256px !important;
+    }
+}

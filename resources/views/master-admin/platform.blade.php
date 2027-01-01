@@ -11,7 +11,7 @@
 
     <div class="row g-3">
         <div class="col-12 col-md-6">
-            <x-nb.card title="Transactional Email Provider (OTP &amp; Notifikasi)">
+            <x-nb.card title="Transactional Email Provider (OTP & Notifikasi)">
                 <p class="small text-muted mb-3">
                     Driver aktif: <strong>{{ strtoupper($emailConfig['provider']) }}</strong> &bull;
                     From: <strong>{{ $emailConfig['from_address'] }}</strong>
@@ -21,7 +21,7 @@
         </div>
 
         <div class="col-12 col-md-6">
-            <x-nb.card title="Google Search Console &amp; Service Account Global">
+            <x-nb.card title="Google Search Console & Service Account Global">
                 <p class="small text-muted mb-3">
                     Kelola kredensial Service Account global atau koneksi OAuth Google Search Console tingkat sistem.
                 </p>
@@ -30,7 +30,7 @@
         </div>
 
         <div class="col-12 col-md-6">
-            <x-nb.card title="Global Settings, Maintenance Mode &amp; Crawler">
+            <x-nb.card title="Global Settings, Maintenance Mode & Crawler">
                 <p class="small text-muted mb-3">
                     Mode langganan aktif: <x-nb.badge variant="info">{{ strtoupper($subscriptionMode->value) }}</x-nb.badge> &bull;
                     Payment Gateway: <strong>{{ $paymentGateway->providerName() }}</strong>
@@ -56,7 +56,7 @@
         </div>
 
         <div class="col-12">
-            <x-nb.card title="Automatic On-Demand Article Audit &amp; Queue Controls" subtitle="Mengatur audit otomatis saat artikel dibuka, freshness TTL, deduplikasi job, dan batas concurrency server.">
+            <x-nb.card title="Automatic On-Demand Article Audit & Queue Controls" subtitle="Mengatur audit otomatis saat artikel dibuka, freshness TTL, deduplikasi job, dan batas concurrency server.">
                 <form method="POST" action="{{ route('master-admin.platform.audit-settings.update') }}" class="row g-3" data-submit-lock>
                     @csrf
                     @method('PUT')

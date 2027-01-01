@@ -262,7 +262,7 @@
         </div>
 
         {{-- Filter & Search --}}
-        <x-nb.card title="Filter &amp; Pencarian Keyword" class="mb-4">
+        <x-nb.card title="Filter & Pencarian Keyword" class="mb-4">
             <form method="GET" action="{{ route('keywords.index') }}" class="row g-3 align-items-end">
                 <input type="hidden" name="device" value="{{ $activeDevice }}">
                 <input type="hidden" name="country" value="{{ $activeCountry }}">

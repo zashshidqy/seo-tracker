@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Tim Perusahaan')
+@section('breadcrumb', 'SEO TRACKER / Team Members')
+@section('page_title', 'Team Members')
 
 @section('content')
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">

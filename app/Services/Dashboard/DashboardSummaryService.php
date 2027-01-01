@@ -194,10 +194,15 @@ class DashboardSummaryService
             static fn (Audit $audit): bool => $audit->status === AuditStatus::Partial || $audit->isProvisional()
         );
 
+        $averageScoreRaw = Audit::query()
+            ->whereNotNull('seo_score')
+            ->avg('seo_score');
+
         return [
             'total_articles' => $totalArticles,
             'audited_articles' => $auditedArticles,
             'total_audits' => $totalAudits,
+            'average_score' => $averageScoreRaw !== null ? round((float) $averageScoreRaw, 1) : null,
             'open_issues_total' => array_sum($openBySeverity),
             'open_issues_by_severity' => $openBySeverity,
             'recent_audits' => $recentAudits,

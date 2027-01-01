@@ -137,7 +137,9 @@
                                 @if ($plan->is_internal_plan)
                                     <div class="saas-entity-card-price">Internal <small>· Exempt</small></div>
                                 @elseif ($plan->is_trial_plan)
-                                    <div class="saas-entity-card-price">Gratis <small>/ {{ $plan->trial_days ?: 14 }} hari</small></div>
+                                    <div class="saas-entity-card-price">Gratis <small>/ {{ $plan->trial_days ?: 7 }} hari</small></div>
+                                @elseif ($plan->status === 'draft' && (int) $plan->price_amount === 0)
+                                    <div class="saas-entity-card-price text-muted fs-5">Harga Belum Diatur</div>
                                 @else
                                     <div class="saas-entity-card-price">
                                         Rp {{ number_format((int) $plan->price_amount) }}

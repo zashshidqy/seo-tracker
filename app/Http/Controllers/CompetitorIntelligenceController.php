@@ -539,8 +539,12 @@ class CompetitorIntelligenceController extends Controller
 
     private function canMutate(?User $user): bool
     {
-        if ($user === null) {
+        if ($user === null || ! $user->isActive()) {
             return false;
+        }
+
+        if ($user->isMasterAdmin() || $user->isCompanyAdmin()) {
+            return true;
         }
 
         return in_array($user->role, [UserRole::Admin, UserRole::SeoStaff], true);

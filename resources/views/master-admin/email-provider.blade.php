@@ -186,7 +186,7 @@
     @elseif ($activeTab === 'test')
         <div class="row g-3">
             <div class="col-12 col-lg-6">
-                <x-nb.card title="Test Koneksi &amp; Kirim Email Uji">
+                <x-nb.card title="Test Koneksi & Kirim Email Uji">
                     <form method="POST" action="{{ route('master-admin.email-provider.test-connection') }}" class="mb-3 pb-3 border-bottom" data-submit-lock>
                         @csrf
                         <p class="small text-muted mb-2">Verifikasi koneksi ke server SMTP atau validitas API key provider aktif.</p>

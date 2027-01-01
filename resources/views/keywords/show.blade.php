@@ -162,7 +162,7 @@
                                 <x-nb.state
                                     variant="empty"
                                     icon="bi-link-45deg"
-                                    title="Belum ada data URL pada periode &amp; perangkat ini"
+                                    title="Belum ada data URL pada periode & perangkat ini"
                                     description="Jalankan sinkronisasi pada menu Article Performance untuk memuat rincian per URL artikel."
                                 />
                             </td>
@@ -175,7 +175,7 @@
 
     {{-- Historical Chart --}}
     @if (count($trend['rows']) > 0)
-        <x-nb.card title="Grafik Historis Clicks &amp; Impressions (GSC)" class="mb-4">
+        <x-nb.card title="Grafik Historis Clicks & Impressions (GSC)" class="mb-4">
             <div class="nb-chart-box">
                 <canvas data-gsc-trend-chart='@json($chartPayload)' aria-label="Grafik historis query {{ $detail['query'] }}"></canvas>
             </div>

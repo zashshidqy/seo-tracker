@@ -43,7 +43,7 @@
     </div>
 
     {{-- 1. COMPARISON OVERVIEW & SEO TECHNICAL TABLE --}}
-    <x-nb.card title="Comparison Overview &amp; Technical SEO Signals" subtitle="Nilai yang tidak dapat diakses ditampilkan jujur sebagai Could Not Be Crawled / Not Detected / Not Available." class="mb-4">
+    <x-nb.card title="Comparison Overview & Technical SEO Signals" subtitle="Nilai yang tidak dapat diakses ditampilkan jujur sebagai Could Not Be Crawled / Not Detected / Not Available." class="mb-4">
         <div class="table-responsive">
             <table class="table table-bordered align-top mb-0 small">
                 <thead class="table-light">
@@ -197,7 +197,7 @@
         </div>
 
         <div class="col-12 col-lg-6">
-            <x-nb.card title="Potential Content Gap &amp; Kekurangan Dibanding Kompetitor" class="h-100">
+            <x-nb.card title="Potential Content Gap & Kekurangan Dibanding Kompetitor" class="h-100">
                 @if (empty($signals['gaps']))
                     <p class="small text-muted mb-0">Tidak terdeteksi gap struktural utama dibandingkan kompetitor yang berhasil di-crawl.</p>
                 @else

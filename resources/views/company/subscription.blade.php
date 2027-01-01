@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Langganan & Kuota Perusahaan')
+@section('breadcrumb', 'SEO TRACKER / Subscription')
 @section('page_title', 'My Subscription')
 
 @section('content')
@@ -119,7 +120,7 @@
             </div>
         @endif
 
-        @if ($subscription && ! $subscription->is_internal_exempt)
+        @if ($subscription && ! $subscription->is_internal_exempt && $subscription->status->value === 'active')
             <div class="mt-3">
                 <form method="POST" action="{{ route('company.subscription.change') }}" data-confirm="Batalkan perpanjangan langganan? Seluruh data historis perusahaan Anda tetap disimpan." data-submit-lock>
                     @csrf

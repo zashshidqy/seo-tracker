@@ -119,8 +119,9 @@
                 <td><x-nb.badge :variant="$sevVariant">{{ $issue->severity?->label() }}</x-nb.badge></td>
                 <td>
                     <div class="fw-bold">{{ $issue->title }}</div>
-                    <div class="small text-muted">
-                        <code>{{ $issue->issue_key }}</code> — {{ $issue->audit?->article?->title ?: $issue->audit?->article?->normalized_url }}
+                    <div class="small text-muted d-flex flex-wrap align-items-center gap-1 mt-1">
+                        <span class="v2-rule-tag">{{ $issue->rule_code ?: $issue->issue_key }}</span>
+                        <span>{{ $issue->audit?->article?->title ?: $issue->audit?->article?->normalized_url }}</span>
                     </div>
                 </td>
                 <td><x-nb.badge :variant="$statusVariant">{{ $issue->status?->label() }}</x-nb.badge></td>

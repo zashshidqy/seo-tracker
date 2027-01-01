@@ -88,7 +88,7 @@
     if ($featureRankingBeta) {
         $searchItems[] = ['label' => 'Rank Tracking', 'route' => 'ranking-monitor.index', 'icon' => 'bi-bar-chart-steps', 'active' => $navActive['ranking_monitor'], 'badge' => 'BETA'];
     }
-    $searchItems[] = ['label' => 'Competitor Intelligence', 'route' => 'competitors.index', 'icon' => 'bi-binoculars', 'active' => $navActive['competitors']];
+    $searchItems[] = ['label' => 'Competitors', 'route' => 'competitors.index', 'icon' => 'bi-binoculars', 'active' => $navActive['competitors']];
     if ($featureKeywordMonitor) {
         $searchItems[] = ['label' => 'Keyword Monitor', 'route' => 'keywords.index', 'icon' => 'bi-binoculars-fill', 'active' => $navActive['keyword_monitor'], 'badge' => 'GSC'];
     }

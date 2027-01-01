@@ -15,7 +15,7 @@
 
     <div class="row g-3">
         <div class="col-12 col-lg-8">
-            <x-nb.card title="Profil &amp; Preferensi Workspace">
+            <x-nb.card title="Profil & Preferensi Workspace">
                 @php $prefs = is_array($company->settings) ? $company->settings : []; @endphp
                 <form method="POST" action="{{ route('company.settings.update') }}" data-submit-lock>
                     @csrf
@@ -54,7 +54,7 @@
         </div>
 
         <div class="col-12 col-lg-4">
-            <x-nb.card title="Portabilitas &amp; Isolasi Data">
+            <x-nb.card title="Portabilitas & Isolasi Data">
                 <p class="small text-muted">
                     Seluruh data website, artikel, audit SEO, dan keyword Anda terisolasi khusus untuk perusahaan <strong>{{ $company->name }}</strong>.
                 </p>

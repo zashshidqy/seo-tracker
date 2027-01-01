@@ -55,7 +55,7 @@
         </div>
 
         <div class="col-12 col-md-4">
-            <x-nb.card title="Antrean &amp; Infrastruktur">
+            <x-nb.card title="Antrean & Infrastruktur">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="small text-muted">Pending Jobs</span>
                     <span class="fw-bold">{{ $metrics['pending_jobs'] }}</span>
@@ -132,11 +132,13 @@
                     <ul class="list-unstyled mb-0 small">
                         @foreach ($recentLogs as $log)
                             <li class="py-2 border-bottom">
-                                <div class="d-flex justify-content-between gap-2">
-                                    <strong class="text-break">{{ $log->action }}</strong>
-                                    <span class="text-muted text-nowrap">{{ $log->created_at?->diffForHumans() }}</span>
+                                <div class="d-flex justify-content-between align-items-baseline gap-2">
+                                    <strong class="text-truncate" title="{{ $log->action }}">
+                                        {{ \Illuminate\Support\Str::of((string) $log->action)->replace(['master_admin.', '.', '_'], ['', ' · ', ' '])->title() }}
+                                    </strong>
+                                    <span class="text-muted text-nowrap flex-shrink-0">{{ $log->created_at?->diffForHumans() }}</span>
                                 </div>
-                                <div class="text-muted">
+                                <div class="text-muted text-truncate">
                                     {{ $log->user?->name ?? 'System' }}
                                     @if ($log->company)
                                         &bull; {{ $log->company->name }}

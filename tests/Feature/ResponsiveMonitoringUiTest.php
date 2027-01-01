@@ -150,12 +150,17 @@ class ResponsiveMonitoringUiTest extends TestCase
         $mgmtDashboard->assertSee('nb-mobile-nav', false);
         $mgmtDashboard->assertSee('nbMobileSeoToolsSheet', false);
         $mgmtDashboard->assertSee('nbMobileMoreSheet', false);
-        $mgmtDashboard->assertSee('nb-health-strip', false);
+        $mgmtDashboard->assertSee('Rata-rata Skor SEO');
+        $mgmtDashboard->assertDontSee('nb-health-strip', false);
         $mgmtDashboard->assertDontSee('Google Connection');
         $mgmtDashboard->assertDontSee('User Management');
         $mgmtDashboard->assertDontSee('<span class="nb-sidebar-text">Settings</span>', false);
         $mgmtDashboard->assertDontSee('Status Konfigurasi Sistem');
         $mgmtDashboard->assertSee('Ringkasan Ranking &amp; Aksi Cepat', false);
+
+        $this->actingAs($admin)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('nb-health-strip', false);
 
         $this->actingAs($admin)->get(route('articles.index'))
             ->assertOk()

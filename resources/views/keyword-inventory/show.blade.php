@@ -318,7 +318,7 @@
             </x-nb.alert>
         @endif
 
-        <x-nb.card title="SERP Results &amp; Competitor Pages" :subtitle="$latestSnapshot ? 'Snapshot terakhir: '.$latestSnapshot->checked_at?->timezone(config('app.timezone'))->format('d M Y H:i').' · '.$latestSnapshot->country.' · '.ucfirst($latestSnapshot->device).' · Provider: '.$latestSnapshot->provider : 'Belum ada snapshot tersimpan untuk keyword ini.'" class="mb-4">
+        <x-nb.card title="SERP Results & Competitor Pages" :subtitle="$latestSnapshot ? 'Snapshot terakhir: '.$latestSnapshot->checked_at?->timezone(config('app.timezone'))->format('d M Y H:i').' · '.$latestSnapshot->country.' · '.ucfirst($latestSnapshot->device).' · Provider: '.$latestSnapshot->provider : 'Belum ada snapshot tersimpan untuk keyword ini.'" class="mb-4">
             <x-slot:headerActions>
                 @php
                     $counts = $serpGroupCounts ?? [];
