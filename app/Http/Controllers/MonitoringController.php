@@ -10,6 +10,8 @@ class MonitoringController extends Controller
 {
     public function index(Request $request, SystemHealthService $healthService): View
     {
+        abort_unless($request->user()?->isMasterAdmin() ?? false, 403);
+
         return view('monitoring.index', [
             'user' => $request->user(),
             'health' => $healthService->snapshot(),

@@ -79,7 +79,7 @@
         @elseif ($step === 2)
             <x-nb.card title="Langkah 2: Mulai Free Trial untuk {{ $company->name }}" :accent="true">
                 <p class="small text-muted mb-3">
-                    Aktifkan masa percobaan <strong>Free Trial 14 hari</strong> tanpa kartu kredit untuk langsung menguji Audit SEO, Website Connections, dan Google Search Console.
+                    Aktifkan masa percobaan <strong>Free Trial {{ $trialPlan?->trial_days ?: 7 }} hari</strong> tanpa kartu kredit untuk langsung menguji Audit SEO, Website Connections, dan Google Search Console.
                 </p>
 
                 <div class="row g-3">

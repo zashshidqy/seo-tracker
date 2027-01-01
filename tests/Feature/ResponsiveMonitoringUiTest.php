@@ -19,18 +19,19 @@ class ResponsiveMonitoringUiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_monitoring_page_is_accessible_by_all_authenticated_roles(): void
+    public function test_monitoring_page_is_restricted_to_master_admin_only(): void
     {
-        foreach ([UserRole::Admin, UserRole::SeoStaff, UserRole::Management] as $role) {
-            $user = User::factory()->create(['role' => $role]);
+        $masterAdmin = User::factory()->masterAdmin()->create();
+        $this->actingAs($masterAdmin)->get(route('monitoring.index'))
+            ->assertOk()
+            ->assertSee('System Health')
+            ->assertSee('Monitoring Koneksi Google Search Console')
+            ->assertSee('Status Komponen Sistem')
+            ->assertSee('Terakhir diperiksa:');
 
-            $response = $this->actingAs($user)->get(route('monitoring.index'));
-
-            $response->assertOk();
-            $response->assertSee('System Health');
-            $response->assertSee('Monitoring Koneksi Google Search Console');
-            $response->assertSee('Status Komponen Sistem');
-            $response->assertSee('Terakhir diperiksa:');
+        foreach ([UserRole::SeoStaff, UserRole::Management] as $role) {
+            $customer = User::factory()->create(['role' => $role]);
+            $this->actingAs($customer)->get(route('monitoring.index'))->assertForbidden();
         }
     }
 

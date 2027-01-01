@@ -128,9 +128,13 @@ class OnboardingController extends Controller
         }
 
         $user = $request->user();
+        if (! $user->hasVerifiedEmail() && ! $user->isMasterAdmin()) {
+            return redirect()->route('verification.otp.show');
+        }
+
         $company = $this->tenantContext->resolveActiveCompany($user, $request);
         if ($company === null) {
-            return redirect()->route('onboarding.index')->with('error', 'Buat perusahaan terlebih dahulu.');
+            return redirect()->route('onboarding.index')->with('error', 'Buat perusahaan terlebih dahulu (Langkah 1).');
         }
 
         $validated = $request->validate([
@@ -191,9 +195,18 @@ class OnboardingController extends Controller
     public function storeWebsite(Request $request): RedirectResponse
     {
         $user = $request->user();
+        if (! $user->hasVerifiedEmail() && ! $user->isMasterAdmin()) {
+            return redirect()->route('verification.otp.show');
+        }
+
         $company = $this->tenantContext->resolveActiveCompany($user, $request);
         if ($company === null) {
-            return redirect()->route('onboarding.index')->with('error', 'Buat perusahaan terlebih dahulu.');
+            return redirect()->route('onboarding.index')->with('error', 'Buat perusahaan terlebih dahulu (Langkah 1).');
+        }
+
+        $subscription = $this->entitlements->resolveForCompany($company);
+        if ($subscription === null) {
+            return redirect()->route('onboarding.index')->with('error', 'Pilih paket Free Trial terlebih dahulu (Langkah 2) sebelum menambahkan website.');
         }
 
         $limitCheck = $this->entitlements->checkLimit($company, 'max_websites', $company->websites()->count());

@@ -31,9 +31,9 @@ class DashboardController extends Controller
         WebsiteAccessService $websiteAccess,
     ): View {
         $user = $request->user();
-        $summary = $summaryService->getSummary();
         $activeCompany = $tenantContext->resolveActiveCompany($user, $request);
         $activeWebsite = $websiteAccess->resolveSelectedWebsite($request);
+        $summary = $summaryService->getSummary($activeCompany, $activeWebsite);
         $canManageWebsite = $websiteAccess->canManage($user, $activeWebsite);
 
         // Build honest, actionable "Yang Perlu Dilakukan" checklist from actual DB state

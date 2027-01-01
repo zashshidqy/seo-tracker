@@ -26,11 +26,11 @@ class DashboardSummaryService
      *
      * @return array<string, mixed>
      */
-    public function getSummary(): array
+    public function getSummary(?Company $company = null, ?Website $website = null): array
     {
         return [
-            'gsc' => $this->buildGscSummary(),
-            'audit' => $this->buildAuditSummary(),
+            'gsc' => $this->buildGscSummary($company, $website),
+            'audit' => $this->buildAuditSummary($company, $website),
             'system' => $this->buildSystemSummary(),
         ];
     }
@@ -57,12 +57,22 @@ class DashboardSummaryService
     /**
      * @return array<string, mixed>
      */
-    private function buildGscSummary(): array
+    private function buildGscSummary(?Company $company = null, ?Website $website = null): array
     {
-        $connection = GscConnection::query()
-            ->whereNull('disconnected_at')
-            ->latest('connected_at')
-            ->first();
+        $connection = null;
+        if ($website !== null && $website->gsc_connection_id !== null) {
+            $connection = GscConnection::query()
+                ->where('id', $website->gsc_connection_id)
+                ->whereNull('disconnected_at')
+                ->first();
+        }
+        if ($connection === null) {
+            $connection = GscConnection::query()
+                ->when($company !== null, fn ($q) => $q->where('company_id', $company->id))
+                ->whereNull('disconnected_at')
+                ->latest('connected_at')
+                ->first();
+        }
 
         if ($connection === null) {
             return [
@@ -74,22 +84,35 @@ class DashboardSummaryService
             ];
         }
 
-        $latestRun = GscSyncRun::query()
+        $runs = GscSyncRun::query()
             ->where('connection_id', $connection->id)
             ->latest('id')
-            ->first();
+            ->limit(25)
+            ->get();
+
+        $latestRun = $runs->first();
 
         if ($latestRun === null) {
             return [
                 'state' => 'never_synced',
                 'connected' => true,
-                'property_url' => $connection->property_url,
+                'property_url' => $website?->gsc_property_url ?: $connection->property_url,
                 'last_sync_run' => null,
                 'metrics' => null,
             ];
         }
 
-        if (in_array($latestRun->status, [SyncStatus::Queued, SyncStatus::Running], true)) {
+        // Prefer completed/partial page or daily run over query-only runs (Google anonymizes long-tail queries)
+        $preferredCompleted = $runs->first(
+            static fn (GscSyncRun $run): bool => in_array($run->status, [SyncStatus::Completed, SyncStatus::Partial], true)
+                && in_array($run->dimension_schema, [['page'], ['date']], true)
+        ) ?? $runs->first(
+            static fn (GscSyncRun $run): bool => in_array($run->status, [SyncStatus::Completed, SyncStatus::Partial], true)
+        );
+
+        if ($preferredCompleted !== null) {
+            $latestRun = $preferredCompleted;
+        } elseif (in_array($latestRun->status, [SyncStatus::Queued, SyncStatus::Running], true)) {
             return [
                 'state' => 'syncing',
                 'connected' => true,
@@ -159,18 +182,30 @@ class DashboardSummaryService
     /**
      * @return array<string, mixed>
      */
-    private function buildAuditSummary(): array
+    private function buildAuditSummary(?Company $company = null, ?Website $website = null): array
     {
-        $totalArticles = Article::query()->publishedPosts()->count();
-        $auditedArticles = Article::query()
-            ->publishedPosts()
+        $articlesBase = Article::query()
+            ->when($company !== null, fn ($q) => $q->where('company_id', $company->id))
+            ->when($website !== null, function ($q) use ($website): void {
+                $q->where(function ($sub) use ($website): void {
+                    $sub->where('website_id', $website->id)->orWhereNull('website_id');
+                });
+            })
+            ->publishedPosts();
+
+        $totalArticles = (clone $articlesBase)->count();
+        $auditedArticles = (clone $articlesBase)
             ->whereHas('audits')
             ->count();
-        $totalAudits = Audit::query()->count();
+
+        $auditsBase = Audit::query()
+            ->when($company !== null, fn ($q) => $q->where('company_id', $company->id));
+        $totalAudits = (clone $auditsBase)->count();
 
         $openStatuses = [IssueStatus::Open->value, IssueStatus::InProgress->value];
 
         $severityCounts = SeoIssue::query()
+            ->when($company !== null, fn ($q) => $q->where('company_id', $company->id))
             ->selectRaw('severity, COUNT(*) as aggregate_count')
             ->whereIn('status', $openStatuses)
             ->groupBy('severity')
@@ -184,7 +219,7 @@ class DashboardSummaryService
         ];
 
         /** @var Collection<int, Audit> $recentAudits */
-        $recentAudits = Audit::query()
+        $recentAudits = (clone $auditsBase)
             ->with('article:id,title,normalized_url')
             ->latest('id')
             ->limit(5)
@@ -194,7 +229,7 @@ class DashboardSummaryService
             static fn (Audit $audit): bool => $audit->status === AuditStatus::Partial || $audit->isProvisional()
         );
 
-        $averageScoreRaw = Audit::query()
+        $averageScoreRaw = (clone $auditsBase)
             ->whereNotNull('seo_score')
             ->avg('seo_score');
 
