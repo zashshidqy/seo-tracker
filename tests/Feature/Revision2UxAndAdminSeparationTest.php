@@ -161,12 +161,12 @@ class Revision2UxAndAdminSeparationTest extends TestCase
             'created_by' => $owner->id,
         ]);
 
-        // Dashboard renders "Yang Perlu Dilakukan" with actionable verification & GSC CTAs
+        // Dashboard renders executive organic KPIs + GSC connection CTA + compact Site Health
         $dash = $this->actingAs($owner)->get(route('dashboard'));
         $dash->assertOk();
-        $dash->assertSee('Yang Perlu Dilakukan');
-        $dash->assertSee('Verifikasi kepemilikan Action Flow Web');
+        $dash->assertSee('Organic Search Performance');
         $dash->assertSee('Hubungkan Google Search Console');
+        $dash->assertSee('Site Health');
 
         // Website detail clearly separates Website Connection vs Google Search Console
         $this->actingAs($owner)->get(route('websites.show', $website))

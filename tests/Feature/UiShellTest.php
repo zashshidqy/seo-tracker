@@ -138,16 +138,15 @@ class UiShellTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('GSC: Terhubung');
-        $response->assertSee('sc-domain:demo.example.test');
-        $response->assertSee('100');
-        $response->assertSee('2,000');
-        $response->assertSee('5.00%');
-        $response->assertSee('6.00');
-        $response->assertSee('Panduan Technical SEO WordPress');
-        $response->assertSee('Provisional');
-        $response->assertSee('72%');
+        $response->assertSee('Organic Clicks');
+        $response->assertSee('Site Health');
         $response->assertDontSee('never-render-this-token-in-html');
         $response->assertDontSee('never-render-this-refresh-token');
+
+        $auditHub = $this->actingAs($admin)->get(route('seo-analysis.index'));
+        $auditHub->assertOk();
+        $auditHub->assertSee('Panduan Technical SEO WordPress');
+        $auditHub->assertSee('72%');
     }
 
     public function test_dashboard_distinguishes_gsc_sync_failure_from_zero_metrics(): void
@@ -167,7 +166,7 @@ class UiShellTest extends TestCase
         $response = $this->actingAs($staff)->get(route('dashboard'));
 
         $response->assertOk();
-        $response->assertSee('Sync Gagal');
+        $response->assertSee('Sinkronisasi Google Search Console Gagal');
         $response->assertSee('Akses properti GSC ditolak oleh Google API.');
     }
 

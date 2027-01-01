@@ -137,14 +137,16 @@ class WebsiteGoogleWizardController extends Controller
         $connection = $this->connectionService->activeConnection($website->company, $website);
         Gate::authorize('sync', [GscConnection::class, $connection]);
 
-        $returnToSeoAnalysis = $request->input('return_to') === 'seo_analysis';
-        $targetRoute = $request->input('return_to') === 'overview'
+        $returnTo = (string) $request->input('return_to', '');
+        $targetRoute = $returnTo === 'overview'
             ? ['website' => $website, 'view' => 'overview']
             : ['website' => $website, 'step' => 3];
 
-        $redirectToTarget = static fn (): RedirectResponse => $returnToSeoAnalysis
-            ? redirect()->route('seo-analysis.index')
-            : redirect()->route('websites.show', $targetRoute);
+        $redirectToTarget = static fn (): RedirectResponse => match ($returnTo) {
+            'dashboard' => redirect()->route('dashboard'),
+            'seo_analysis' => redirect()->route('seo-analysis.index'),
+            default => redirect()->route('websites.show', $targetRoute),
+        };
 
         if ($connection === null || blank($website->gsc_property_url)) {
             return $redirectToTarget()

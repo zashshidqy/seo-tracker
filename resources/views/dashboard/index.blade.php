@@ -5,130 +5,249 @@
 @section('page_title', 'Dashboard')
 
 @php
-    $isMasterAdmin = $user?->isMasterAdmin() ?? false;
-    $isAdmin = $isMasterAdmin;
+    use App\Enums\PeriodPreset;
+
+    $gscStatus = $dashboard['gsc_status'];
+    $gscState = $dashboard['gsc_state'];
+    $kpis = $dashboard['kpis'];
+    $chart = $dashboard['chart'];
+    $siteHealth = $dashboard['site_health'];
+    $filters = $dashboard['filters'];
     $tz = (string) config('app.timezone', 'Asia/Jakarta');
-    $checkedAtFormatted = $health['checked_at']->timezone($tz)->format('d M Y, H:i').' '.$tz;
-    $healthOverall = $health['overall'];
-    $healthGoogle = $health['google'];
-    $healthWordPress = $health['wordpress'];
-    $healthQueue = $health['queue'];
-    $healthDb = $health['database'];
 
-    $gscState = $gsc['state'];
-    $gscMetrics = $gsc['metrics'];
+    $lastSyncedLabel = filled($dashboard['last_synced_at'])
+        ? \Carbon\CarbonImmutable::parse($dashboard['last_synced_at'])->setTimezone($tz)->format('d M Y, H:i')
+        : null;
 
-    $gscBadgeMeta = match ($gscState) {
-        'available' => ['variant' => 'pass', 'icon' => 'bi-check-circle-fill', 'text' => 'Data GSC Tersedia'],
-        'partial' => ['variant' => 'warning', 'icon' => 'bi-exclamation-triangle-fill', 'text' => 'Sync Parsial'],
-        'syncing' => ['variant' => 'info', 'icon' => 'bi-arrow-repeat', 'text' => 'Sync Berjalan'],
-        'sync_failed' => ['variant' => 'fail', 'icon' => 'bi-x-circle-fill', 'text' => 'Sync Gagal'],
-        'empty' => ['variant' => 'info', 'icon' => 'bi-inbox', 'text' => 'Row Kosong'],
-        'never_synced' => ['variant' => 'warning', 'icon' => 'bi-clock-history', 'text' => 'Belum Pernah Sync'],
-        default => ['variant' => 'neutral', 'icon' => 'bi-plug', 'text' => 'Belum Terhubung'],
+    $statusDotClass = match (true) {
+        ($gscStatus['connected'] ?? false) => 'is-connected',
+        ($gscStatus['needs_reconnect'] ?? false) => 'is-error',
+        $gscState === 'syncing' => 'is-warning',
+        default => '',
     };
 
-    $gscUnavailableNote = match ($gscState) {
-        'never_synced' => 'Properti terhubung, belum pernah sinkronisasi',
-        'syncing' => 'Sinkronisasi GSC sedang berjalan',
-        'sync_failed' => 'Sinkronisasi terakhir gagal (lihat log sync)',
-        'empty' => 'API berhasil, belum ada baris performa pada periode ini',
-        default => 'Hubungkan Google Search Console untuk melihat data',
+    $auditedPages = (int) ($siteHealth['audited_pages'] ?? 0);
+    $totalPages = (int) ($siteHealth['total_pages'] ?? 0);
+    $coveragePct = $totalPages > 0 ? round(($auditedPages / $totalPages) * 100, 1) : 0.0;
+
+    $baseQuery = array_filter([
+        'period' => $periodRange->preset->value,
+        'start_date' => $periodRange->preset === PeriodPreset::Custom ? $periodRange->startDate : null,
+        'end_date' => $periodRange->preset === PeriodPreset::Custom ? $periodRange->endDate : null,
+        'compare' => $dashboard['compare_enabled'] ? null : '0',
+        'opp' => $dashboard['opportunity_type'] !== 'all' ? $dashboard['opportunity_type'] : null,
+        'page_q' => $filters['page_q'] !== '' ? $filters['page_q'] : null,
+        'page_sort' => $filters['page_sort'] !== 'clicks' ? $filters['page_sort'] : null,
+        'page_dir' => $filters['page_dir'] !== 'desc' ? $filters['page_dir'] : null,
+        'query_q' => $filters['query_q'] !== '' ? $filters['query_q'] : null,
+        'query_sort' => $filters['query_sort'] !== 'clicks' ? $filters['query_sort'] : null,
+        'query_dir' => $filters['query_dir'] !== 'desc' ? $filters['query_dir'] : null,
+    ], static fn (mixed $v): bool => $v !== null && $v !== '');
+
+    $sortHref = static function (string $prefix, string $col) use ($baseQuery, $filters): string {
+        $sortKey = $prefix.'_sort';
+        $dirKey = $prefix.'_dir';
+        $pageKey = $prefix === 'page' ? 'pages_page' : 'queries_page';
+        $nextDir = ($filters[$sortKey] === $col && $filters[$dirKey] === 'desc') ? 'asc' : 'desc';
+
+        return route('dashboard', array_merge($baseQuery, [
+            $sortKey => $col,
+            $dirKey => $nextDir,
+            $pageKey => 1,
+        ]));
     };
+
+    $sortIcon = static function (string $prefix, string $col) use ($filters): string {
+        if ($filters[$prefix.'_sort'] !== $col) {
+            return 'bi-arrow-down-up opacity-50';
+        }
+
+        return $filters[$prefix.'_dir'] === 'asc' ? 'bi-arrow-up' : 'bi-arrow-down';
+    };
+
+    $isCustomPeriod = $periodRange->preset === PeriodPreset::Custom;
 @endphp
 
 @section('content')
-    <x-nb.page-header
-        title="Dashboard"
-        :description="! empty($activeWebsite) ? 'Ringkasan kesehatan SEO, isu prioritas, dan performa pencarian untuk '.$activeWebsite->name.' ('.$activeWebsite->domain.').' : 'Ringkasan kesehatan SEO, isu prioritas, dan performa pencarian workspace Anda.'"
-    >
-        <x-slot:badges>
-            <x-nb.badge :variant="$gscBadgeMeta['variant']" :icon="$gscBadgeMeta['icon']">
-                {{ $gscBadgeMeta['text'] }}
-            </x-nb.badge>
-            @if ($isMasterAdmin)
-                <x-nb.badge :variant="$healthOverall['variant']">
-                    {{ $healthOverall['status'] }}
-                </x-nb.badge>
-            @endif
-        </x-slot:badges>
+    {{-- 1. Compact Dashboard Header: Website Selector, Single GSC Status, Sync CTA, Date Range --}}
+    <header class="seo-ov-header">
+        <div class="seo-ov-header-top">
+            <div class="min-w-0">
+                <h1 class="seo-ov-title">Dashboard</h1>
+                <div class="seo-ov-subtitle">
+                    @if ($accessibleWebsites->count() > 1)
+                        <form method="POST" action="{{ route('websites.switch') }}" class="d-inline-flex align-items-center">
+                            @csrf
+                            <label for="dashboardWebsiteSelect" class="visually-hidden">Pilih Website</label>
+                            <select
+                                id="dashboardWebsiteSelect"
+                                name="website_id"
+                                class="form-select form-select-sm nb-input py-1 pe-4"
+                                style="height: 30px; font-size: 0.78rem;"
+                                data-auto-submit
+                            >
+                                @foreach ($accessibleWebsites as $siteOption)
+                                    <option value="{{ $siteOption->id }}" @selected($activeWebsite?->id === $siteOption->id)>
+                                        {{ $siteOption->domain ?: $siteOption->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </form>
+                    @elseif ($activeWebsite)
+                        <span class="fw-semibold text-dark">{{ $activeWebsite->domain ?: $activeWebsite->name }}</span>
+                    @else
+                        <span>Belum ada website aktif</span>
+                    @endif
 
-        <x-slot:actions>
-            @if ($isMasterAdmin)
-                <x-nb.button :href="route('monitoring.index')" size="sm" icon="bi-heart-pulse">
-                    System Health
-                </x-nb.button>
-            @endif
-            <x-nb.button :href="route('seo-analysis.index')" size="sm" icon="bi-speedometer2">
-                SEO Overview
-            </x-nb.button>
-            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
-                Pages &amp; Content
-            </x-nb.button>
-            @if ($gscState === 'disconnected' && ($isActiveCompanyAdmin ?? false) && ! empty($activeWebsite))
-                <x-nb.button :href="route('websites.show', ['website' => $activeWebsite, 'step' => 3])" size="sm" variant="primary" icon="bi-google">
-                    Hubungkan GSC
-                </x-nb.button>
-            @else
-                <x-nb.button :href="route('performance.index')" size="sm" variant="primary" icon="bi-graph-up-arrow">
-                    Search Performance
-                </x-nb.button>
-            @endif
-        </x-slot:actions>
-    </x-nb.page-header>
+                    <span class="text-muted" aria-hidden="true">·</span>
 
-    {{-- Top Above-the-Fold Executive KPI Strip (Always visible immediately on desktop & mobile) --}}
-    @php
-        $avgScore = $audit['average_score'] ?? null;
-        $criticalIssues = (int) ($audit['open_issues_by_severity']['critical'] ?? 0);
-    @endphp
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-xl-3">
-            <x-nb.metric-card
-                label="Artikel Aktif"
-                :value="number_format($audit['total_articles'])"
-                icon="bi-file-earmark-text"
-                :source="number_format($audit['audited_articles']).' sudah diaudit'"
-            />
-        </div>
-        <div class="col-6 col-xl-3">
-            <x-nb.metric-card
-                label="Rata-rata Skor SEO"
-                :value="$avgScore !== null ? number_format((float) $avgScore, 1) : '—'"
-                icon="bi-speedometer2"
-                :accent="$avgScore !== null ? 'primary' : 'none'"
-                :source="$avgScore !== null ? 'Audit HTML deterministik' : 'Belum ada audit selesai'"
-            />
-        </div>
-        <div class="col-6 col-xl-3">
-            <x-nb.metric-card
-                label="SEO Issues Terbuka"
-                :value="number_format($audit['open_issues_total'])"
-                icon="bi-exclamation-triangle"
-                :source="$criticalIssues > 0 ? number_format($criticalIssues).' kritikal perlu perhatian' : 'Prioritas audit terkini'"
-            />
-        </div>
-        <div class="col-6 col-xl-3">
-            <x-nb.metric-card
-                label="GSC Clicks"
-                :value="$gscMetrics ? number_format($gscMetrics['clicks']) : '—'"
-                icon="bi-cursor-fill"
-                :muted="$gscMetrics === null"
-                :source="$gscMetrics ? number_format($gscMetrics['impressions']).' impressions' : 'GSC belum terhubung'"
-            />
-        </div>
-    </div>
+                    <span class="seo-ov-status-dot {{ $statusDotClass }}">
+                        {{ $gscStatus['topbar_label'] ?? 'GSC: Belum Terhubung' }}
+                    </span>
 
-    @if ($healthGoogle['needs_reauth'])
-        <x-nb.alert variant="fail" title="Koneksi Google Perlu Autentikasi Ulang" class="mb-4">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <span>{{ $healthGoogle['friendly_error'] }}</span>
-                @if (! empty($activeWebsite) && ($isActiveCompanyAdmin ?? $isMasterAdmin))
+                    @if ($lastSyncedLabel)
+                        <span class="text-muted" aria-hidden="true">·</span>
+                        <span>Sync terakhir: {{ $lastSyncedLabel }}</span>
+                    @endif
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @if ($canSyncGsc && $activeWebsite)
+                    <form method="POST" action="{{ route('websites.google.sync', $activeWebsite) }}" class="d-inline" data-submit-lock>
+                        @csrf
+                        <input type="hidden" name="return_to" value="dashboard">
+                        <button type="submit" class="btn-nb btn-nb-sm btn-nb-primary" data-loading-text="Menyinkronkan...">
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                            <span>Sinkronkan GSC</span>
+                        </button>
+                    </form>
+                @elseif (! ($gscStatus['connected'] ?? false) && $canManageWebsite && $activeWebsite)
                     <x-nb.button :href="route('websites.show', ['website' => $activeWebsite, 'step' => 3])" size="sm" variant="primary" icon="bi-google">
-                        Hubungkan Ulang
+                        Hubungkan GSC
                     </x-nb.button>
-                @elseif ($isMasterAdmin)
-                    <x-nb.button :href="route('google.connection.show')" size="sm" variant="primary" icon="bi-google">
+                @elseif ($activeWebsite === null && $canManageWebsite)
+                    <x-nb.button :href="route('websites.create')" size="sm" variant="primary" icon="bi-plus-lg">
+                        Tambah Website
+                    </x-nb.button>
+                @endif
+            </div>
+        </div>
+
+        {{-- Unified Date Range & Comparison Controls --}}
+        <div
+            class="seo-ov-controls-bar"
+            data-period-filter
+            data-max-date="{{ $periodRange->maxDate }}"
+            @if ($periodRange->minDate) data-min-date="{{ $periodRange->minDate }}" @endif
+        >
+            <div class="seo-ov-segmented" role="group" aria-label="Rentang tanggal dashboard">
+                @foreach (PeriodPreset::ordered() as $presetOption)
+                    @if ($presetOption === PeriodPreset::Custom)
+                        <button
+                            type="button"
+                            class="seo-ov-seg-btn {{ $isCustomPeriod ? 'is-active' : '' }}"
+                            data-period-custom-toggle
+                            aria-expanded="{{ $isCustomPeriod ? 'true' : 'false' }}"
+                            aria-controls="dashboardCustomDatePanel"
+                        >
+                            <i class="bi bi-calendar3" aria-hidden="true"></i>
+                            <span>Kustom</span>
+                        </button>
+                    @else
+                        <a
+                            href="{{ route('dashboard', array_merge($baseQuery, ['period' => $presetOption->value, 'start_date' => null, 'end_date' => null, 'pages_page' => 1, 'queries_page' => 1])) }}"
+                            class="seo-ov-seg-btn {{ $periodRange->preset === $presetOption ? 'is-active' : '' }}"
+                            data-period-link
+                            @if ($periodRange->preset === $presetOption) aria-current="true" @endif
+                        >
+                            {{ $presetOption->label() }}
+                        </a>
+                    @endif
+                @endforeach
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-3 small text-muted">
+                <span>
+                    <i class="bi bi-calendar-event me-1" aria-hidden="true"></i>
+                    <strong class="text-dark">{{ $periodRange->isValid ? $periodRange->displayRange() : 'Rentang tidak valid' }}</strong>
+                    @if ($dashboard['compare_enabled'] && $periodRange->isValid)
+                        <span class="ms-1">vs {{ $periodRange->previousStartDate }} – {{ $periodRange->previousEndDate }}</span>
+                    @endif
+                </span>
+
+                <a
+                    href="{{ route('dashboard', array_merge($baseQuery, ['compare' => $dashboard['compare_enabled'] ? '0' : '1'])) }}"
+                    class="text-decoration-none fw-semibold {{ $dashboard['compare_enabled'] ? 'text-primary' : 'text-muted' }}"
+                >
+                    <i class="bi {{ $dashboard['compare_enabled'] ? 'bi-toggle-on' : 'bi-toggle-off' }} me-1" aria-hidden="true"></i>
+                    Bandingkan periode
+                </a>
+            </div>
+
+            <div
+                id="dashboardCustomDatePanel"
+                class="w-100 mt-1 p-3 bg-white border rounded-3 {{ $isCustomPeriod ? '' : 'd-none' }}"
+                data-period-custom-panel
+            >
+                <form method="GET" action="{{ route('dashboard') }}" class="row g-2 align-items-end" data-period-custom-form>
+                    <input type="hidden" name="period" value="custom">
+                    @if (! $dashboard['compare_enabled'])
+                        <input type="hidden" name="compare" value="0">
+                    @endif
+                    <div class="col-12 col-sm-5 col-md-3">
+                        <label for="dash_start_date" class="nb-label mb-1">Tanggal Mulai</label>
+                        <input
+                            id="dash_start_date"
+                            type="date"
+                            name="start_date"
+                            value="{{ $periodRange->startDate }}"
+                            max="{{ $periodRange->maxDate }}"
+                            @if ($periodRange->minDate) min="{{ $periodRange->minDate }}" @endif
+                            class="form-control form-control-sm nb-input"
+                            required
+                            data-period-start
+                        >
+                    </div>
+                    <div class="col-12 col-sm-5 col-md-3">
+                        <label for="dash_end_date" class="nb-label mb-1">Tanggal Akhir</label>
+                        <input
+                            id="dash_end_date"
+                            type="date"
+                            name="end_date"
+                            value="{{ $periodRange->endDate }}"
+                            max="{{ $periodRange->maxDate }}"
+                            @if ($periodRange->minDate) min="{{ $periodRange->minDate }}" @endif
+                            class="form-control form-control-sm nb-input"
+                            required
+                            data-period-end
+                        >
+                    </div>
+                    <div class="col-12 col-sm-2 col-md-2">
+                        <button type="submit" class="btn-nb btn-nb-sm btn-nb-primary w-100">Terapkan</button>
+                    </div>
+                    <div class="col-12 d-none" data-period-client-error>
+                        <div class="text-danger small" role="alert" data-period-client-error-text></div>
+                    </div>
+                </form>
+            </div>
+
+            @if (! $periodRange->isValid && $periodRange->error)
+                <div class="w-100">
+                    <x-nb.alert variant="warning" title="Rentang Tanggal Tidak Valid" class="mb-0">
+                        {{ $periodRange->error }}
+                    </x-nb.alert>
+                </div>
+            @endif
+        </div>
+    </header>
+
+    @if ($gscStatus['needs_reconnect'] ?? false)
+        <x-nb.alert variant="fail" title="Koneksi Google Perlu Autentikasi Ulang" class="mb-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>{{ $gscStatus['last_error'] ?: 'Sesi Google Search Console telah berakhir. Hubungkan ulang agar sinkronisasi berjalan kembali.' }}</span>
+                @if ($canManageWebsite && $activeWebsite)
+                    <x-nb.button :href="route('websites.show', ['website' => $activeWebsite, 'step' => 3])" size="sm" variant="primary" icon="bi-google">
                         Hubungkan Ulang
                     </x-nb.button>
                 @endif
@@ -136,532 +255,585 @@
         </x-nb.alert>
     @endif
 
-    @if (! empty($actionItems))
-        <section aria-labelledby="heading-action-items" class="mb-4">
-            <x-nb.card title="Yang Perlu Dilakukan" subtitle="Tindakan prioritas berdasarkan kondisi website, koneksi GSC, dan hasil audit terbaru.">
-                <div class="d-flex flex-column gap-2">
-                    @foreach ($actionItems as $item)
-                        <div class="saas-action-item">
-                            <div class="d-flex align-items-start gap-3 min-w-0">
-                                <span class="saas-action-icon {{ $item['priority'] === 'high' ? 'is-high' : '' }}" aria-hidden="true">
-                                    <i class="bi {{ $item['icon'] }}"></i>
-                                </span>
-                                <div class="min-w-0">
-                                    <div class="fw-bold small">{{ $item['title'] }}</div>
-                                    <div class="small text-muted">{{ $item['description'] }}</div>
-                                </div>
+    {{-- 2. Unified 4-KPI Organic Search Strip (Clicks, Impressions, CTR, Average Position) --}}
+    <section class="seo-ov-kpi-strip" aria-label="Ringkasan Performa Pencarian Organik">
+        @foreach (['clicks', 'impressions', 'ctr', 'position'] as $kpiKey)
+            @php $metric = $kpis[$kpiKey]; @endphp
+            <div class="seo-ov-kpi-cell">
+                <div class="seo-ov-kpi-label">
+                    <span>{{ $metric['label'] }}</span>
+                    <button
+                        type="button"
+                        class="seo-ov-info-trigger"
+                        data-bs-toggle="tooltip"
+                        data-bs-placement="top"
+                        title="{{ $metric['tooltip'] }}"
+                        aria-label="Penjelasan {{ $metric['label'] }}"
+                    >
+                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                <div class="seo-ov-kpi-value {{ $metric['value'] === null ? 'is-empty' : '' }}">
+                    {{ $metric['formatted'] }}
+                </div>
+
+                @if ($metric['delta_label'] !== null)
+                    <div class="seo-ov-kpi-delta is-{{ $metric['trend'] }}">
+                        @if ($metric['trend'] === 'up')
+                            <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                        @elseif ($metric['trend'] === 'down')
+                            <i class="bi bi-arrow-down-right" aria-hidden="true"></i>
+                        @endif
+                        <span>{{ $metric['delta_label'] }}</span>
+                    </div>
+                @elseif ($metric['value'] !== null)
+                    <div class="seo-ov-kpi-delta">
+                        <span>{{ $dashboard['compare_enabled'] ? 'Pembanding belum tersedia' : 'Periode aktif' }}</span>
+                    </div>
+                @else
+                    <div class="seo-ov-kpi-delta">
+                        <span>{{ $gscState === 'disconnected' ? 'GSC belum terhubung' : 'Belum ada data periode ini' }}</span>
+                    </div>
+                @endif
+            </div>
+        @endforeach
+    </section>
+
+    {{-- 3. Interactive Organic Search Performance Chart --}}
+    <section class="seo-ov-panel" data-seo-overview-chart-wrap aria-label="Grafik Performa Pencarian Organik">
+        <div class="seo-ov-panel-head">
+            <div>
+                <h2 class="seo-ov-panel-title">Organic Search Performance</h2>
+                <p class="seo-ov-panel-sub">
+                    Google Search Console (Web) · {{ $periodRange->displayRange() }}
+                    @if ($kpis['active_pages']['value'] !== null)
+                        · {{ $kpis['active_pages']['formatted'] }} halaman menerima impresi
+                    @endif
+                    @if (! empty($chart['coverage_note']))
+                        <span class="d-block mt-1 text-muted">{{ $chart['coverage_note'] }}</span>
+                    @endif
+                </p>
+            </div>
+
+            @if ($chart['has_data'])
+                <div class="seo-ov-segmented" role="group" aria-label="Pilih metrik grafik">
+                    <button type="button" class="seo-ov-seg-btn is-active" data-chart-mode="combined" aria-pressed="true">Clicks &amp; Impressions</button>
+                    <button type="button" class="seo-ov-seg-btn" data-chart-mode="clicks" aria-pressed="false">Clicks</button>
+                    <button type="button" class="seo-ov-seg-btn" data-chart-mode="impressions" aria-pressed="false">Impressions</button>
+                    <button type="button" class="seo-ov-seg-btn" data-chart-mode="ctr" aria-pressed="false">CTR</button>
+                    <button type="button" class="seo-ov-seg-btn" data-chart-mode="position" aria-pressed="false">Avg. Position</button>
+                </div>
+            @endif
+        </div>
+
+        <div class="seo-ov-panel-body">
+            @if ($chart['has_data'])
+                <div class="small text-muted mb-2 d-none" data-position-hint>
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                    Sumbu Y terbalik: nilai lebih kecil menunjukkan rata-rata posisi lebih tinggi di Google Search Console (bukan exact SERP rank).
+                </div>
+                <div class="seo-ov-chart-box">
+                    <canvas
+                        data-seo-overview-chart='@json($chart)'
+                        aria-label="Grafik tren performa Google Search Console"
+                    ></canvas>
+                </div>
+            @elseif ($gscState === 'sync_failed')
+                <x-nb.state
+                    variant="error"
+                    icon="bi-exclamation-triangle"
+                    title="Sinkronisasi Google Search Console Gagal"
+                    :description="$dashboard['gsc_state_message']"
+                />
+            @elseif ($gscState === 'syncing')
+                <x-nb.state
+                    variant="info"
+                    icon="bi-arrow-repeat"
+                    title="Sinkronisasi Data Sedang Berjalan"
+                    :description="$dashboard['gsc_state_message']"
+                />
+            @else
+                <x-nb.state
+                    variant="empty"
+                    icon="bi-graph-up"
+                    :title="$gscState === 'disconnected' ? 'Google Search Console Belum Terhubung' : 'Belum Ada Data Tren Harian pada Periode Ini'"
+                    :description="$dashboard['gsc_state_message'] ?: 'Jalankan sinkronisasi Google Search Console untuk mengisi grafik tren harian.'"
+                >
+                    @if ($gscState === 'disconnected' && $canManageWebsite && $activeWebsite)
+                        <x-nb.button :href="route('websites.show', ['website' => $activeWebsite, 'step' => 3])" size="sm" variant="primary" icon="bi-google">
+                            Hubungkan Google Search Console
+                        </x-nb.button>
+                    @elseif ($canSyncGsc && $activeWebsite)
+                        <form method="POST" action="{{ route('websites.google.sync', $activeWebsite) }}" class="d-inline" data-submit-lock>
+                            @csrf
+                            <input type="hidden" name="return_to" value="dashboard">
+                            <button type="submit" class="btn-nb btn-nb-sm btn-nb-primary" data-loading-text="Menyinkronkan...">
+                                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                                <span>Sinkronkan Sekarang</span>
+                            </button>
+                        </form>
+                    @endif
+                </x-nb.state>
+            @endif
+        </div>
+    </section>
+
+    {{-- 4. SEO Opportunities --}}
+    <section class="seo-ov-panel" aria-label="Peluang Optimasi SEO">
+        <div class="seo-ov-panel-head">
+            <div>
+                <h2 class="seo-ov-panel-title">SEO Opportunities</h2>
+                <p class="seo-ov-panel-sub">Rekomendasi prioritas berbasis bukti data GSC dan audit teknis aktual.</p>
+            </div>
+
+            <div class="seo-ov-segmented" role="group" aria-label="Filter kategori peluang">
+                @php
+                    $oppTabs = [
+                        'all' => 'Semua',
+                        'low_ctr' => 'CTR Rendah',
+                        'near_page_one' => 'Near Page One',
+                        'declining' => 'Penurunan',
+                        'technical' => 'Isu Teknis',
+                    ];
+                @endphp
+                @foreach ($oppTabs as $oppKey => $oppLabel)
+                    <a
+                        href="{{ route('dashboard', array_merge($baseQuery, ['opp' => $oppKey === 'all' ? null : $oppKey])) }}"
+                        class="seo-ov-seg-btn {{ $dashboard['opportunity_type'] === $oppKey ? 'is-active' : '' }}"
+                    >
+                        <span>{{ $oppLabel }}</span>
+                        <span class="text-muted">({{ $dashboard['opportunity_counts'][$oppKey] ?? 0 }})</span>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+
+        @if (count($dashboard['opportunities']) > 0)
+            <div class="seo-ov-opp-list">
+                @foreach ($dashboard['opportunities'] as $opp)
+                    <div class="seo-ov-opp-row">
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <span class="seo-ov-opp-tag is-{{ $opp['type'] }}">{{ $opp['type_label'] }}</span>
+                                <span class="seo-ov-priority-dot is-{{ $opp['priority'] }}">{{ strtoupper($opp['priority']) }}</span>
+                                <span class="small text-muted">· {{ $opp['evidence'] }}</span>
                             </div>
-                            <a href="{{ $item['cta_url'] }}" class="btn-nb btn-nb-sm {{ $item['priority'] === 'high' ? 'btn-nb-primary' : '' }} flex-shrink-0">
-                                <span>{{ $item['cta_label'] }}</span>
+                            <div class="fw-semibold text-dark text-break mb-1">{{ $opp['target'] }}</div>
+                            <div class="small text-muted">{{ $opp['action'] }}</div>
+                        </div>
+                        <div class="flex-shrink-0 align-self-md-center">
+                            <a href="{{ $opp['link'] }}" class="btn-nb btn-nb-sm btn-nb-outline">
+                                <span>{{ $opp['link_label'] }}</span>
                                 <i class="bi bi-arrow-right" aria-hidden="true"></i>
                             </a>
                         </div>
-                    @endforeach
-                </div>
-            </x-nb.card>
-        </section>
-    @endif
-
-    {{-- Section 0: Platform/Infrastructure Health Strip — STRICTLY Master Admin ONLY (Customers never see DB/Queue internals!) --}}
-    @if ($isMasterAdmin)
-    <section aria-labelledby="heading-monitoring-overview" class="mb-4">
-        <div class="nb-section-header">
-            <div class="nb-section-heading">
-                <h2 id="heading-monitoring-overview" class="nb-section-title">
-                    <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
-                    <span>Monitoring Kondisi Sistem</span>
-                </h2>
-                <p class="nb-section-desc">
-                    Status langsung layanan aplikasi, koneksi Google Search Console, WordPress, dan antrean proses latar belakang (Diperiksa: {{ $checkedAtFormatted }}).
-                </p>
+                    </div>
+                @endforeach
             </div>
-            <div class="nb-section-meta">
-                <x-nb.badge :variant="$healthOverall['variant']">
-                    {{ $healthOverall['status'] }}
-                </x-nb.badge>
-                <a href="{{ route('monitoring.index') }}" class="small fw-bold text-decoration-underline">
-                    Detail Monitoring
-                </a>
+        @else
+            <div class="seo-ov-panel-body">
+                <x-nb.state
+                    variant="empty"
+                    icon="bi-lightbulb"
+                    title="Belum ada peluang optimasi pada kategori ini"
+                    description="Peluang otomatis muncul setelah data Google Search Console tersinkronisasi atau ditemukan isu teknis prioritas pada audit HTML."
+                />
             </div>
-        </div>
-
-        <div class="nb-health-strip">
-            <div class="nb-health-tile nb-health-tile-{{ $healthDb['dot'] }}">
-                <div class="nb-health-tile-head">
-                    <span class="nb-health-tile-label">
-                        <i class="bi bi-hdd-stack-fill" aria-hidden="true"></i>
-                        Aplikasi &amp; DB
-                    </span>
-                    <x-nb.badge :variant="$healthDb['variant']">
-                        {{ $healthDb['status'] }}
-                    </x-nb.badge>
-                </div>
-                <div class="nb-health-tile-value">{{ $healthDb['summary'] }}</div>
-                <div class="nb-health-tile-meta">
-                    Artikel: <strong class="text-dark">{{ number_format($audit['total_articles']) }}</strong> &middot;
-                    SEO Issues: <strong class="text-dark">{{ number_format($audit['open_issues_total']) }}</strong>
-                </div>
-            </div>
-
-            <div class="nb-health-tile nb-health-tile-{{ $healthGoogle['dot'] }}">
-                <div class="nb-health-tile-head">
-                    <span class="nb-health-tile-label">
-                        <i class="bi bi-google" aria-hidden="true"></i>
-                        Google API (GSC)
-                    </span>
-                    <x-nb.badge :variant="$healthGoogle['variant']">
-                        {{ $healthGoogle['status'] }}
-                    </x-nb.badge>
-                </div>
-                <div class="nb-health-tile-value">{{ $healthGoogle['summary'] }}</div>
-                <div class="nb-health-tile-meta">
-                    @if ($healthGoogle['last_sync_at'])
-                        Sync terakhir: <strong class="text-dark">{{ $healthGoogle['last_sync_at']->timezone($tz)->format('d M H:i') }}</strong>
-                    @else
-                        {{ $healthGoogle['token_status'] }}
-                    @endif
-                </div>
-            </div>
-
-            <div class="nb-health-tile nb-health-tile-{{ $healthWordPress['dot'] }}">
-                <div class="nb-health-tile-head">
-                    <span class="nb-health-tile-label">
-                        <i class="bi bi-wordpress" aria-hidden="true"></i>
-                        WordPress &amp; Yoast
-                    </span>
-                    <x-nb.badge :variant="$healthWordPress['variant']">
-                        {{ $healthWordPress['status'] }}
-                    </x-nb.badge>
-                </div>
-                <div class="nb-health-tile-value">{{ $healthWordPress['summary'] }}</div>
-                <div class="nb-health-tile-meta">
-                    @if ($healthWordPress['last_yoast_sync_at'])
-                        Yoast sync: <strong class="text-dark">{{ $healthWordPress['last_yoast_sync_at']->timezone($tz)->format('d M H:i') }}</strong>
-                    @else
-                        Host: <strong class="text-dark">{{ count($healthWordPress['allowed_hosts']) > 0 ? implode(', ', $healthWordPress['allowed_hosts']) : 'Belum diatur' }}</strong>
-                    @endif
-                </div>
-            </div>
-
-            <div class="nb-health-tile nb-health-tile-{{ $healthQueue['dot'] }}">
-                <div class="nb-health-tile-head">
-                    <span class="nb-health-tile-label">
-                        <i class="bi bi-cpu-fill" aria-hidden="true"></i>
-                        Antrean &amp; Audit
-                    </span>
-                    <x-nb.badge :variant="$healthQueue['variant']">
-                        {{ $healthQueue['status'] }}
-                    </x-nb.badge>
-                </div>
-                <div class="nb-health-tile-value">{{ $healthQueue['summary'] }}</div>
-                <div class="nb-health-tile-meta">
-                    Pending: <strong class="text-dark">{{ number_format($healthQueue['pending_jobs']) }}</strong> &middot;
-                    Failed: <strong class="text-dark">{{ number_format($healthQueue['failed_jobs']) }}</strong> &middot;
-                    Audit Aktif: <strong class="text-dark">{{ number_format($healthQueue['running_audits']) }}</strong>
-                </div>
-            </div>
-        </div>
-    </section>
-    @endif
-
-    {{-- Section A: Google Search Console Performance (Terpisah tegas dari Internal SEO Audit) --}}
-    <section aria-labelledby="heading-gsc" class="mb-4">
-        <div class="nb-section-header">
-            <div class="nb-section-heading">
-                <h2 id="heading-gsc" class="nb-section-title">
-                    <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
-                    <span>Google Search Console Performance</span>
-                </h2>
-                <p class="nb-section-desc">
-                    Sumber data: Google Search Console API (read-only).
-                    @if ($gsc['property_url'])
-                        Properti aktif: <strong class="text-dark text-break">{{ $gsc['property_url'] }}</strong>.
-                    @else
-                        Metrik hanya tampil setelah OAuth dan sinkronisasi aktif.
-                    @endif
-                </p>
-            </div>
-            <div class="nb-section-meta">
-                <x-nb.badge :variant="$gscBadgeMeta['variant']" :icon="$gscBadgeMeta['icon']">
-                    {{ $gscBadgeMeta['text'] }}
-                </x-nb.badge>
-            </div>
-        </div>
-
-        @if ($gscState === 'sync_failed')
-            <x-nb.alert variant="fail" title="Sinkronisasi GSC terakhir gagal" class="mb-3">
-                {{ $healthGoogle['friendly_error'] ?: 'Periksa koneksi Google OAuth atau izin properti GSC.' }}
-            </x-nb.alert>
-        @elseif ($gscState === 'partial')
-            <x-nb.alert variant="warning" title="Data sinkronisasi GSC bersifat parsial" class="mb-3">
-                Sebagian baris performa belum selesai diambil. Jalankan ulang sinkronisasi saat koneksi stabil.
-            </x-nb.alert>
         @endif
-
-        <div class="row g-3">
-            <div class="col-6 col-xl-3">
-                <x-nb.metric-card
-                    label="Clicks"
-                    :value="$gscMetrics ? number_format($gscMetrics['clicks']) : '—'"
-                    icon="bi-cursor-fill"
-                    :muted="$gscMetrics === null"
-                    :accent="$gscMetrics ? 'primary' : 'none'"
-                    :meta="$gscMetrics ? 'Periode GSC: '.$gscMetrics['period_label'] : $gscUnavailableNote"
-                    source="GSC API"
-                />
-            </div>
-            <div class="col-6 col-xl-3">
-                <x-nb.metric-card
-                    label="Impressions"
-                    :value="$gscMetrics ? number_format($gscMetrics['impressions']) : '—'"
-                    icon="bi-eye-fill"
-                    :muted="$gscMetrics === null"
-                    :accent="$gscMetrics ? 'support' : 'none'"
-                    :meta="$gscMetrics ? 'Tipe: '.$gscMetrics['report_type'] : $gscUnavailableNote"
-                    source="GSC API"
-                />
-            </div>
-            <div class="col-6 col-xl-3">
-                <x-nb.metric-card
-                    label="CTR"
-                    :value="($gscMetrics && $gscMetrics['ctr_pct'] !== null) ? number_format($gscMetrics['ctr_pct'], 2).'%' : '—'"
-                    icon="bi-percent"
-                    :muted="$gscMetrics === null"
-                    :accent="$gscMetrics ? 'secondary' : 'none'"
-                    meta="Dihitung dari total clicks / total impressions"
-                    source="GSC API"
-                />
-            </div>
-            <div class="col-6 col-xl-3">
-                <x-nb.metric-card
-                    label="Average Position"
-                    :value="($gscMetrics && $gscMetrics['avg_position'] !== null) ? number_format($gscMetrics['avg_position'], 2) : '—'"
-                    icon="bi-bar-chart-line-fill"
-                    :muted="$gscMetrics === null"
-                    meta="Agregasi berbobot impressions (tidak dijumlahkan)"
-                    source="GSC API"
-                />
-            </div>
-        </div>
     </section>
 
-    {{-- Section B: Internal Rule-Based SEO Audit --}}
-    <section aria-labelledby="heading-audit" class="mb-4">
-        <div class="nb-section-header">
-            <div class="nb-section-heading">
-                <h2 id="heading-audit" class="nb-section-title">
-                    <i class="bi bi-layers-fill" aria-hidden="true"></i>
-                    <span>Article SEO Audit (Internal Rule Engine)</span>
-                </h2>
-                <p class="nb-section-desc">
-                    Sumber data: Pemeriksaan HTML berbasis aturan internal aplikasi — <strong>bukan skor resmi Google</strong> dan bukan prediksi ranking.
+    {{-- 5. Top Performing Pages --}}
+    <section class="seo-ov-panel" id="top-pages" aria-label="Halaman dengan Performa Organik Terbaik">
+        <div class="seo-ov-panel-head">
+            <div>
+                <h2 class="seo-ov-panel-title">Top Performing Pages</h2>
+                <p class="seo-ov-panel-sub">
+                    {{ number_format($dashboard['top_pages_total']) }} halaman pada periode {{ $periodRange->displayRange() }}.
                 </p>
             </div>
-            <div class="nb-section-meta">
-                <x-nb.badge variant="info" icon="bi-layers-fill">
-                    Internal Rule Engine v{{ config('seo.scoring.version') }}
-                </x-nb.badge>
-            </div>
+
+            <form method="GET" action="{{ route('dashboard') }}#top-pages" class="d-flex align-items-center gap-2">
+                @foreach (array_diff_key($baseQuery, ['page_q' => true]) as $k => $v)
+                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                @endforeach
+                <label for="dashPageSearch" class="visually-hidden">Cari URL halaman</label>
+                <input
+                    id="dashPageSearch"
+                    type="search"
+                    name="page_q"
+                    value="{{ $filters['page_q'] }}"
+                    class="form-control nb-input seo-ov-search-input"
+                    placeholder="Cari URL atau judul..."
+                >
+                <button type="submit" class="btn-nb btn-nb-sm btn-nb-outline">Cari</button>
+            </form>
         </div>
 
-        <div class="row g-3 mb-3">
-            <div class="col-6 col-md-4">
-                <x-nb.metric-card
-                    label="Artikel Aktif"
-                    :value="number_format($audit['total_articles'])"
-                    icon="bi-file-earmark-text-fill"
-                    accent="primary"
-                    :meta="number_format($audit['audited_articles']).' artikel sudah pernah diaudit'"
-                    source="Internal DB"
+        @if ($dashboard['top_pages']->isEmpty())
+            <div class="seo-ov-panel-body">
+                <x-nb.state
+                    variant="empty"
+                    icon="bi-file-earmark-bar-graph"
+                    title="Belum ada data performa halaman"
+                    description="{{ $filters['page_q'] !== '' ? 'Tidak ada halaman yang cocok dengan pencarian Anda.' : 'Sinkronkan Google Search Console untuk menampilkan performa organik per halaman.' }}"
                 />
             </div>
-            <div class="col-6 col-md-4">
-                <x-nb.metric-card
-                    label="Total Snapshot Audit"
-                    :value="number_format($audit['total_audits'])"
-                    icon="bi-clock-history"
-                    accent="support"
-                    meta="Riwayat audit bersifat immutable"
-                    source="Internal DB"
-                />
-            </div>
-            <div class="col-12 col-md-4">
-                <x-nb.metric-card
-                    label="SEO Issues Terbuka"
-                    :value="number_format($audit['open_issues_total'])"
-                    icon="bi-exclamation-triangle-fill"
-                    accent="secondary"
-                    meta="Status Open & In Progress"
-                    source="Rule Engine"
-                />
-            </div>
-        </div>
-
-        <div class="row g-3 align-items-stretch">
-            <div class="col-12 col-xl-7">
-                <x-nb.card title="Snapshot Audit Terbaru" subtitle="Skor SEO internal ditampilkan bersama persentase coverage" class="h-100">
-                    <x-slot:headerActions>
-                        @if ($audit['has_partial_audits'])
-                            <x-nb.badge variant="warning">Ada Audit Parsial</x-nb.badge>
-                        @elseif ($audit['recent_audits']->isEmpty())
-                            <x-nb.badge variant="neutral" icon="bi-inbox">Empty State</x-nb.badge>
+        @else
+            <div class="d-md-none">
+                @foreach ($dashboard['top_pages'] as $pageRow)
+                    <div class="seo-ov-mobile-row">
+                        @if ($pageRow['article_id'])
+                            <a href="{{ route('articles.show', $pageRow['article_id']) }}" class="fw-semibold text-dark text-decoration-none text-break d-block">
+                                {{ $pageRow['article_title'] ?: $pageRow['page'] }}
+                            </a>
+                            <div class="small text-muted text-break">{{ $pageRow['page'] }}</div>
                         @else
-                            <x-nb.badge variant="pass">{{ $audit['recent_audits']->count() }} Terbaru</x-nb.badge>
+                            <a href="{{ $pageRow['page'] }}" target="_blank" rel="noopener noreferrer" class="fw-semibold text-dark text-decoration-none text-break d-block">
+                                {{ $pageRow['page'] }}
+                            </a>
                         @endif
-                    </x-slot:headerActions>
-
-                    @if ($audit['recent_audits']->isEmpty())
-                        <x-nb.state
-                            variant="empty"
-                            icon="bi-journal-check"
-                            title="Belum ada artikel atau snapshot audit"
-                            description="Tambahkan URL artikel WordPress pada modul Article Management lalu jalankan SEO Audit untuk melihat skor internal dan temuan issue di sini."
-                        />
-                    @else
-                        <div class="d-md-none d-flex flex-column gap-3">
-                            @foreach ($audit['recent_audits'] as $recentAudit)
-                                @php
-                                    $statusVariant = match ($recentAudit->status?->value) {
-                                        'completed' => 'pass',
-                                        'partial' => 'warning',
-                                        'failed', 'blocked' => 'fail',
-                                        default => 'info',
-                                    };
-                                @endphp
-                                <div class="nb-mobile-card-item">
-                                    <div class="nb-card-item-head">
-                                        <a href="{{ route('audits.show', $recentAudit) }}" class="nb-mobile-card-title text-decoration-none">
-                                            {{ $recentAudit->article?->title ?: 'Tanpa Judul' }}
-                                        </a>
-                                        <x-nb.badge :variant="$statusVariant">{{ $recentAudit->status?->label() }}</x-nb.badge>
-                                    </div>
-
-                                    @if ($recentAudit->article?->normalized_url)
-                                        <div class="nb-mobile-card-url">
-                                            <a
-                                                href="{{ $recentAudit->article->normalized_url }}"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                class="nb-url-link"
-                                            >
-                                                <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>{{ $recentAudit->article->normalized_url }}
-                                            </a>
-                                        </div>
-                                    @endif
-
-                                    <div class="nb-mobile-metric-grid">
-                                        <div class="nb-mobile-metric-cell">
-                                            <div class="nb-mobile-metric-label">SEO Score</div>
-                                            <div class="nb-mobile-metric-value">
-                                                {{ $recentAudit->seo_score !== null ? number_format($recentAudit->seo_score, 1) : '—' }}
-                                            </div>
-                                            @if ($recentAudit->isProvisional())
-                                                <div class="nb-mobile-metric-sub">Provisional</div>
-                                            @endif
-                                        </div>
-                                        <div class="nb-mobile-metric-cell">
-                                            <div class="nb-mobile-metric-label">Coverage</div>
-                                            <div class="nb-mobile-metric-value">
-                                                {{ number_format((float) $recentAudit->coverage_pct, 0) }}%
-                                            </div>
-                                            <div class="nb-mobile-metric-sub">{{ $recentAudit->created_at?->format('d M Y') }}</div>
-                                        </div>
-                                    </div>
-
-                                    <div class="nb-mobile-card-actions">
-                                        <a href="{{ route('audits.show', $recentAudit) }}" class="btn-nb btn-nb-sm">
-                                            <i class="bi bi-eye" aria-hidden="true"></i>
-                                            Detail Audit
-                                        </a>
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-
-                        <div class="table-responsive d-none d-md-block">
-                            <table class="table nb-table">
-                                <caption class="visually-hidden">Daftar snapshot audit terbaru</caption>
-                                <thead>
-                                    <tr>
-                                        <th>Artikel</th>
-                                        <th>Status</th>
-                                        <th class="text-end">SEO Score</th>
-                                        <th class="text-end">Coverage</th>
-                                        <th class="text-end">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($audit['recent_audits'] as $recentAudit)
-                                        @php
-                                            $statusVariant = match ($recentAudit->status?->value) {
-                                                'completed' => 'pass',
-                                                'partial' => 'warning',
-                                                'failed', 'blocked' => 'fail',
-                                                default => 'info',
-                                            };
-                                        @endphp
-                                        <tr>
-                                            <td class="nb-url-cell">
-                                                <a href="{{ route('audits.show', $recentAudit) }}" class="fw-bold nb-clamp-2 text-decoration-none text-dark">
-                                                    {{ $recentAudit->article?->title ?: 'Tanpa Judul' }}
-                                                </a>
-                                                @if ($recentAudit->article?->normalized_url)
-                                                    <div class="small mt-1">
-                                                        <a
-                                                            href="{{ $recentAudit->article->normalized_url }}"
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            class="nb-url-link"
-                                                        >
-                                                            {{ $recentAudit->article->normalized_url }}
-                                                        </a>
-                                                    </div>
-                                                @endif
-                                            </td>
-                                            <td class="text-nowrap">
-                                                <x-nb.badge :variant="$statusVariant">
-                                                    {{ $recentAudit->status?->label() }}
-                                                </x-nb.badge>
-                                            </td>
-                                            <td class="text-end fw-bold tabular-nums text-nowrap">
-                                                @if ($recentAudit->seo_score !== null)
-                                                    <span class="fs-6">{{ number_format($recentAudit->seo_score, 1) }}</span>
-                                                    @if ($recentAudit->isProvisional())
-                                                        <div class="small text-muted fw-semibold">Provisional</div>
-                                                    @endif
-                                                @else
-                                                    <span class="text-muted">—</span>
-                                                @endif
-                                            </td>
-                                            <td class="text-end tabular-nums fw-semibold text-nowrap">
-                                                {{ number_format((float) $recentAudit->coverage_pct, 0) }}%
-                                            </td>
-                                            <td class="text-end text-nowrap">
-                                                <a href="{{ route('audits.show', $recentAudit) }}" class="btn-nb btn-nb-sm">
-                                                    Detail
-                                                </a>
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                    @endif
-                </x-nb.card>
-            </div>
-
-            <div class="col-12 col-xl-5 d-flex flex-column gap-3">
-                <x-nb.card title="Ringkasan Open Issues per Severity">
-                    <x-slot:headerActions>
-                        <a href="{{ route('seo-issues.index') }}" class="small fw-bold text-decoration-underline">
-                            Lihat Semua
-                        </a>
-                    </x-slot:headerActions>
-                    <div class="nb-severity-pill-grid">
-                        <div class="nb-severity-tile nb-severity-critical">
-                            <span class="nb-severity-tile-label">Critical</span>
-                            <span class="nb-severity-tile-count">{{ $audit['open_issues_by_severity']['critical'] }}</span>
-                        </div>
-                        <div class="nb-severity-tile nb-severity-high">
-                            <span class="nb-severity-tile-label">High</span>
-                            <span class="nb-severity-tile-count">{{ $audit['open_issues_by_severity']['high'] }}</span>
-                        </div>
-                        <div class="nb-severity-tile nb-severity-medium">
-                            <span class="nb-severity-tile-label">Medium</span>
-                            <span class="nb-severity-tile-count">{{ $audit['open_issues_by_severity']['medium'] }}</span>
-                        </div>
-                        <div class="nb-severity-tile nb-severity-low">
-                            <span class="nb-severity-tile-label">Low</span>
-                            <span class="nb-severity-tile-count">{{ $audit['open_issues_by_severity']['low'] }}</span>
+                        <div class="seo-ov-mobile-stats">
+                            <div class="seo-ov-mobile-stat">
+                                <div class="seo-ov-mobile-stat-lbl">Clicks</div>
+                                <div class="seo-ov-mobile-stat-val">{{ number_format($pageRow['clicks'], 0, ',', '.') }}</div>
+                            </div>
+                            <div class="seo-ov-mobile-stat">
+                                <div class="seo-ov-mobile-stat-lbl">Impr</div>
+                                <div class="seo-ov-mobile-stat-val">{{ number_format($pageRow['impressions'], 0, ',', '.') }}</div>
+                            </div>
+                            <div class="seo-ov-mobile-stat">
+                                <div class="seo-ov-mobile-stat-lbl">CTR</div>
+                                <div class="seo-ov-mobile-stat-val">{{ number_format($pageRow['ctr'], 2, ',', '.') }}%</div>
+                            </div>
+                            <div class="seo-ov-mobile-stat">
+                                <div class="seo-ov-mobile-stat-lbl">Avg Pos</div>
+                                <div class="seo-ov-mobile-stat-val">{{ $pageRow['position'] !== null ? number_format($pageRow['position'], 1, ',', '.') : '—' }}</div>
+                            </div>
                         </div>
                     </div>
-                </x-nb.card>
+                @endforeach
+            </div>
 
-                @if ($isAdmin)
-                    <x-nb.card title="Status Konfigurasi Sistem" :accent="true" class="flex-grow-1">
-                        <dl class="nb-kv-list">
-                            <div class="nb-kv-row">
-                                <dt>Pengguna Aktif</dt>
-                                <dd class="fw-bold">{{ $user->name }}</dd>
-                            </div>
-                            <div class="nb-kv-row">
-                                <dt>Role Akses</dt>
-                                <dd>
-                                    <x-nb.badge variant="primary" icon="bi-shield-check">
-                                        {{ $user->role?->label() }}
-                                    </x-nb.badge>
-                                </dd>
-                            </div>
-                            <div class="nb-kv-row">
-                                <dt>Perusahaan</dt>
-                                <dd>{{ $system['company_name'] !== '' ? $system['company_name'] : 'Belum dikonfigurasi (placeholder)' }}</dd>
-                            </div>
-                            <div class="nb-kv-row">
-                                <dt>Allowlist Domain</dt>
-                                <dd>
-                                    @if (count($system['allowed_hosts']) > 0)
-                                        {{ implode(', ', $system['allowed_hosts']) }}
+            <div class="table-responsive d-none d-md-block">
+                <table class="seo-ov-table">
+                    <thead>
+                        <tr>
+                            <th>
+                                <a href="{{ $sortHref('page', 'page') }}#top-pages" class="seo-ov-sort-link {{ $filters['page_sort'] === 'page' ? 'is-active' : '' }}">
+                                    <span>Page</span>
+                                    <i class="bi {{ $sortIcon('page', 'page') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                            <th class="text-end">
+                                <a href="{{ $sortHref('page', 'clicks') }}#top-pages" class="seo-ov-sort-link justify-content-end {{ $filters['page_sort'] === 'clicks' ? 'is-active' : '' }}">
+                                    <span>Clicks</span>
+                                    <i class="bi {{ $sortIcon('page', 'clicks') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                            <th class="text-end">
+                                <a href="{{ $sortHref('page', 'impressions') }}#top-pages" class="seo-ov-sort-link justify-content-end {{ $filters['page_sort'] === 'impressions' ? 'is-active' : '' }}">
+                                    <span>Impressions</span>
+                                    <i class="bi {{ $sortIcon('page', 'impressions') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                            <th class="text-end">
+                                <a href="{{ $sortHref('page', 'ctr') }}#top-pages" class="seo-ov-sort-link justify-content-end {{ $filters['page_sort'] === 'ctr' ? 'is-active' : '' }}">
+                                    <span>CTR</span>
+                                    <i class="bi {{ $sortIcon('page', 'ctr') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                            <th class="text-end">
+                                <a href="{{ $sortHref('page', 'position') }}#top-pages" class="seo-ov-sort-link justify-content-end {{ $filters['page_sort'] === 'position' ? 'is-active' : '' }}">
+                                    <span>Avg. Position</span>
+                                    <i class="bi {{ $sortIcon('page', 'position') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($dashboard['top_pages'] as $pageRow)
+                            <tr>
+                                <td>
+                                    @if ($pageRow['article_id'])
+                                        <a href="{{ route('articles.show', $pageRow['article_id']) }}" class="fw-semibold text-dark text-decoration-none seo-ov-url-cell" title="{{ $pageRow['article_title'] ?: $pageRow['page'] }}">
+                                            {{ $pageRow['article_title'] ?: $pageRow['page'] }}
+                                        </a>
+                                        <span class="small text-muted seo-ov-url-cell" title="{{ $pageRow['page'] }}">{{ $pageRow['page'] }}</span>
                                     @else
-                                        <x-nb.badge variant="warning">Belum dikonfigurasi</x-nb.badge>
+                                        <a href="{{ $pageRow['page'] }}" target="_blank" rel="noopener noreferrer" class="fw-semibold text-dark text-decoration-none seo-ov-url-cell" title="{{ $pageRow['page'] }}">
+                                            {{ $pageRow['page'] }}
+                                        </a>
                                     @endif
-                                </dd>
-                            </div>
-                            <div class="nb-kv-row">
-                                <dt>OAuth GSC Env</dt>
-                                <dd>
-                                    @if ($system['gsc_env_configured'])
-                                        <x-nb.badge variant="pass">Tersedia di .env</x-nb.badge>
-                                    @else
-                                        <x-nb.badge variant="neutral" icon="bi-key">Pending kredensial</x-nb.badge>
+                                </td>
+                                <td class="text-end fw-semibold tabular-nums text-nowrap">
+                                    {{ number_format($pageRow['clicks'], 0, ',', '.') }}
+                                    @if ($pageRow['clicks_delta_pct'] !== null)
+                                        <span class="seo-ov-delta-pill {{ $pageRow['clicks_delta_pct'] >= 0 ? 'is-up' : 'is-down' }}">
+                                            {{ $pageRow['clicks_delta_pct'] >= 0 ? '+' : '' }}{{ number_format($pageRow['clicks_delta_pct'], 0) }}%
+                                        </span>
                                     @endif
-                                </dd>
-                            </div>
-                            <div class="nb-kv-row">
-                                <dt>Zona Waktu UI</dt>
-                                <dd class="fw-semibold">{{ $system['timezone'] }}</dd>
-                            </div>
-                        </dl>
-                    </x-nb.card>
-                @else
-                    <x-nb.card title="Ringkasan Ranking & Aksi Cepat" :accent="true" class="flex-grow-1">
-                        @if ($rankingOverview !== null)
-                            <dl class="nb-kv-list mb-3">
-                                <div class="nb-kv-row">
-                                    <dt>Keyword Dipantau</dt>
-                                    <dd class="fw-bold">{{ number_format($rankingOverview['total_keywords']) }} keyword</dd>
-                                </div>
-                                <div class="nb-kv-row">
-                                    <dt>Artikel Ditemukan (Desktop)</dt>
-                                    <dd class="fw-bold">{{ number_format($rankingOverview['desktop_found']) }}</dd>
-                                </div>
-                                <div class="nb-kv-row">
-                                    <dt>Artikel Ditemukan (Mobile)</dt>
-                                    <dd class="fw-bold">{{ number_format($rankingOverview['mobile_found']) }}</dd>
-                                </div>
-                                <div class="nb-kv-row">
-                                    <dt>Pemeriksaan Terakhir</dt>
-                                    <dd>
-                                        {{ $rankingOverview['latest_checked_at'] ? $rankingOverview['latest_checked_at']->timezone($tz)->format('d M Y, H:i') : 'Belum pernah' }}
-                                    </dd>
-                                </div>
-                            </dl>
+                                </td>
+                                <td class="text-end tabular-nums text-nowrap">{{ number_format($pageRow['impressions'], 0, ',', '.') }}</td>
+                                <td class="text-end tabular-nums text-nowrap">{{ number_format($pageRow['ctr'], 2, ',', '.') }}%</td>
+                                <td class="text-end tabular-nums text-nowrap">
+                                    {{ $pageRow['position'] !== null ? number_format($pageRow['position'], 1, ',', '.') : '—' }}
+                                    @if ($pageRow['position_delta'] !== null && abs($pageRow['position_delta']) >= 0.1)
+                                        <span class="seo-ov-delta-pill {{ $pageRow['position_delta'] > 0 ? 'is-up' : 'is-down' }}">
+                                            {{ $pageRow['position_delta'] > 0 ? '↑' : '↓' }}{{ number_format(abs($pageRow['position_delta']), 1) }}
+                                        </span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            @if ($dashboard['top_pages']->hasPages())
+                <div class="px-3 py-2 border-top nb-pagination">
+                    {{ $dashboard['top_pages']->fragment('top-pages')->links('pagination::bootstrap-5') }}
+                </div>
+            @endif
+        @endif
+    </section>
+
+    {{-- 6. Top Search Queries --}}
+    <section class="seo-ov-panel" id="top-queries" aria-label="Query Pencarian Teratas">
+        <div class="seo-ov-panel-head">
+            <div>
+                <h2 class="seo-ov-panel-title">Top Search Queries</h2>
+                <p class="seo-ov-panel-sub">
+                    {{ number_format($dashboard['top_queries_total']) }} query pencarian aktual dari Google Search Console.
+                </p>
+            </div>
+
+            <form method="GET" action="{{ route('dashboard') }}#top-queries" class="d-flex align-items-center gap-2">
+                @foreach (array_diff_key($baseQuery, ['query_q' => true]) as $k => $v)
+                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                @endforeach
+                <label for="dashQuerySearch" class="visually-hidden">Cari query pencarian</label>
+                <input
+                    id="dashQuerySearch"
+                    type="search"
+                    name="query_q"
+                    value="{{ $filters['query_q'] }}"
+                    class="form-control nb-input seo-ov-search-input"
+                    placeholder="Cari keyword / query..."
+                >
+                <button type="submit" class="btn-nb btn-nb-sm btn-nb-outline">Cari</button>
+            </form>
+        </div>
+
+        @if ($dashboard['top_queries']->isEmpty())
+            <div class="seo-ov-panel-body">
+                <x-nb.state
+                    variant="empty"
+                    icon="bi-search"
+                    title="Belum ada data query pencarian"
+                    description="{{ $filters['query_q'] !== '' ? 'Tidak ada query yang cocok dengan pencarian Anda.' : 'Sinkronkan Google Search Console untuk melihat keyword aktual.' }}"
+                />
+            </div>
+        @else
+            <div class="d-md-none">
+                @foreach ($dashboard['top_queries'] as $qRow)
+                    <div class="seo-ov-mobile-row">
+                        @if ($qRow['keyword_item_id'])
+                            <a href="{{ route('keyword-inventory.show', $qRow['keyword_item_id']) }}" class="fw-semibold text-dark text-decoration-none d-block">
+                                {{ $qRow['query'] }}
+                            </a>
+                        @else
+                            <a href="{{ route('performance.index', ['preset' => 'query_page_performance', 'q' => $qRow['query']]) }}" class="fw-semibold text-dark text-decoration-none d-block">
+                                {{ $qRow['query'] }}
+                            </a>
                         @endif
-
-                        <div class="d-flex flex-wrap gap-2">
-                            @if ($rankingOverview !== null)
-                                <x-nb.button :href="route('ranking-monitor.index')" size="sm" variant="primary" icon="bi-bar-chart-steps">
-                                    Cek Ranking Artikel
-                                </x-nb.button>
-                            @endif
-                            <x-nb.button :href="route('articles.index')" size="sm" icon="bi-file-earmark-text">
-                                Daftar Artikel
-                            </x-nb.button>
-                            <x-nb.button :href="route('reports.index')" size="sm" icon="bi-file-earmark-bar-graph">
-                                Buka Reports
-                            </x-nb.button>
+                        <div class="seo-ov-mobile-stats">
+                            <div class="seo-ov-mobile-stat">
+                                <div class="seo-ov-mobile-stat-lbl">Clicks</div>
+                                <div class="seo-ov-mobile-stat-val">{{ number_format($qRow['clicks'], 0, ',', '.') }}</div>
+                            </div>
+                            <div class="seo-ov-mobile-stat">
+                                <div class="seo-ov-mobile-stat-lbl">Impr</div>
+                                <div class="seo-ov-mobile-stat-val">{{ number_format($qRow['impressions'], 0, ',', '.') }}</div>
+                            </div>
+                            <div class="seo-ov-mobile-stat">
+                                <div class="seo-ov-mobile-stat-lbl">CTR</div>
+                                <div class="seo-ov-mobile-stat-val">{{ number_format($qRow['ctr'], 2, ',', '.') }}%</div>
+                            </div>
+                            <div class="seo-ov-mobile-stat">
+                                <div class="seo-ov-mobile-stat-lbl">Avg Pos</div>
+                                <div class="seo-ov-mobile-stat-val">{{ $qRow['position'] !== null ? number_format($qRow['position'], 1, ',', '.') : '—' }}</div>
+                            </div>
                         </div>
-                    </x-nb.card>
-                @endif
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="table-responsive d-none d-md-block">
+                <table class="seo-ov-table">
+                    <thead>
+                        <tr>
+                            <th>
+                                <a href="{{ $sortHref('query', 'query') }}#top-queries" class="seo-ov-sort-link {{ $filters['query_sort'] === 'query' ? 'is-active' : '' }}">
+                                    <span>Query</span>
+                                    <i class="bi {{ $sortIcon('query', 'query') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                            <th class="text-end">
+                                <a href="{{ $sortHref('query', 'clicks') }}#top-queries" class="seo-ov-sort-link justify-content-end {{ $filters['query_sort'] === 'clicks' ? 'is-active' : '' }}">
+                                    <span>Clicks</span>
+                                    <i class="bi {{ $sortIcon('query', 'clicks') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                            <th class="text-end">
+                                <a href="{{ $sortHref('query', 'impressions') }}#top-queries" class="seo-ov-sort-link justify-content-end {{ $filters['query_sort'] === 'impressions' ? 'is-active' : '' }}">
+                                    <span>Impressions</span>
+                                    <i class="bi {{ $sortIcon('query', 'impressions') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                            <th class="text-end">
+                                <a href="{{ $sortHref('query', 'ctr') }}#top-queries" class="seo-ov-sort-link justify-content-end {{ $filters['query_sort'] === 'ctr' ? 'is-active' : '' }}">
+                                    <span>CTR</span>
+                                    <i class="bi {{ $sortIcon('query', 'ctr') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                            <th class="text-end">
+                                <a href="{{ $sortHref('query', 'position') }}#top-queries" class="seo-ov-sort-link justify-content-end {{ $filters['query_sort'] === 'position' ? 'is-active' : '' }}">
+                                    <span>Avg. Position</span>
+                                    <i class="bi {{ $sortIcon('query', 'position') }}" aria-hidden="true"></i>
+                                </a>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($dashboard['top_queries'] as $qRow)
+                            <tr>
+                                <td>
+                                    @if ($qRow['keyword_item_id'])
+                                        <a href="{{ route('keyword-inventory.show', $qRow['keyword_item_id']) }}" class="fw-semibold text-dark text-decoration-none">
+                                            {{ $qRow['query'] }}
+                                        </a>
+                                    @else
+                                        <a href="{{ route('performance.index', ['preset' => 'query_page_performance', 'q' => $qRow['query']]) }}" class="fw-semibold text-dark text-decoration-none">
+                                            {{ $qRow['query'] }}
+                                        </a>
+                                    @endif
+
+                                    @if (count($qRow['mapped_pages']) > 0)
+                                        <details class="seo-ov-query-details">
+                                            <summary>
+                                                <i class="bi bi-diagram-2" aria-hidden="true"></i>
+                                                <span>Lihat {{ count($qRow['mapped_pages']) }} halaman terkait</span>
+                                            </summary>
+                                            <div class="seo-ov-query-pages">
+                                                @foreach ($qRow['mapped_pages'] as $mp)
+                                                    <div class="d-flex align-items-center justify-content-between gap-2 small">
+                                                        <a href="{{ $mp['page'] }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark text-truncate" style="max-width: 340px;" title="{{ $mp['page'] }}">
+                                                            {{ $mp['page'] }}
+                                                        </a>
+                                                        <span class="text-muted text-nowrap tabular-nums">
+                                                            {{ number_format($mp['clicks']) }} clicks · {{ number_format($mp['impressions']) }} impr
+                                                        </span>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        </details>
+                                    @endif
+                                </td>
+                                <td class="text-end fw-semibold tabular-nums text-nowrap">
+                                    {{ number_format($qRow['clicks'], 0, ',', '.') }}
+                                    @if ($qRow['clicks_delta_pct'] !== null)
+                                        <span class="seo-ov-delta-pill {{ $qRow['clicks_delta_pct'] >= 0 ? 'is-up' : 'is-down' }}">
+                                            {{ $qRow['clicks_delta_pct'] >= 0 ? '+' : '' }}{{ number_format($qRow['clicks_delta_pct'], 0) }}%
+                                        </span>
+                                    @endif
+                                </td>
+                                <td class="text-end tabular-nums text-nowrap">{{ number_format($qRow['impressions'], 0, ',', '.') }}</td>
+                                <td class="text-end tabular-nums text-nowrap">{{ number_format($qRow['ctr'], 2, ',', '.') }}%</td>
+                                <td class="text-end tabular-nums text-nowrap">
+                                    {{ $qRow['position'] !== null ? number_format($qRow['position'], 1, ',', '.') : '—' }}
+                                    @if ($qRow['position_delta'] !== null && abs($qRow['position_delta']) >= 0.1)
+                                        <span class="seo-ov-delta-pill {{ $qRow['position_delta'] > 0 ? 'is-up' : 'is-down' }}">
+                                            {{ $qRow['position_delta'] > 0 ? '↑' : '↓' }}{{ number_format(abs($qRow['position_delta']), 1) }}
+                                        </span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            @if ($dashboard['top_queries']->hasPages())
+                <div class="px-3 py-2 border-top nb-pagination">
+                    {{ $dashboard['top_queries']->fragment('top-queries')->links('pagination::bootstrap-5') }}
+                </div>
+            @endif
+        @endif
+    </section>
+
+    {{-- 7. Compact Site Health Summary (Prominent Audit Coverage + Score + Issues — Zero System/DB Telemetry) --}}
+    <section class="seo-ov-panel mb-0" aria-label="Ringkasan Site Health Internal">
+        <div class="seo-ov-health-bar">
+            <div class="seo-ov-health-score-wrap">
+                <div class="seo-ov-health-ring is-{{ $siteHealth['status_variant'] }}">
+                    {{ $siteHealth['overall_score'] !== null ? number_format($siteHealth['overall_score'], 0) : '—' }}
+                </div>
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <h2 class="seo-ov-panel-title">Site Health</h2>
+                        <span class="badge text-bg-light border text-dark fw-semibold">
+                            Cakupan: {{ number_format($auditedPages) }} dari {{ number_format($totalPages) }} artikel ({{ number_format($coveragePct, 1, ',', '.') }}%)
+                        </span>
+                        <button
+                            type="button"
+                            class="seo-ov-info-trigger"
+                            data-bs-toggle="tooltip"
+                            data-bs-placement="top"
+                            title="{{ $siteHealth['disclaimer'] }}"
+                            aria-label="Penjelasan skor audit internal"
+                        >
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Skor rata-rata dihitung hanya dari {{ number_format($auditedPages) }} halaman yang sudah diaudit · Terpisah dari GSC &amp; SERP
+                    </div>
+                </div>
+            </div>
+
+            <div class="seo-ov-health-metrics">
+                <div>
+                    <div class="seo-ov-health-stat-label">Critical</div>
+                    <div class="seo-ov-health-stat-val {{ $siteHealth['critical_issues'] > 0 ? 'text-danger' : '' }}">
+                        {{ number_format($siteHealth['critical_issues']) }}
+                    </div>
+                </div>
+                <div>
+                    <div class="seo-ov-health-stat-label">Warnings</div>
+                    <div class="seo-ov-health-stat-val {{ $siteHealth['warning_issues'] > 0 ? 'text-warning' : '' }}">
+                        {{ number_format($siteHealth['warning_issues']) }}
+                    </div>
+                </div>
+                <div>
+                    <div class="seo-ov-health-stat-label">Passed Checks</div>
+                    <div class="seo-ov-health-stat-val text-success">{{ number_format($siteHealth['passed_checks']) }}</div>
+                </div>
+                <div>
+                    <div class="seo-ov-health-stat-label">Audit Terakhir</div>
+                    <div class="small fw-semibold text-dark">
+                        {{ filled($siteHealth['last_audited_at']) ? \Carbon\CarbonImmutable::parse($siteHealth['last_audited_at'])->setTimezone($tz)->format('d M Y, H:i') : 'Belum ada' }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('seo-analysis.index') }}" class="btn-nb btn-nb-sm btn-nb-outline">
+                    Detail Audit SEO
+                </a>
+                <a href="{{ route('seo-issues.index') }}" class="btn-nb btn-nb-sm btn-nb-outline">
+                    SEO Issues ({{ number_format($siteHealth['open_total']) }})
+                </a>
             </div>
         </div>
     </section>

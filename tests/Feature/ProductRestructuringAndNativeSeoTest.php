@@ -180,12 +180,13 @@ class ProductRestructuringAndNativeSeoTest extends TestCase
         $this->actingAs($admin)
             ->get(route('seo-analysis.index'))
             ->assertOk()
-            ->assertSee('SEO Overview')
+            ->assertSee('SEO Audit &amp; Health', false)
+            ->assertSee('Cakupan Audit')
+            ->assertSee('Issue per Prioritas')
             ->assertSee('Technical Health')
             ->assertSee('On-Page Health')
             ->assertSee('Content Signals')
-            ->assertSee('Website Architecture')
-            ->assertSee('Search Performance');
+            ->assertSee('Website Architecture');
 
         $this->actingAs($admin)
             ->get(route('articles.show', $blog))

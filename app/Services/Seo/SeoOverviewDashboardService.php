@@ -473,9 +473,19 @@ class SeoOverviewDashboardService
                 ? 'syncing'
                 : ($latestRun->status === SyncStatus::Failed ? 'sync_failed' : 'empty');
 
+            $safeRunError = filled($latestRun->error_message)
+                ? trim((string) preg_replace(
+                    ['/ya29\.[A-Za-z0-9\-_.]+/i', '/1\/\/[A-Za-z0-9\-_.]+/i', '/GOCSPX-[A-Za-z0-9\-_.]+/i', '/Bearer\s+[A-Za-z0-9\-_.]+/i'],
+                    '[REDACTED]',
+                    (string) $latestRun->error_message
+                ))
+                : '';
+
             $msg = match ($state) {
                 'syncing' => 'Sinkronisasi Google Search Console sedang berjalan di latar belakang. Data akan tampil otomatis setelah selesai.',
-                'sync_failed' => 'Sinkronisasi GSC terakhir gagal. Periksa koneksi Google atau jalankan sinkronisasi ulang.',
+                'sync_failed' => $safeRunError !== ''
+                    ? 'Sinkronisasi GSC terakhir gagal: '.$safeRunError
+                    : 'Sinkronisasi GSC terakhir gagal. Periksa koneksi Google atau jalankan sinkronisasi ulang.',
                 default => "Belum ada data Google Search Console pada rentang {$periodRange->displayRange()}. Ubah rentang tanggal atau jalankan sinkronisasi untuk periode ini.",
             };
 

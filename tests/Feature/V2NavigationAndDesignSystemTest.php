@@ -65,10 +65,11 @@ class V2NavigationAndDesignSystemTest extends TestCase
         $compRes->assertOk();
         $compRes->assertSee('Discover Competitors');
 
-        // Customer Dashboard shows executive KPIs and never leaks internal DB/queue telemetry
+        // Customer Dashboard shows executive organic KPIs + Site Health and never leaks internal DB/queue telemetry
         $dashRes = $this->actingAs($owner)->get(route('dashboard'));
         $dashRes->assertOk();
-        $dashRes->assertSee('Rata-rata Skor SEO');
+        $dashRes->assertSee('Organic Clicks');
+        $dashRes->assertSee('Site Health');
         $dashRes->assertDontSee('Monitoring Kondisi Sistem');
         $dashRes->assertDontSee('System Health');
 

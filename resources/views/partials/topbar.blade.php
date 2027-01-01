@@ -80,7 +80,7 @@
                 </a>
             @endif
 
-            @if (isset($topbarWebsites) && $topbarWebsites->count() > 1)
+            @if (! request()->routeIs('dashboard') && isset($topbarWebsites) && $topbarWebsites->count() > 1)
                 <form method="POST" action="{{ route('websites.switch') }}" class="d-flex align-items-center mb-0">
                     @csrf
                     <label for="nbGlobalWebsiteSelect" class="visually-hidden">Pilih Website Aktif</label>
@@ -109,13 +109,15 @@
                 </a>
             @endif
 
-            <x-nb.badge
-                :variant="$gscBadge['variant']"
-                :icon="$gscBadge['icon']"
-                :title="$gscBadge['property_url'] ? 'Properti aktif: '.$gscBadge['property_url'] : 'Status koneksi Google Search Console'"
-            >
-                {{ $gscBadge['label'] }}
-            </x-nb.badge>
+            @unless (request()->routeIs('dashboard'))
+                <x-nb.badge
+                    :variant="$gscBadge['variant']"
+                    :icon="$gscBadge['icon']"
+                    :title="$gscBadge['property_url'] ? 'Properti aktif: '.$gscBadge['property_url'] : 'Status koneksi Google Search Console'"
+                >
+                    {{ $gscBadge['label'] }}
+                </x-nb.badge>
+            @endunless
 
             @if($currentUser)
                 <div class="dropdown">

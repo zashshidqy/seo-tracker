@@ -107,9 +107,13 @@ class ResponsiveMonitoringUiTest extends TestCase
 
         $dashboardResponse = $this->actingAs($admin)->get(route('dashboard'));
         $dashboardResponse->assertOk();
-        $dashboardResponse->assertSee('Monitoring Kondisi Sistem');
+        $dashboardResponse->assertDontSee('Monitoring Kondisi Sistem');
         $dashboardResponse->assertSee('Koneksi Google Perlu Autentikasi Ulang');
         $dashboardResponse->assertDontSee('ya29.EXPIRED-TOKEN-SECRET');
+
+        $this->actingAs($admin)->get(route('master-admin.system.index'))
+            ->assertOk()
+            ->assertSee('Kesehatan Sistem');
     }
 
     public function test_monitoring_reports_real_queue_warning_when_failed_jobs_exist(): void
@@ -151,17 +155,22 @@ class ResponsiveMonitoringUiTest extends TestCase
         $mgmtDashboard->assertSee('nb-mobile-nav', false);
         $mgmtDashboard->assertSee('nbMobileSeoToolsSheet', false);
         $mgmtDashboard->assertSee('nbMobileMoreSheet', false);
-        $mgmtDashboard->assertSee('Rata-rata Skor SEO');
+        $mgmtDashboard->assertSee('Organic Clicks');
+        $mgmtDashboard->assertSee('Site Health');
         $mgmtDashboard->assertDontSee('nb-health-strip', false);
+        $mgmtDashboard->assertDontSee('Monitoring Kondisi Sistem');
         $mgmtDashboard->assertDontSee('Google Connection');
         $mgmtDashboard->assertDontSee('User Management');
         $mgmtDashboard->assertDontSee('<span class="nb-sidebar-text">Settings</span>', false);
         $mgmtDashboard->assertDontSee('Status Konfigurasi Sistem');
-        $mgmtDashboard->assertSee('Ringkasan Ranking &amp; Aksi Cepat', false);
 
+        // System monitoring belongs strictly in Master Admin System Health (not on /dashboard)
         $this->actingAs($admin)->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('nb-health-strip', false);
+            ->assertDontSee('Monitoring Kondisi Sistem');
+        $this->actingAs($admin)->get(route('master-admin.system.index'))
+            ->assertOk()
+            ->assertSee('Aplikasi &amp; Database', false);
 
         $this->actingAs($admin)->get(route('articles.index'))
             ->assertOk()
@@ -225,8 +234,8 @@ class ResponsiveMonitoringUiTest extends TestCase
         $dashboard->assertDontSee('id="nbSidebarBackdrop"', false);
         $dashboard->assertSee('nb-sheet-account', false);
         $dashboard->assertSee('Keluar Akun');
-        $dashboard->assertSee('nb-card-item-head', false);
-        $dashboard->assertSee('nb-url-link', false);
+        $dashboard->assertSee('seo-ov-kpi-strip', false);
+        $dashboard->assertSee('Site Health');
 
         // GSC Performance (with rows), Sync Runs, Detail pages, AI pages, Operations & Profile render cleanly with page headers and mobile cards
         $gscPerformance = $this->actingAs($admin)->get(route('performance.index', ['preset' => 'page']));

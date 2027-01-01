@@ -54,9 +54,9 @@ class FoundationTest extends TestCase
         $response = $this->actingAs($user)->get(route('dashboard'));
 
         $response->assertOk();
-        $response->assertSee('Google Search Console Performance');
+        $response->assertSee('Organic Search Performance');
         $response->assertSee('Belum Terhubung');
-        $response->assertSee('bukan skor resmi Google');
+        $response->assertSee('Site Health');
         $response->assertSee($user->name);
     }
 

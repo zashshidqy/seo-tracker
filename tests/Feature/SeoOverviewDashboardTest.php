@@ -68,14 +68,22 @@ class SeoOverviewDashboardTest extends TestCase
             'status' => IssueStatus::Open,
         ]);
 
-        $response = $this->actingAs($owner)->get(route('seo-analysis.index'));
+        $response = $this->actingAs($owner)->get(route('dashboard'));
         $response->assertOk();
-        $response->assertSee('SEO Overview');
+        $response->assertSee('Dashboard');
         $response->assertSee('Google Search Console Belum Terhubung');
         $response->assertSee('Site Health');
+        $response->assertSee('Cakupan: 1 dari 1 artikel');
         $response->assertSee('Technical Issue');
+        $response->assertDontSee('Monitoring Kondisi Sistem');
         $response->assertDontSee('Native SEO Intelligence Engine');
         $response->assertDontSee('Transparansi Penilaian Mandiri');
+
+        $auditRes = $this->actingAs($owner)->get(route('seo-analysis.index'));
+        $auditRes->assertOk();
+        $auditRes->assertSee('SEO Audit &amp; Health', false);
+        $auditRes->assertSee('Cakupan Audit');
+        $auditRes->assertSee('Issue per Prioritas');
     }
 
     public function test_real_gsc_data_populates_kpis_period_filter_opportunities_tables_and_all_tabs(): void
@@ -237,8 +245,8 @@ class SeoOverviewDashboardTest extends TestCase
             'position' => 8.4,
         ]);
 
-        // 1-month overview: 120 + 80 + 300 = 500 clicks, +100% vs previous 250 clicks
-        $res1m = $this->actingAs($owner)->get(route('seo-analysis.index', ['period' => '1m']));
+        // 1-month dashboard: 120 + 80 + 300 = 500 clicks, +100% vs previous 250 clicks
+        $res1m = $this->actingAs($owner)->get(route('dashboard', ['period' => '1m']));
         $res1m->assertOk();
         $res1m->assertSee('500');
         $res1m->assertSee('+100,0% dibanding periode sebelumnya');
@@ -249,15 +257,15 @@ class SeoOverviewDashboardTest extends TestCase
         $res1m->assertSee('Lihat 1 halaman terkait');
 
         // 7-day period actually recalculates totals (120 + 80 = 200 clicks)
-        $res7d = $this->actingAs($owner)->get(route('seo-analysis.index', ['period' => '7d']));
+        $res7d = $this->actingAs($owner)->get(route('dashboard', ['period' => '7d']));
         $res7d->assertOk();
         $res7d->assertSee('200');
         $res7d->assertDontSee('+100,0% dibanding periode sebelumnya');
 
-        // Secondary tabs work cleanly even with populated cache (no incomplete Carbon unserialize errors)
+        // Dedicated SEO Audit Hub tabs work cleanly
         $this->actingAs($owner)->get(route('seo-analysis.index', ['tab' => 'site-audit']))
             ->assertOk()
-            ->assertSee('Ringkasan Arsitektur');
+            ->assertSee('Riwayat Site Audit Lengkap');
 
         $this->actingAs($owner)->get(route('seo-analysis.index', ['tab' => 'pages']))
             ->assertOk()
@@ -267,10 +275,10 @@ class SeoOverviewDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Open SEO Issues Prioritas');
 
-        // Tenant isolation: another company NEVER sees PT Data Driven's queries or pages
+        // Tenant isolation: another company NEVER sees PT Data Driven's queries or pages on /dashboard
         $otherOwner = User::factory()->management()->create();
         app(TenantContextService::class)->createCompanyForUser($otherOwner, 'PT Isolated Tenant');
-        $otherRes = $this->actingAs($otherOwner)->get(route('seo-analysis.index'));
+        $otherRes = $this->actingAs($otherOwner)->get(route('dashboard'));
         $otherRes->assertOk();
         $otherRes->assertDontSee('jasa audit seo b2b');
         $otherRes->assertDontSee('https://datadriven.example.test/low-ctr-guide');
@@ -405,7 +413,7 @@ class SeoOverviewDashboardTest extends TestCase
             'position' => 10.0,
         ]);
 
-        $response = $this->actingAs($owner)->get(route('seo-analysis.index', ['period' => '1m']));
+        $response = $this->actingAs($owner)->get(route('dashboard', ['period' => '1m']));
         $response->assertOk();
         $response->assertSee('75');
         $response->assertSee('+50,0% dibanding periode sebelumnya');

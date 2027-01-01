@@ -251,6 +251,8 @@ class GscConnectionStatusService
             default => 'bi-exclamation-triangle-fill',
         };
 
+        $sanitizedError = $this->sanitizeErrorMessage($lastError);
+
         return [
             'status' => $status,
             'connected' => $isConnected,
@@ -263,9 +265,29 @@ class GscConnectionStatusService
             'property_url' => $propertyUrl,
             'permission_label' => $permissionLabel,
             'last_synced_at' => $lastSyncedAt,
-            'last_error' => $lastError,
+            'last_error' => $sanitizedError,
             'needs_reconnect' => $status->needsReconnect(),
             'connection' => $connection,
         ];
+    }
+
+    private function sanitizeErrorMessage(?string $message): ?string
+    {
+        if (blank($message)) {
+            return null;
+        }
+
+        $clean = (string) preg_replace(
+            [
+                '/ya29\.[A-Za-z0-9\-_.]+/i',
+                '/1\/\/[A-Za-z0-9\-_.]+/i',
+                '/GOCSPX-[A-Za-z0-9\-_.]+/i',
+                '/Bearer\s+[A-Za-z0-9\-_.]+/i',
+            ],
+            '[REDACTED]',
+            $message
+        );
+
+        return trim($clean);
     }
 }
